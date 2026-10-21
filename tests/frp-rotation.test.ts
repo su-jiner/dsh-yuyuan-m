@@ -24,7 +24,7 @@ function presentedLeaf(port: number): Promise<X509Certificate> {
   return new Promise((resolve, reject) => {
     const request = httpsRequest({
       host: '127.0.0.1', port, path: '/mobile-access/health',
-      headers: { host: '1.2.3.4:33080' }, rejectUnauthorized: false, agent: false,
+      headers: { host: '1.2.3.4:38080' }, rejectUnauthorized: false, agent: false,
     }, response => {
       response.resume()
       response.once('end', () => {

@@ -1,4 +1,5 @@
 import {
+  FRP_RESERVED_PORTS,
   resolveFrpEntryTls,
   isFrpSelfSignedIngress,
   type FrpEntryTls,
@@ -60,6 +61,18 @@ export interface FrpAttachPlan {
 
 const DEFAULT_PLAN_CONFIG_FILE = '<DSH Mobile 私有目录>/remote/frp/config/frpc.toml'
 
+/**
+ * Pick a local loopback port for frpc automatically: random in 39000–59999 and
+ * never colliding with any legacy DSH Mobile port (3080/3443/3444/33080), so
+ * coexisting plugin instances always stay clear of each other.
+ */
+function randomLocalPort(reserved: readonly number[]): number {
+  for (;;) {
+    const port = 39_000 + Math.floor(Math.random() * 21_000)
+    if (!reserved.includes(port)) return port
+  }
+}
+
 function planConfigFile(options: FrpAttachOptions): string {
   const file = options.configFile
   return file === undefined || file === '' ? DEFAULT_PLAN_CONFIG_FILE : file
@@ -73,7 +86,7 @@ function planConfigFile(options: FrpAttachOptions): string {
 export function createFrpAttachPlan(settings: FrpSettings, options: FrpAttachOptions = {}): FrpAttachPlan {
   const parts = frpAttachVpsParts(settings, options)
   const configFile = planConfigFile(options)
-  const localPort = options.localPort ?? 3443
+  const localPort = options.localPort ?? randomLocalPort(FRP_RESERVED_PORTS)
   // The plan is a preview structure: it stays masked unless the panel's explicit
   // reveal action asked for the plaintext variant.
   const frpcToml = createFrpAttachFrpcToml(settings, { ...options, localPort })

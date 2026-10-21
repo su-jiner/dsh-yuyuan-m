@@ -125,14 +125,14 @@ describe('self-signed FRP ingress certificate', () => {
       keyFile: frpIngressPaths(stateFile).keyFile,
     })
     expect(config.publicTls).toBe(true)
-    expect(config.authorities).toEqual([{ hostname: '1.2.3.4', port: 33_080 }])
+    expect(config.authorities).toEqual([{ hostname: '1.2.3.4', port: 38_080 }])
     expect(config.discovery).toBe(false)
     const policy = new RequestTrustPolicy(config.authorities, 58_916, config.allowedCidrs, config.publicTls)
-    expect([...policy.origins]).toEqual(['https://1.2.3.4:33080'])
-    expect(policy.acceptsOrigin('https://1.2.3.4:33080')).toBe(true)
+    expect([...policy.origins]).toEqual(['https://1.2.3.4:38080'])
+    expect(policy.acceptsOrigin('https://1.2.3.4:38080')).toBe(true)
     expect(policy.acceptsOrigin('https://1.2.3.4')).toBe(false)
     expect(new RequestTrustPolicy(config.authorities, 58_916, [parseCidr('192.168.0.0/16')], true)
-      .acceptsHost('1.2.3.4:33080')).toBe(true)
+      .acceptsHost('1.2.3.4:38080')).toBe(true)
   })
 
   it('serves the pinned CA over TLS and reports its lifetime without leaking secrets', async () => {
@@ -160,7 +160,7 @@ describe('self-signed FRP ingress certificate', () => {
           path,
           rejectUnauthorized: false,
           agent: false,
-          headers: { host: '1.2.3.4:33080' },
+          headers: { host: '1.2.3.4:38080' },
         }, response => {
           const chunks: Buffer[] = []
           response.on('data', chunk => chunks.push(Buffer.from(chunk)))
@@ -208,7 +208,7 @@ describe('self-signed FRP ingress certificate', () => {
     expect(pairing.status).toBe(201)
     const opened = JSON.parse(pairing.body) as { token: string; appKey: string; pairUrl: string; appPairUrl: string }
     expect(opened.appKey).toBe(`dsh2.${ingress.caFingerprint}.${opened.token}`)
-    expect(opened.pairUrl).toBe(`https://1.2.3.4:33080/mobile-access/pair#key=${opened.appKey}`)
+    expect(opened.pairUrl).toBe(`https://1.2.3.4:38080/mobile-access/pair#key=${opened.appKey}`)
     expect(opened.appPairUrl).toBe(opened.pairUrl)
     expect(opened.pairUrl).not.toContain('#instance=')
 
@@ -216,7 +216,7 @@ describe('self-signed FRP ingress certificate', () => {
     expect(check).toMatchObject({
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
       vhostHttpPort: 7080,
       caFingerprint: ingress.caFingerprint,
       inbound: { listenHost: '127.0.0.1', allowedCidrs: ['127.0.0.0/8'] },

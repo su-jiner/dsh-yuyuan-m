@@ -28,7 +28,7 @@ import { createTestTlsChain, type TestTlsChain } from './tls-fixtures.js'
  * 1. the probe must anchor that CA — the system trust store can never verify it,
  *    so a default-chain request fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` and
  *    the channel only ever ends in `frp_start_timeout`;
- * 2. the probe must dial `publicPort` (`resolveFrpPublicPort`, 33080 by default),
+ * 2. the probe must dial `publicPort` (`resolveFrpPublicPort`, 38080 by default),
  *    not the 443 that `publicOrigin` implies and where nothing listens.
  *
  * Every case below talks to a real HTTPS server with real certificate material;
@@ -338,7 +338,7 @@ describe('FRP discovery probe target derivation', () => {
       publicOrigin: 'https://1.2.3.4',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     })
     const ingress = await writeIngressCa(directory, '-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n')
     const probeDiscovery = vi.fn(async (_target: FrpDiscoveryProbeTarget) => true)
@@ -355,14 +355,14 @@ describe('FRP discovery probe target derivation', () => {
     // Defect 2: the port comes from `resolveFrpPublicPort`, not from the origin.
     expect(probeDiscovery).toHaveBeenCalledWith(
       {
-        origin: 'https://1.2.3.4:33080',
+        origin: 'https://1.2.3.4:38080',
         trustAnchorPem: '-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n',
       },
       CA_ADVERTISED_IDENTITY,
       expect.any(AbortSignal),
     )
     // The panel reports the entry users can actually open, not the saved :443 base.
-    expect(controller.status().origin).toBe('https://1.2.3.4:33080')
+    expect(controller.status().origin).toBe('https://1.2.3.4:38080')
     await controller.close()
   })
 
@@ -423,7 +423,7 @@ describe('FRP discovery probe target derivation', () => {
       publicOrigin: 'https://1.2.3.4',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     })
     // The saved state directory has no ingress material at all.
     const probeDiscovery = vi.fn(async (_target: FrpDiscoveryProbeTarget) => {

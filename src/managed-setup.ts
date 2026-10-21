@@ -495,7 +495,9 @@ export async function materializeManagedSetup(
   const ca = new X509Certificate(await readFile(setup.tls.caCertFile, 'utf8'))
   return {
     publicOrigin: `https://${network.address}:${String(setup.listenPort)}`,
-    listenHost: network.address,
+    // Bind every interface (0.0.0.0) so both the LAN address and 127.0.0.1 work;
+    // the advertised origin above still names the real LAN address.
+    listenHost: '0.0.0.0',
     allowedCidrs: parseAdditionalTrustedNetworks([network.cidr, ...(setup.extraAllowedCidrs ?? [])]),
     instanceId: ca.fingerprint256.replaceAll(':', '').toLowerCase(),
     pairingCaFile: setup.tls.caCertFile,

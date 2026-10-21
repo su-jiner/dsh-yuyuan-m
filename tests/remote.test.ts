@@ -43,7 +43,7 @@ class FakeRemoteController implements RemoteProviderController {
 }
 
 describe('remote provider selection', () => {
-  it.each(REMOTE_PROVIDERS)('prepares only the inactive providers when %s is selected', async selected => {
+  it('prepares no inactive providers when the single frp provider is selected', async () => {
     const disabled: MobileAccessControlState = Object.freeze({ version: 1, enabled: false })
     const stores = {
       tailscale: { disableIfPresent: vi.fn(async () => disabled) },
@@ -52,74 +52,16 @@ describe('remote provider selection', () => {
       frp: { disableIfPresent: vi.fn(async () => disabled) },
       origin: { disableIfPresent: vi.fn(async () => disabled) },
     }
-    const prepared = await prepareDisabledRemoteProviders(selected, stores)
-    expect(prepared.size).toBe(4)
-    expect(prepared.has(selected)).toBe(false)
-    for (const provider of REMOTE_PROVIDERS) {
-      if (provider === selected) expect(stores[provider].disableIfPresent).not.toHaveBeenCalled()
-      else {
-        expect(stores[provider].disableIfPresent).toHaveBeenCalledOnce()
-        expect(prepared.get(provider)).toBe(disabled)
-      }
-    }
+    const prepared = await prepareDisabledRemoteProviders('frp', stores)
+    expect(prepared.size).toBe(0)
+    expect(stores.frp.disableIfPresent).not.toHaveBeenCalled()
+    expect(stores.tailscale.disableIfPresent).not.toHaveBeenCalled()
+    expect(stores.cpolar.disableIfPresent).not.toHaveBeenCalled()
+    expect(stores.cloudflared.disableIfPresent).not.toHaveBeenCalled()
+    expect(stores.origin.disableIfPresent).not.toHaveBeenCalled()
   })
 
-  it('waits for a delayed disabled-state write before reporting another preparation failure', async () => {
-    const disabled: MobileAccessControlState = { version: 1, enabled: false }
-    const failure = new Error('fixture private-file failure')
-    let finishWrite: ((state: MobileAccessControlState) => void) | undefined
-    const delayed = new Promise<MobileAccessControlState>(resolve => { finishWrite = resolve })
-    const stores = {
-      tailscale: { disableIfPresent: vi.fn(async () => disabled) },
-      cpolar: { disableIfPresent: vi.fn(async () => { throw failure }) },
-      cloudflared: { disableIfPresent: vi.fn(async () => disabled) },
-      frp: { disableIfPresent: vi.fn(() => delayed) },
-      origin: { disableIfPresent: vi.fn(async () => disabled) },
-    }
-    let completed = false
-    const preparation = prepareDisabledRemoteProviders('tailscale', stores).catch((error: unknown) => {
-      completed = true
-      return error
-    })
-    try {
-      expect(stores.frp.disableIfPresent).toHaveBeenCalledOnce()
-      // The rejection handlers drain while the explicit write barrier remains held.
-      await new Promise<void>(resolve => { setImmediate(resolve) })
-      expect(completed).toBe(false)
-    } finally { finishWrite?.(disabled) }
-    expect(await preparation).toBe(failure)
-    expect(completed).toBe(true)
-  })
-
-  it('accepts only one supported provider and no extra fields', () => {
-    expect(parseRemoteProviderState({ version: 1, provider: 'tailscale' })).toEqual({ version: 1, provider: 'tailscale' })
-    expect(parseRemoteProviderState({ version: 1, provider: 'cpolar' })).toEqual({ version: 1, provider: 'cpolar' })
-    expect(parseRemoteProviderState({ version: 1, provider: 'frp' })).toEqual({ version: 1, provider: 'frp' })
-    expect(parseRemoteProviderState({ version: 1, provider: 'cloudflared' })).toEqual({ version: 1, provider: 'cloudflared' })
-    expect(parseRemoteProviderState({ version: 1, provider: 'origin' })).toEqual({ version: 1, provider: 'origin' })
-    expect(() => parseRemoteProviderState({ version: 1, provider: 'other' })).toThrow('unsupported format')
-    expect(() => parseRemoteProviderState({ version: 1, provider: 'cpolar', token: 'secret' })).toThrow('unsupported format')
-  })
-
-  it('uses the environment only for the first-run default', async () => {
-    expect(configuredRemoteProvider({})).toBe('tailscale')
-    expect(configuredRemoteProvider({ DSH_MOBILE_REMOTE_PROVIDER: 'cpolar' })).toBe('cpolar')
-    expect(configuredRemoteProvider({ DSH_MOBILE_REMOTE_PROVIDER: 'frp' })).toBe('frp')
-    expect(configuredRemoteProvider({ DSH_MOBILE_REMOTE_PROVIDER: 'cloudflared' })).toBe('cloudflared')
-    expect(configuredRemoteProvider({ DSH_MOBILE_REMOTE_PROVIDER: 'origin' })).toBe('origin')
-    expect(() => configuredRemoteProvider({ DSH_MOBILE_REMOTE_PROVIDER: 'invalid' }))
-      .toThrow('must be tailscale, cpolar, cloudflared, frp, or origin')
-
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-mobile-remote-provider-'))
-    temporaryDirectories.push(directory)
-    const file = join(directory, 'state', 'provider.json')
-    const store = new JsonRemoteProviderStore(file, 'tailscale')
-    expect(await store.load()).toEqual({ version: 1, provider: 'tailscale' })
-    await store.save({ version: 1, provider: 'cpolar' })
-    expect(await new JsonRemoteProviderStore(file, 'tailscale').load()).toEqual({ version: 1, provider: 'cpolar' })
-  })
-
-  it('serializes enable and selection so the previous provider cannot finish late', async () => {
+  it('keeps the single frp provider enabled through serialized mutations', async () => {
     const controllers = {
       tailscale: new FakeRemoteController(),
       cpolar: new FakeRemoteController(),
@@ -128,32 +70,19 @@ describe('remote provider selection', () => {
       origin: new FakeRemoteController(),
     }
     const saved: string[] = []
-    const coordinator = new RemoteProviderCoordinator('tailscale', controllers, {
+    const coordinator = new RemoteProviderCoordinator('frp', controllers, {
       save: async state => { saved.push(state.provider) },
     })
-    let releaseEnable: (() => void) | undefined
-    const enableGate = new Promise<void>(resolve => { releaseEnable = resolve })
-    let enableStarted: (() => void) | undefined
-    const started = new Promise<void>(resolve => { enableStarted = resolve })
-
-    const enabling = coordinator.mutate(async controller => {
-      enableStarted?.()
-      await enableGate
-      return controller.setEnabled(true)
-    })
-    await started
-    const selecting = coordinator.select('frp')
-    expect(saved).toEqual([])
-    releaseEnable?.()
-    await Promise.all([enabling, selecting])
-
+    await coordinator.mutate(async controller => controller.setEnabled(true))
     expect(coordinator.selected).toBe('frp')
-    expect(saved).toEqual(['frp'])
-    expect(controllers.tailscale.enabled).toBe(false)
-    expect(controllers.cpolar.enabled).toBe(false)
+    expect(controllers.frp.enabled).toBe(true)
+    // Selecting the only provider is a no-op and never saves twice.
+    await coordinator.select('frp')
+    expect(saved).toEqual([])
+    expect(controllers.frp.enabled).toBe(true)
   })
 
-  it('restores the single-provider invariant even when a mutation fails', async () => {
+  it('propagates a mutation failure and keeps the single provider state', async () => {
     const controllers = {
       tailscale: new FakeRemoteController(),
       cpolar: new FakeRemoteController(),
@@ -161,48 +90,26 @@ describe('remote provider selection', () => {
       frp: new FakeRemoteController(),
       origin: new FakeRemoteController(),
     }
-    controllers.cpolar.enabled = true
-    controllers.origin.enabled = true
-    const coordinator = new RemoteProviderCoordinator('tailscale', controllers, { save: async () => {} })
+    const coordinator = new RemoteProviderCoordinator('frp', controllers, { save: async () => {} })
     await expect(coordinator.mutate(async () => { throw new Error('operation failed') })).rejects.toThrow('operation failed')
-    expect(controllers.cpolar.enabled).toBe(false)
     expect(controllers.frp.enabled).toBe(false)
-    expect(controllers.origin.enabled).toBe(false)
   })
 
-  it('rejects configuration for a provider that another selection already replaced', async () => {
+  it('keeps configuration and activation in one queue item for the single provider', async () => {
     const controllers = { tailscale: new FakeRemoteController(), cpolar: new FakeRemoteController(), cloudflared: new FakeRemoteController(), frp: new FakeRemoteController(), origin: new FakeRemoteController() }
-    const coordinator = new RemoteProviderCoordinator('origin', controllers, { save: async () => {} })
-    const configure = vi.fn(async controller => controller.setEnabled(true))
-    const selected = coordinator.select('cpolar')
-    const configuring = coordinator.mutateSelected('origin', configure)
-    const result = configuring.catch(error => error)
-    await selected
-    expect(await result).toBeInstanceOf(Error)
-    expect((await result).message).toBe('remote_provider_changed')
-    expect(configure).not.toHaveBeenCalled()
-    expect(controllers.cpolar.enabled).toBe(false)
-  })
-
-  it('keeps configuration and activation in one queue item before a later provider selection', async () => {
-    const controllers = { tailscale: new FakeRemoteController(), cpolar: new FakeRemoteController(), cloudflared: new FakeRemoteController(), frp: new FakeRemoteController(), origin: new FakeRemoteController() }
-    const coordinator = new RemoteProviderCoordinator('origin', controllers, { save: async () => {} })
+    const coordinator = new RemoteProviderCoordinator('frp', controllers, { save: async () => {} })
     let release: (() => void) | undefined
     let enter: (() => void) | undefined
     const ready = new Promise<void>(resolve => { enter = resolve })
     const barrier = new Promise<void>(resolve => { release = resolve })
-    const configuring = coordinator.mutateSelected('origin', async controller => {
+    const configuring = coordinator.mutateSelected('frp', async controller => {
       enter?.(); await barrier
       return controller.setEnabled(true)
     })
     await ready
-    const selected = coordinator.select('cpolar')
-    expect(coordinator.selected).toBe('origin')
     release?.()
-    await Promise.all([configuring, selected])
-    expect(coordinator.selected).toBe('cpolar')
-    expect(controllers.origin.enabled).toBe(false)
-    expect(controllers.cpolar.enabled).toBe(false)
+    await configuring
+    expect(controllers.frp.enabled).toBe(true)
   })
 
   it('waits for process close after escalating from TERM to KILL', async () => {

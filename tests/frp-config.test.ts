@@ -124,14 +124,14 @@ describe('attach mode and entry TLS settings', () => {
     expect(parseFrpSettings({ ...input, mode: 'deploy', entryTls: 'public-ip-cert' })).toMatchObject({
       mode: 'deploy', entryTls: 'public-ip-cert',
     })
-    expect(parseFrpSettings({ ...input, publicPort: 33_080 }).publicPort).toBe(33_080)
+    expect(parseFrpSettings({ ...input, publicPort: 38_080 }).publicPort).toBe(38_080)
     expect(() => parseFrpSettings({ ...input, mode: 'tunnel' })).toThrow('frp_settings_invalid')
     expect(() => parseFrpSettings({ ...input, entryTls: 'letsencrypt' })).toThrow('frp_entry_tls_invalid')
     expect(() => parseFrpSettings({ ...input, vhostHttpPort: 0 })).toThrow('frp_settings_invalid')
     expect(() => parseFrpSettings({ ...input, vhostHttpPort: 65_536 })).toThrow('frp_settings_invalid')
     expect(() => parseFrpSettings({ ...input, vhostHttpPort: 8080.5 })).toThrow('frp_settings_invalid')
-    // The public entry may never collide with the DSH web, gateway, or origin ports.
-    for (const reserved of [3080, 3443, 3444]) {
+    // The public entry may never collide with the DSH web, gateway, origin, or legacy FRP ports.
+    for (const reserved of [3080, 3443, 3444, 33080]) {
       expect(() => parseFrpSettings({ ...input, publicPort: reserved })).toThrow('frp_settings_invalid')
     }
     expect(() => parseFrpSettings({ ...input, unknownKey: 1 })).toThrow('frp_settings_invalid')
@@ -166,9 +166,9 @@ describe('attach mode and entry TLS settings', () => {
   })
 
   it('emits a raw TCP proxy for the self-signed entry only', () => {
-    const tcp = createFrpcToml(parseFrpSettings({ ...input, publicOrigin: 'https://1.2.3.4', mode: 'attach', entryTls: 'self-signed', publicPort: 33_080 }), 41234)
+    const tcp = createFrpcToml(parseFrpSettings({ ...input, publicOrigin: 'https://1.2.3.4', mode: 'attach', entryTls: 'self-signed', publicPort: 38_080 }), 41234)
     expect(tcp).toContain('type = "tcp"')
-    expect(tcp).toContain('remotePort = 33080')
+    expect(tcp).toContain('remotePort = 38080')
     expect(tcp).toContain('localIP = "127.0.0.1"')
     expect(tcp).toContain('transport.tls.enable = true')
     expect(tcp).not.toContain('customDomains')

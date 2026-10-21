@@ -878,13 +878,13 @@ describe('mobile-control localization', () => {
       token: '0123456789abcdef0123456789abcdef',
       publicOrigin: 'https://1.2.3.4',
       entryTls: 'self-signed' as const,
-      publicPort: 33_080,
+      publicPort: 38_080,
     }
     const selfSigned = createFrpAttachTemplateForClipboard(selfSignedForm)
     // The token is part of the local half by design; the VPS half never installs frps.
     expect(selfSigned).toContain('type = "tcp"')
-    expect(selfSigned).toContain('remotePort = 33080')
-    expect(selfSigned).toContain('ufw allow 33080/tcp')
+    expect(selfSigned).toContain('remotePort = 38080')
+    expect(selfSigned).toContain('ufw allow 38080/tcp')
     expect(selfSigned.split('---- (a)')[1]!.split('---- (b)')[0]).not.toContain('auth.token')
     const proxyName = 'dsh-mobile-0123456789ab'
     const namedRunbook = createFrpAttachTemplateForClipboard(selfSignedForm, { proxyName })

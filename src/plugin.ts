@@ -452,33 +452,12 @@ function remoteControlPayload(
     ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
     ...(gateway === undefined ? {} : { extensions: gateway.extensionStatus() }),
     providers: {
-      tailscale: { bundled: true, running: providerStatuses.tailscale.enabled, state: providerStatuses.tailscale.state },
-      cpolar: {
-        bundled: false,
-        running: providerStatuses.cpolar.enabled,
-        state: providerStatuses.cpolar.state,
-        component: cpolarComponent,
-      },
-      cloudflared: {
-        bundled: false,
-        running: providerStatuses.cloudflared.enabled,
-        state: providerStatuses.cloudflared.state,
-        component: cloudflaredComponent,
-        configuration: cloudflaredConfiguration,
-      },
       frp: {
         bundled: false,
         running: providerStatuses.frp.enabled,
         state: providerStatuses.frp.state,
         component: frpComponent,
         configuration: frpConfiguration,
-      },
-      origin: {
-        bundled: true,
-        running: providerStatuses.origin.enabled,
-        state: providerStatuses.origin.state,
-        configuration: originConfiguration,
-        component: caddyComponentStatus,
       },
     },
   }

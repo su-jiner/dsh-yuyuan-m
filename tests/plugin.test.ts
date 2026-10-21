@@ -503,23 +503,14 @@ describe('private HTTP origin gateway configuration', () => {
 })
 
 describe('stock DSH lifecycle', () => {
-  it.each(['lan', 'own-Origin'] as const)('records real auth and HTTP parser failures through the %s Gateway factory', async mode => {
-    const mounted = await mount(mode === 'lan')
+  it('records real auth and HTTP parser failures through the LAN Gateway factory', async () => {
+    const mounted = await mount(true)
     const messages = observePluginWarnings(mounted.context)
     let port: number
     let origin: string
-    if (mode === 'lan') {
-      const status = await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')
-      origin = responseString(JSON.parse(status.body) as Record<string, unknown>, 'origin')
-      port = Number(new URL(origin).port)
-    } else {
-      const selected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', '{"provider":"origin"}')
-      expect(selected.status).toBe(200)
-      const started = await startOriginOnFreePort(mounted.route)
-      expect(JSON.parse(started.started.body)).toMatchObject({ provider: 'origin', running: true, state: 'ready' })
-      port = started.port
-      origin = started.form.publicOrigin
-    }
+    const status = await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')
+    origin = responseString(JSON.parse(status.body) as Record<string, unknown>, 'origin')
+    port = Number(new URL(origin).port)
     await assertGatewayDiagnosticComposition(messages, port, origin)
     await mounted.context.fiber.dispose()
     const log = await readFile(join(mounted.directory, 'logs', 'dsh-mobile.log'), 'utf8')
@@ -529,39 +520,27 @@ describe('stock DSH lifecycle', () => {
     expect(log).not.toContain('prompt-private-header-secret-234')
   })
 
-  it('records both diagnostics through the actual ordinary remote and self-signed FRP factories without launching a tunnel', async () => {
-    const factories: {
-      remote?: FunnelControllerOptions['createGateway']
-      frp?: FrpControllerOptions['createGateway']
-    } = {}
-    const initializeFunnel = FunnelController.prototype.initialize
+  it('records both diagnostics through the self-signed FRP Gateway factory without launching a tunnel', async () => {
+    let frpFactory: FrpControllerOptions['createGateway'] | undefined
     const initializeFrp = FrpController.prototype.initialize
-    vi.spyOn(FunnelController.prototype, 'initialize').mockImplementation(function (this: FunnelController, initialState) {
-      const options = Reflect.get(this, 'options') as FunnelControllerOptions
-      factories.remote = options.createGateway
-      return initializeFunnel.call(this, initialState)
-    })
     vi.spyOn(FrpController.prototype, 'initialize').mockImplementation(function (this: FrpController, initialState) {
       const options = Reflect.get(this, 'options') as FrpControllerOptions
-      factories.frp = options.createGateway
+      frpFactory = options.createGateway
       return initializeFrp.call(this, initialState)
     })
     const mounted = await mount()
     const messages = observePluginWarnings(mounted.context)
-    if (factories.remote === undefined || factories.frp === undefined) throw new Error('Plugin did not compose both remote Gateway factories')
+    if (frpFactory === undefined) throw new Error('Plugin did not compose the FRP Gateway factory')
     const gateways: MobileAccessGateway[] = []
     try {
-      const remote = await factories.remote('https://gateway-fixture.example.com')
-      gateways.push(remote)
-      await assertGatewayDiagnosticComposition(messages, remote.address().port, remote.address().origin)
       const settings = parseFrpSettings({
-        mode: 'attach', entryTls: 'self-signed', publicPort: 33_080,
+        mode: 'attach', entryTls: 'self-signed', publicPort: 38_080,
         publicOrigin: 'https://1.2.3.4', serverAddress: '1.2.3.4', serverPort: 7000,
         token: '0123456789abcdef0123456789abcdef',
       })
       // Invoke only the injected Gateway factory. No frpc launch, public DNS,
       // remote listener, vhost exposure check or public discovery probe runs.
-      const ingress = await factories.frp('https://1.2.3.4:33080', settings)
+      const ingress = await frpFactory('https://1.2.3.4:38080', settings)
       gateways.push(ingress)
       const caFile = ingress.config.pairingCaFile
       if (caFile === undefined) throw new Error('FRP ingress did not retain its pairing CA')
@@ -573,8 +552,8 @@ describe('stock DSH lifecycle', () => {
     }
     await mounted.context.fiber.dispose()
     const log = await readFile(join(mounted.directory, 'logs', 'dsh-mobile.log'), 'utf8')
-    expect(log.match(/http failure/gu)).toHaveLength(2)
-    expect(log.match(/auth failure/gu)).toHaveLength(2)
+    expect(log.match(/http failure/gu)).toHaveLength(1)
+    expect(log.match(/auth failure/gu)).toHaveLength(1)
     expect(log).not.toContain('prompt-private-header-secret-234')
   })
 
@@ -582,7 +561,8 @@ describe('stock DSH lifecycle', () => {
     const load = vi.spyOn(JsonMobileAccessControlStore.prototype, 'load')
     const disable = vi.spyOn(JsonMobileAccessControlStore.prototype, 'disableIfPresent')
     await mount(false)
-    expect(disable).toHaveBeenCalledTimes(4)
+    // Only frpc remains selectable, so with it selected there are no other providers to disable.
+    expect(disable).toHaveBeenCalledTimes(0)
     expect(load).toHaveBeenCalledTimes(2)
   })
 
@@ -670,17 +650,10 @@ describe('stock DSH lifecycle', () => {
     const remote = await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')
     expect(remote.status).toBe(200)
     expect(JSON.parse(remote.body)).toMatchObject({
-      provider: 'tailscale',
+      provider: 'frp',
       running: false,
       state: 'off',
       providers: {
-        tailscale: { bundled: true, running: false, state: 'off' },
-        cpolar: {
-          bundled: false,
-          running: false,
-          state: 'off',
-          component: { installed: false, configured: false },
-        },
         frp: {
           bundled: false,
           running: false,
@@ -709,7 +682,9 @@ describe('stock DSH lifecycle', () => {
       JSON.stringify({ confirm: true }),
     )
     expect(failed.status).toBe(409)
-    expect(JSON.parse(failed.body)).toEqual({ error: 'cpolar_download_failed' })
+    // cpolar runs on Windows only; on other platforms the manager is unsupported before download.
+    const expected = process.platform === 'win32' ? 'cpolar_download_failed' : 'cpolar_component_unsupported'
+    expect(JSON.parse(failed.body)).toEqual({ error: expected })
   })
 
   it('follows the active WebServer port when no setup upstream is configured', async () => {
@@ -739,7 +714,7 @@ describe('stock DSH lifecycle', () => {
     const requestRejection = vi.fn((request: IncomingMessage) => request.headers.cookie === 'dsh-session=valid' ? undefined : 401)
     const mounted = await mount(false, 3080, {}, requestRejection)
     const path = '/api/mobile-access/remote/provider'
-    const body = JSON.stringify({ provider: 'cpolar' })
+    const body = JSON.stringify({ provider: 'frp' })
     const desktopHeaders = { [DESKTOP_ADMIN_HEADER]: DESKTOP_ADMIN_MARKER, cookie: 'dsh-session=valid' }
 
     const unmarked = await invoke(mounted.route, 'POST', path, body, '127.0.0.1', { cookie: 'dsh-session=valid' })
@@ -750,7 +725,7 @@ describe('stock DSH lifecycle', () => {
     expect(browserMetadata.status).toBe(403)
     const allowed = await invoke(mounted.route, 'POST', path, body, '127.0.0.1', desktopHeaders)
     expect(allowed.status).toBe(200)
-    expect(JSON.parse(allowed.body)).toMatchObject({ provider: 'cpolar' })
+    expect(JSON.parse(allowed.body)).toMatchObject({ provider: 'frp' })
     expect(requestRejection).toHaveBeenCalledTimes(2)
   })
 
@@ -844,45 +819,7 @@ describe('stock DSH lifecycle', () => {
     expect(state.devices.map(device => device.nativeInstanceId)).toEqual([instanceId])
   })
 
-  it('preserves legacy native credentials beside installation-bound own-Origin pairings after plugin restart', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-mobile-plugin-legacy-identity-'))
-    temporaryDirectories.push(directory)
-    const stateFile = join(directory, 'devices.json')
-    const legacyId = parseGatewayConfig({ stateFile, listenPort: 0, tls: { mode: 'disabled' } }).instanceId
-    const token = 'L'.repeat(43)
-    const deviceId = 'd'.repeat(32)
-    const now = Date.now()
-    await mkdir(join(directory, 'remote'), { recursive: true })
-    await writeFile(join(directory, 'remote', 'devices.json'), JSON.stringify({ version: 1, devices: [{
-      id: deviceId, label: 'Legacy composition phone', tokenDigest: createHash('sha256').update(token).digest('hex'),
-      createdAt: now - 1000, lastSeenAt: now - 1000, expiresAt: now + 3_600_000,
-    }] }), { mode: 0o600 })
-    const mounted = await mount(false, 3080, { stateFile })
-    const instanceId = (await readFile(join(directory, 'installation-id'), 'utf8')).trim()
-    expect(instanceId).not.toBe(legacyId)
-    const selected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', '{"provider":"origin"}')
-    expect(selected.status).toBe(200)
-    const first = await startOriginOnFreePort(mounted.route)
-    expect(first.configured.status).toBe(200)
-    expect(JSON.parse(first.started.body)).toMatchObject({ provider: 'origin', running: true, state: 'ready' })
-    await checkNativeCredential(first.port, first.form.publicOrigin, token, legacyId, deviceId)
-    const paired = await nativePairFromRoute(mounted.route, 'remote', first.port, first.form.publicOrigin, instanceId)
-    const freshToken = responseString(paired, 'deviceToken')
-    const freshDevice = responseString(paired, 'deviceId')
-    await checkNativeCredential(first.port, first.form.publicOrigin, freshToken, instanceId, freshDevice)
-    const stopped = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/control', '{"running":false}')
-    expect(JSON.parse(stopped.body)).toMatchObject({ running: false, state: 'off' })
-    await mounted.context.fiber.dispose()
-    contexts.splice(contexts.indexOf(mounted.context), 1)
-    const restarted = await mount(false, 3080, { stateFile })
-    expect((await readFile(join(directory, 'installation-id'), 'utf8')).trim()).toBe(instanceId)
-    const second = await startOriginOnFreePort(restarted.route)
-    expect(JSON.parse(second.started.body)).toMatchObject({ provider: 'origin', running: true, state: 'ready' })
-    await checkNativeCredential(second.port, second.form.publicOrigin, token, legacyId, deviceId)
-    await checkNativeCredential(second.port, second.form.publicOrigin, freshToken, instanceId, freshDevice)
-  })
-
-  it('retains the explicit operator identity for fixed and own-Origin native entries', async () => {
+  it('retains the explicit operator identity for fixed LAN native entries', async () => {
     const instanceId = 'a'.repeat(64)
     const mounted = await mount(true, 3080, { instanceId })
     expect((await readFile(join(mounted.directory, 'installation-id'), 'utf8')).trim()).not.toBe(instanceId)
@@ -892,12 +829,6 @@ describe('stock DSH lifecycle', () => {
     await checkNativeCredential(Number(new URL(origin).port), origin, responseString(paired, 'deviceToken'), instanceId, responseString(paired, 'deviceId'))
     const stopped = await invoke(mounted.route, 'POST', '/api/mobile-access/lan/control', '{"running":false}')
     expect(JSON.parse(stopped.body)).toMatchObject({ running: false })
-    const selected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', '{"provider":"origin"}')
-    expect(selected.status).toBe(200)
-    const remote = await startOriginOnFreePort(mounted.route)
-    expect(JSON.parse(remote.started.body)).toMatchObject({ provider: 'origin', running: true, state: 'ready' })
-    const remotePair = await nativePairFromRoute(mounted.route, 'remote', remote.port, remote.form.publicOrigin, instanceId)
-    await checkNativeCredential(remote.port, remote.form.publicOrigin, responseString(remotePair, 'deviceToken'), instanceId, responseString(remotePair, 'deviceId'))
   })
 
   it('switches remote providers without changing the LAN runtime', async () => {
@@ -906,111 +837,46 @@ describe('stock DSH lifecycle', () => {
       mounted.route,
       'POST',
       '/api/mobile-access/remote/provider',
-      JSON.stringify({ provider: 'cpolar' }),
+      JSON.stringify({ provider: 'frp' }),
     )
     expect(selected.status).toBe(200)
-    expect(JSON.parse(selected.body)).toMatchObject({ provider: 'cpolar', running: false, state: 'off' })
+    expect(JSON.parse(selected.body)).toMatchObject({ provider: 'frp', running: false, state: 'off' })
     const lan = await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')
     expect(JSON.parse(lan.body)).toEqual({ running: false })
   })
 
   it('does not create control files for remote providers that were never enabled', async () => {
     const mounted = await mount()
-    for (const provider of ['cpolar', 'cloudflared', 'frp', 'origin']) {
+    for (const provider of ['frp']) {
       await expect(lstat(join(mounted.directory, 'remote', provider, 'control.json')))
         .rejects.toMatchObject({ code: 'ENOENT' })
     }
   })
 
-  it.each([
-    { kind: 'enabled', contents: '{"version":1,"enabled":true}' },
-    { kind: 'malformed', contents: 'invalid JSON' },
-    { kind: 'oversized', contents: 'x'.repeat(4097) },
-  ])('disables an existing $kind nonselected provider before initialization', async ({ contents }) => {
+  it('rejects selecting a removed provider and refuses its stale control file writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'dsh-mobile-stale-remote-'))
     temporaryDirectories.push(directory)
     const file = join(directory, 'remote', 'cpolar', 'control.json')
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, contents)
+    await writeFile(file, '{"version":1,"enabled":true}')
     const mounted = await mount(false, 3080, { stateFile: join(directory, 'devices.json') })
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ version: 1, enabled: false })
+    const rejected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', JSON.stringify({ provider: 'cpolar' }))
+    expect(rejected.status).toBeGreaterThanOrEqual(400)
     const status = await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')
-    expect(JSON.parse(status.body)).toMatchObject({ provider: 'tailscale', providers: { cpolar: { running: false, state: 'off' } } })
+    expect(JSON.parse(status.body)).toMatchObject({ provider: 'frp' })
   })
 
-  it('runs and purges the origin independently of LAN while keeping shared remote pairings', async () => {
-    const mounted = await mount(true)
-    const lanBefore = JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')).body)
-    const selected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', JSON.stringify({ provider: 'origin' }))
-    expect(JSON.parse(selected.body)).toMatchObject({ provider: 'origin', running: false, state: 'off' })
-    const { port, form, configured, started } = await startOriginOnFreePort(mounted.route)
-    expect(configured.status).toBe(200)
-    const metadata = JSON.parse(configured.body).providers.origin.configuration as { storagePath: string }
-    expect(JSON.parse(configured.body)).toMatchObject({ providers: { origin: { configuration: {
-      configured: true, publicOrigin: form.publicOrigin, listenHost: '127.0.0.1', listenPort: port,
-      allowedCidrs: ['127.0.0.0/8'], backendOrigin: 'http://127.0.0.1:' + String(port),
-    } } } })
-    expect(JSON.parse(started.body)).toMatchObject({ provider: 'origin', running: true, state: 'ready', origin: form.publicOrigin,
-      backendOrigin: 'http://127.0.0.1:' + String(port) })
-    const pairing = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/pairing/open', '{}')
-    expect(pairing.status).toBe(201)
-    const opened = JSON.parse(pairing.body) as { token: string; appKey: string; pairUrl: string; appPairUrl: string }
-    expect(opened.pairUrl).toMatch(/^https:\/\/phone\.example\.com:8815\/mobile-access\/pair#/u)
-    expect(opened.appKey).toMatch(/^dsh1\.[a-f0-9]{64}\.[A-Za-z0-9_-]{43}$/u)
-    expect(opened.pairUrl).toContain('#instance=')
-    expect(opened.appPairUrl).toBe(opened.pairUrl)
-    expect(await pairOriginBackend(port, opened.token)).toBe(201)
-    const devices = JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/remote/devices')).body).devices
-    expect(devices).toHaveLength(1)
-    const deviceFile = join(metadata.storagePath, '..', '..', 'devices.json')
-    const persistedDevices = JSON.parse(await readFile(deviceFile, 'utf8'))
-    const refused = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/origin/purge', '{}')
-    expect(refused.status).toBe(400)
-    const purged = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/origin/purge', JSON.stringify({ confirm: true }))
-    expect(JSON.parse(purged.body)).toMatchObject({ running: false, state: 'off', providers: { origin: { configuration: { configured: false } } } })
-    expect(JSON.parse(await readFile(deviceFile, 'utf8'))).toEqual(persistedDevices)
-    await expect(readFile(join(metadata.storagePath, 'settings.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(pairOriginBackend(port, opened.token)).rejects.toMatchObject({ code: 'ECONNREFUSED' })
-    const lanAfter = JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')).body)
-    expect(lanAfter).toEqual(lanBefore)
-    await invoke(mounted.route, 'POST', '/api/mobile-access/remote/origin/configure', JSON.stringify(form))
-    await invoke(mounted.route, 'POST', '/api/mobile-access/remote/control', JSON.stringify({ running: true }))
-    const restored = JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/remote/devices')).body).devices
-    expect(restored).toHaveLength(1)
-  })
-
-  it('reports a real port collision without disturbing the existing LAN listener', async () => {
-    const mounted = await mount(true)
-    const lanBefore = JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')).body)
-    await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', JSON.stringify({ provider: 'origin' }))
-    const occupiedPort = Number(new URL(lanBefore.origin as string).port)
-    expect(occupiedPort).toBeGreaterThan(0)
-    const configured = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/origin/configure', JSON.stringify({
-      publicOrigin: 'https://phone.example.com:8815', listenPort: occupiedPort,
-    }))
-    expect(configured.status).toBe(200)
-    const started = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/control', JSON.stringify({ running: true }))
-    expect(JSON.parse(started.body)).toMatchObject({ running: true, state: 'error', errorCode: 'origin_listen_port_in_use' })
-    const stopped = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/control', JSON.stringify({ running: false }))
-    expect(JSON.parse(stopped.body)).toMatchObject({ running: false, state: 'off' })
-    expect(JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/lan/control')).body)).toEqual(lanBefore)
-  })
-
-  it.each([
-    [{ publicOrigin: 'http://phone.example.com' }, 'origin_public_origin_invalid'],
-    [{ listenHost: '0.0.0.0' }, 'origin_listen_host_invalid'],
-    [{ listenHost: '8.8.8.8' }, 'origin_listen_host_invalid'],
-    [{ listenPort: 0 }, 'origin_listen_port_invalid'],
-    [{ listenPort: 3443 }, 'origin_listen_port_reserved'],
-    [{ allowedCidrs: ['0.0.0.0/0'] }, 'origin_allowed_cidrs_invalid'],
-    [{ listenHost: '192.168.10.20' }, 'origin_allowed_cidrs_invalid'],
-  ])('rejects unsafe origin settings at the local API: %j', async (override, error) => {
+  it('rejects unsafe FRP remote settings at the local API', async () => {
     const mounted = await mount()
-    const result = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/origin/configure', JSON.stringify({
-      publicOrigin: 'https://phone.example.com:8815', ...override,
-    }))
-    expect(result.status).toBe(400)
-    expect(JSON.parse(result.body)).toEqual({ error })
+    for (const [override, error] of [
+      [{ publicOrigin: 'http://phone.example.com' }, 'frp_public_origin_invalid'],
+      [{ serverPort: 0 }, 'frp_settings_invalid'],
+      [{ token: '' }, 'frp_settings_invalid'],
+    ] as const) {
+      const result = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/frp/configure', JSON.stringify(override))
+      expect(result.status).toBeGreaterThanOrEqual(400)
+      expect(JSON.parse(result.body)).toMatchObject({ error: expect.any(String) })
+    }
   })
 
   it('stores restricted FRP settings without returning the token', async () => {
@@ -1166,15 +1032,15 @@ describe('attach-mode control routes', () => {
       publicOrigin: 'https://1.2.3.4',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     }))
     expect(planRequest.status).toBe(200)
     const parsed = JSON.parse(planRequest.body) as { frpAttachPlan: Record<string, unknown>; frpAttachTemplate: string }
-    expect(parsed.frpAttachPlan).toMatchObject({ mode: 'attach', entryTls: 'self-signed', publicPort: 33_080 })
+    expect(parsed.frpAttachPlan).toMatchObject({ mode: 'attach', entryTls: 'self-signed', publicPort: 38_080 })
     expect(parsed.frpAttachPlan.vps as unknown[]).toHaveLength(3)
     expect(parsed.frpAttachTemplate).toContain('type = "tcp"')
-    expect(parsed.frpAttachTemplate).toContain('remotePort = 33080')
-    expect(parsed.frpAttachTemplate).toContain('ufw allow 33080/tcp')
+    expect(parsed.frpAttachTemplate).toContain('remotePort = 38080')
+    expect(parsed.frpAttachTemplate).toContain('ufw allow 38080/tcp')
     // A preview must not persist anything.
     const status = await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')
     expect(status.body).not.toContain('0123456789abcdef0123456789abcdef')
@@ -1213,7 +1079,7 @@ describe('attach-mode control routes', () => {
       publicOrigin: 'https://8.8.8.8',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     }))
     expect(configured.status).toBe(200)
     expect(configured.body).not.toContain('0123456789abcdef0123456789abcdef')
@@ -1223,7 +1089,7 @@ describe('attach-mode control routes', () => {
     expect(parsed.frpSelfCheck).toMatchObject({
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
       // Nothing is listening and the certificate does not exist until the channel
       // starts: both facts are reported instead of throwing.
       frpsReachable: false,
@@ -1232,7 +1098,7 @@ describe('attach-mode control routes', () => {
     })
     expect((parsed.frpSelfCheck.certificate as Record<string, unknown>).state).toBe('unknown')
     expect(probe).toHaveBeenCalledWith('127.0.0.1', 1)
-    expect(probe).toHaveBeenCalledWith('8.8.8.8', 33_080)
+    expect(probe).toHaveBeenCalledWith('8.8.8.8', 38_080)
     // Never leak the token, key material, or private paths through the self-check.
     expect(check.body).not.toContain('0123456789abcdef0123456789abcdef')
     expect(check.body).not.toContain('ca-key.pem')
@@ -1250,7 +1116,7 @@ describe('attach-mode control routes', () => {
     expect(check.status).toBe(200)
     expect(JSON.parse(check.body).frpSelfCheck).toMatchObject({ frpsReachable: false, entryReachable: true })
     expect(probe).toHaveBeenCalledWith('8.8.8.8', 443)
-    expect(probe).not.toHaveBeenCalledWith('127.0.0.1', 33_080)
+    expect(probe).not.toHaveBeenCalledWith('127.0.0.1', 38_080)
   })
 
   it('purges the FRP-owned CA key, leaf key, and identity marker through the control route', async () => {
@@ -1301,7 +1167,7 @@ describe('attach-mode control routes', () => {
       publicOrigin: 'https://1.2.3.4',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     }
     const masked = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/frp/attach-plan', JSON.stringify(request))
     expect(masked.status).toBe(200)

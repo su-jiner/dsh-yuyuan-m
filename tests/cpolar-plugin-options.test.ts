@@ -194,52 +194,6 @@ async function start(mounted: MountedPlugin): Promise<ProviderChild> {
 
 describe('loader cpolar options through the resident plugin', () => {
   it.each([
-    ['omitted', {}],
-    ['empty', { cpolarSubdomain: '', cpolarRegion: '' }],
-    ['blank', { cpolarSubdomain: '  \t ', cpolarRegion: '  \t ' }],
-  ] as const)('keeps provider-selected defaults for %s configuration', async (_label, config) => {
-    const mounted = await mount(config)
-    await start(mounted)
-    expect(spawn).toHaveBeenCalledOnce()
-    const [executable, args, options] = vi.mocked(spawn).mock.calls[0]!
-    expect(executable).toBe(mounted.component.executable)
-    expect(args).toEqual([
-      'http', `-config=${mounted.component.configFile}`, '-inspect-addr=false', '-redirect-https=true',
-      '-log=stdout', '-log-level=INFO', expect.stringMatching(/^\d+$/u),
-    ])
-    expect(options).toMatchObject({ shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
-    expect(MobileAccessGateway.prototype.start).not.toHaveBeenCalled()
-  })
-
-  it('passes trimmed reserved settings to spawn and trusts the provider-established HTTPS origin', async () => {
-    const mounted = await mount({ cpolarSubdomain: ' reserved ', cpolarRegion: ' cn_vip ' })
-    const child = await start(mounted)
-    const argv = vi.mocked(spawn).mock.calls[0]![1]
-    expect(argv).toEqual([
-      'http', `-config=${mounted.component.configFile}`, '-subdomain=reserved', '-region=cn_vip',
-      '-inspect-addr=false', '-redirect-https=true', '-log=stdout', '-log-level=INFO', expect.stringMatching(/^\d+$/u),
-    ])
-    const providerOrigin = 'https://provider-confirmed.vip.cpolar.cn'
-    child.establish(providerOrigin)
-    await expect.poll(async () => JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')).body))
-      .toMatchObject({ provider: 'cpolar', running: true, state: 'ready', origin: providerOrigin })
-    expect(MobileAccessGateway.prototype.start).toHaveBeenCalledOnce()
-    const remoteStatus = await invoke(mounted.route, 'GET', '/api/mobile-access/remote/status')
-    expect(remoteStatus.status).toBe(200)
-    const payload = JSON.parse(remoteStatus.body) as { gateway: { origin: string; host: string; port: number } }
-    expect(payload.gateway).toMatchObject({ origin: providerOrigin, host: '127.0.0.1' })
-    expect(payload.gateway.port).toBe(Number((argv as string[]).at(-1)))
-    const health = await request(payload.gateway.port, new URL(providerOrigin).host, 'GET', '/mobile-access/health')
-    expect(health.status).toBe(200)
-    expect(JSON.parse(health.body)).toEqual({ ok: true })
-    const pairing = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/pairing/open', '{}')
-    expect(pairing.status).toBe(201)
-    const links = JSON.parse(pairing.body) as { pairUrl: string; appPairUrl: string }
-    expect(new URL(links.pairUrl).origin).toBe(providerOrigin)
-    expect(new URL(links.appPairUrl).origin).toBe(providerOrigin)
-  })
-
-  it.each([
     [{ cpolarSubdomain: '-leading' }, 'cpolar subdomain is invalid'],
     [{ cpolarSubdomain: 'https://reserved.cpolar.cn' }, 'cpolar subdomain is invalid'],
     [{ cpolarSubdomain: 'a'.repeat(64) }, 'cpolar subdomain is invalid'],
@@ -251,18 +205,11 @@ describe('loader cpolar options through the resident plugin', () => {
     expect(MobileAccessGateway.prototype.start).not.toHaveBeenCalled()
   })
 
-  it('does not synthesize a gateway or pairing address when the account rejects a reserved name', async () => {
-    const mounted = await mount({ cpolarSubdomain: 'reserved', cpolarRegion: 'cn_vip' })
-    const child = await start(mounted)
-    expect(vi.mocked(spawn).mock.calls[0]![1]).toContain('-subdomain=reserved')
-    child.rejectReservation()
-    await expect.poll(async () => JSON.parse((await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')).body))
-      .toMatchObject({ provider: 'cpolar', running: true, state: 'error', errorCode: 'cpolar_exited' })
-    const status = await invoke(mounted.route, 'GET', '/api/mobile-access/remote/control')
-    expect(JSON.parse(status.body)).not.toHaveProperty('origin')
+  it('rejects selecting the removed cpolar provider through the resident API', async () => {
+    const mounted = await mount({})
+    const selected = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/provider', '{"provider":"cpolar"}')
+    expect(selected.status).toBeGreaterThanOrEqual(400)
+    expect(spawn).not.toHaveBeenCalled()
     expect(MobileAccessGateway.prototype.start).not.toHaveBeenCalled()
-    const pairing = await invoke(mounted.route, 'POST', '/api/mobile-access/remote/pairing/open', '{}')
-    expect(pairing.status).toBe(409)
-    expect(JSON.parse(pairing.body)).toEqual({ error: 'gateway_stopped' })
   })
 })

@@ -37,7 +37,8 @@ const FRPS_INSTALL_MARKERS = ['frps.toml', 'bindPort', 'auth.token', 'systemd', 
 
 describe('attach artefacts for an existing frps', () => {
   it('separates the VPS half from the local half and never installs frps', () => {
-    const parts = createFrpAttachTemplateParts(attachSettings({ vhostHttpPort: 8080 }), { configFile: '/tmp/frpc.toml' })
+    const localPort = 41234
+    const parts = createFrpAttachTemplateParts(attachSettings({ vhostHttpPort: 8080 }), { configFile: '/tmp/frpc.toml', localPort })
     expect(parts.mode).toBe('attach')
     for (const marker of FRPS_INSTALL_MARKERS) expect(parts.vps).not.toContain(marker)
     // The declaration must state the two requirements the user has to confirm.
@@ -58,7 +59,7 @@ describe('attach artefacts for an existing frps', () => {
     expect(parts.local).toContain('localIP = "127.0.0.1"')
     expect(parts.local).toContain('frpc verify -c "/tmp/frpc.toml"')
     expect(parts.local).toContain('不安装、不改动本机 frps')
-    expect(createFrpAttachTemplate(attachSettings({ vhostHttpPort: 8080 }), { configFile: '/tmp/frpc.toml' })).toBe(parts.text)
+    expect(createFrpAttachTemplate(attachSettings({ vhostHttpPort: 8080 }), { configFile: '/tmp/frpc.toml', localPort })).toBe(parts.text)
   })
 
   it('uses the user vhost port everywhere and defaults to the upstream one when omitted', () => {
@@ -102,11 +103,11 @@ describe('attach artefacts for an existing frps', () => {
     const settings = attachSettings({ entryTls: 'self-signed' })
     const parts = createFrpAttachTemplateParts(settings)
     expect(parts.local).toContain('type = "tcp"')
-    expect(parts.local).toContain('remotePort = 33080')
+    expect(parts.local).toContain('remotePort = 38080')
     expect(parts.local).toContain('localIP = "127.0.0.1"')
     expect(parts.local).not.toContain('customDomains')
-    expect(parts.vps).toContain('ufw allow 33080/tcp')
-    expect(parts.vps).toContain('https://1.2.3.4:33080/mobile-access/discovery')
+    expect(parts.vps).toContain('ufw allow 38080/tcp')
+    expect(parts.vps).toContain('https://1.2.3.4:38080/mobile-access/discovery')
     expect(parts.vps).toContain('curl -k')
     // No Caddy and no certificate files exist in this mode at all.
     expect(parts.vps).not.toContain('caddy')
@@ -136,8 +137,8 @@ describe('attach artefacts for an existing frps', () => {
 
     const selfSigned = createFrpAttachPlan(attachSettings({ entryTls: 'self-signed' }))
     expect(selfSigned.vps.map(step => step.id)).toEqual(['open-public-port', 'verify-frps', 'verify-entry'])
-    expect(selfSigned.publicPort).toBe(33_080)
-    expect(selfSigned.vps[0]?.commands[0]).toBe('ufw allow 33080/tcp')
+    expect(selfSigned.publicPort).toBe(38_080)
+    expect(selfSigned.vps[0]?.commands[0]).toBe('ufw allow 38080/tcp')
     expect(selfSigned.warnings.join('\n')).toContain('切勿把网关 listenHost 改成 0.0.0.0')
   })
 
@@ -215,7 +216,7 @@ describe('attach token masking, explicit reveal, and the self-signed transport s
       createFrpAttachTemplateParts(settings).local,
     ]) {
       expect(frpcToml).toContain('type = "tcp"')
-      expect(frpcToml).toContain('remotePort = 33080')
+      expect(frpcToml).toContain('remotePort = 38080')
       expect(frpcToml).toContain('transport.useEncryption = true')
       expect(frpcToml).toContain('transport.useCompression = true')
       expect(frpcToml).not.toContain('customDomains')

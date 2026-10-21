@@ -173,7 +173,7 @@ describe('FRP provider lifecycle', () => {
       publicOrigin: 'https://1.2.3.4',
       mode: 'attach',
       entryTls: 'self-signed',
-      publicPort: 33_080,
+      publicPort: 38_080,
     })
     const probeVhostExposure = vi.fn(async () => true)
     const createGateway = vi.fn(async () => gateway('d'.repeat(64)))
@@ -201,7 +201,7 @@ describe('FRP provider lifecycle', () => {
     }))
     const written = await readFile(config.runtimeConfigFile, 'utf8')
     expect(written).toContain('type = "tcp"')
-    expect(written).toContain('remotePort = 33080')
+    expect(written).toContain('remotePort = 38080')
     expect(written).toContain('localIP = "127.0.0.1"')
     expect(written).not.toContain('customDomains')
     await controller.close()
@@ -230,7 +230,7 @@ describe('FRP provider lifecycle', () => {
     expect(controller.status()).toEqual({
       enabled: true,
       state: 'error',
-      origin: 'https://1.2.3.4:33080',
+      origin: 'https://1.2.3.4:38080',
       errorCode: 'frp_attach_cert_unknown',
     })
     await controller.close()

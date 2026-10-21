@@ -97,7 +97,7 @@ const ATTACH_FORM = {
   publicOrigin: 'https://1.2.3.4',
   mode: 'attach',
   entryTls: 'self-signed',
-  publicPort: 33_080,
+  publicPort: 38_080,
 }
 
 /**

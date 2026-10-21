@@ -87,7 +87,7 @@ async function configureSelfSignedIngress(config: FrpConfigStore): Promise<void>
     publicOrigin: 'https://1.2.3.4',
     mode: 'attach',
     entryTls: 'self-signed',
-    publicPort: 33_080,
+    publicPort: 38_080,
   })
 }
 
@@ -132,12 +132,12 @@ describe('FRP self-check identity', () => {
 
     // The self-signed entry is dialled on its public TCP port, never on 443.
     expect(probeDiscovery).toHaveBeenCalledWith(
-      { origin: 'https://1.2.3.4:33080' },
+      { origin: 'https://1.2.3.4:38080' },
       INGRESS_INSTANCE_ID,
       expect.any(AbortSignal),
     )
     await vi.waitFor(() => {
-      expect(controller.status()).toEqual({ enabled: true, state: 'ready', origin: 'https://1.2.3.4:33080' })
+      expect(controller.status()).toEqual({ enabled: true, state: 'ready', origin: 'https://1.2.3.4:38080' })
     })
     expect(createGateway).toHaveBeenCalledWith('https://1.2.3.4', expect.objectContaining({ entryTls: 'self-signed' }))
     await controller.close()
@@ -161,7 +161,7 @@ describe('FRP self-check identity', () => {
       expect(maintainIngressCertificate).toHaveBeenCalledWith(
         expect.objectContaining({ entryTls: 'self-signed' }), activeGateway,
       )
-      expect(controller.status()).toMatchObject({ state: 'ready', origin: 'https://1.2.3.4:33080' })
+      expect(controller.status()).toMatchObject({ state: 'ready', origin: 'https://1.2.3.4:38080' })
       expect(activeGateway.close).not.toHaveBeenCalled()
     } finally {
       await controller.close()

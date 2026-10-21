@@ -183,7 +183,7 @@ describe('managed DHCP setup', () => {
 
     expect(config).toMatchObject({
       publicOrigin: 'https://192.168.50.23:3443',
-      listenHost: '192.168.50.23',
+      listenHost: '0.0.0.0',
       allowedCidrs: ['192.168.50.0/24'],
       pairingCaFile: setup.tls.caCertFile,
     })
@@ -205,7 +205,7 @@ describe('managed DHCP setup', () => {
     const config = await materializeManagedSetup(setup, interfaceTable('192.168.50.23'))
     expect(config).toMatchObject({
       publicOrigin: 'https://192.168.50.23:4567',
-      listenHost: '192.168.50.23',
+      listenHost: '0.0.0.0',
     })
     expect(config).not.toHaveProperty('upstreamOrigin')
   })

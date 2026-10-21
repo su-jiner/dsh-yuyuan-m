@@ -11,11 +11,13 @@ const MAX_SETTINGS_BYTES = 8 * 1024
 /** How the restricted FRP channel is provisioned on the VPS. */
 export type FrpMode = 'deploy' | 'attach'
 
-/** Public entry port used by the self-signed TCP passthrough (never 443 by requirement). */
-export const FRP_DEFAULT_PUBLIC_PORT = 33_080
+/** Public entry port used by the self-signed TCP passthrough (never 443 by requirement).
+ * Re-numbered away from every legacy DSH Mobile port so coexisting plugin
+ * instances never collide: old defaults were 3080/3443/3444/33080. */
+export const FRP_DEFAULT_PUBLIC_PORT = 38_080
 
 /** Ports owned by other DSH Mobile listeners; the public entry may never reuse them. */
-export const FRP_RESERVED_PORTS: readonly number[] = Object.freeze([3080, 3443, 3444])
+export const FRP_RESERVED_PORTS: readonly number[] = Object.freeze([3080, 3443, 3444, 33080])
 
 /** Every key `settings.json` may contain. Unknown keys stay rejected. */
 const FRP_SETTINGS_KEYS: ReadonlySet<string> = new Set([
@@ -239,14 +241,21 @@ export function mergeSavedFrpSettings(
   const entryTls = pick('entryTls')
   const vhostHttpPort = pick('vhostHttpPort')
   const publicPort = pick('publicPort')
+  const serverAddress = partial.serverAddress === '' || partial.serverAddress === undefined
+    ? saved?.serverAddress : partial.serverAddress
+  const serverPort = typeof partial.serverPort === 'number' && Number.isSafeInteger(partial.serverPort) && partial.serverPort >= 1
+    ? partial.serverPort : saved?.serverPort
+  const token = partial.token === '' || partial.token === undefined ? saved?.token : partial.token
+  // The public origin is derived automatically from the FRP server address, so
+  // users only ever configure token + server (IP:port) + remote port.
+  const publicOrigin = partial.publicOrigin === '' || partial.publicOrigin === undefined
+    ? saved?.publicOrigin ?? (typeof serverAddress === 'string' ? `https://${serverAddress}` : undefined)
+    : partial.publicOrigin
   const merged = {
-    serverAddress: partial.serverAddress === '' || partial.serverAddress === undefined
-      ? saved?.serverAddress : partial.serverAddress,
-    serverPort: typeof partial.serverPort === 'number' && Number.isSafeInteger(partial.serverPort) && partial.serverPort >= 1
-      ? partial.serverPort : saved?.serverPort,
-    token: partial.token === '' || partial.token === undefined ? saved?.token : partial.token,
-    publicOrigin: partial.publicOrigin === '' || partial.publicOrigin === undefined
-      ? saved?.publicOrigin : partial.publicOrigin,
+    serverAddress,
+    serverPort,
+    token,
+    publicOrigin,
     ...(mode === '' || mode === undefined ? {} : { mode }),
     ...(entryTls === '' || entryTls === undefined ? {} : { entryTls }),
     ...(vhostHttpPort === '' || vhostHttpPort === undefined ? {} : { vhostHttpPort }),
