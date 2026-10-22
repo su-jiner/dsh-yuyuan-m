@@ -2,7 +2,7 @@
   "name": "dsh-mobile",
   "version": "0.6.13",
   "private": false,
-  "description": "DeepSeek Harness 移动端适配与安全访问插件，支持局域网、远程连接、Android App 和手机浏览器。",
+  "description": "Apple 版 DeepSeek Harness 移动端适配与安全访问插件（iOS/iPadOS），支持局域网、远程连接与浏览器访问，与原版移动端插件区分共存。",
   "type": "module",
   "workspaces": [
     "packages/question-fixes"

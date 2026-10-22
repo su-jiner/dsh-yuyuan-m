@@ -682,6 +682,21 @@ describe('dedicated mobile layout boot', () => {
     expect(MOBILE_LAYOUT_STYLES).not.toContain('data-dsh-sidebar-dragging')
   })
 
+  it('clears the narrow-view status bar inset for the plain conversation column only', () => {
+    expect(MOBILE_LAYOUT_STYLES).toContain('@media(max-width:899px){')
+    expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{box-sizing:border-box;padding-top:env(safe-area-inset-top)}')
+    const source = readFileSync(new URL('../src/mobile-layout.ts', import.meta.url), 'utf8')
+    expect(source).toContain("'data-dshm-subpanel': state.panelInfo.activePanelId !== null && !wideViewport ? 'true' : 'false'")
+  })
+
+  it('adds four-edge safe-area insets, the T1 tablet band, and the short landscape band', () => {
+    expect(MOBILE_LAYOUT_STYLES).toContain('padding-left:env(safe-area-inset-left,0px)')
+    expect(MOBILE_LAYOUT_STYLES).toContain('padding-right:env(safe-area-inset-right,0px)')
+    expect(MOBILE_LAYOUT_STYLES).toContain('@media(min-width:721px) and (max-width:899px)')
+    expect(MOBILE_LAYOUT_STYLES).toContain('@media(max-height:500px)')
+    expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-drawer{padding-top:env(safe-area-inset-top,0px)}')
+  })
+
   it('bounds the shell before dynamic viewport units enhance its height', () => {
     const shell = /\.dshm-shell\{([^}]+)\}/u.exec(MOBILE_LAYOUT_STYLES)?.[1]
     expect(shell).toContain('height:100%;height:100dvh;')

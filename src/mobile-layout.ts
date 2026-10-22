@@ -527,6 +527,14 @@ html,body,#root{width:100%;height:100%;overflow:hidden}
 }
 .dshm-main{grid-area:1/1;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;margin-right:0;overflow:hidden;transition:margin-right var(--ds-transition-duration-slow,190ms) var(--ds-ease-in-out,ease)}
 .dshm-mainContent{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden}
+/* Narrow phones/tablets run viewport-fit=cover under a full-bleed shell, so the
+   plain conversation column must clear the status bar / Dynamic Island itself.
+   The secondary panel already owns .dshm-panelNav with its own top inset; flag it
+   on <main> and skip the padding there to avoid double inset. Wide desktop
+   windows sit inside a frame and have no notch, so this stays below 900px. */
+@media(max-width:899px){
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{box-sizing:border-box;padding-top:env(safe-area-inset-top)}
+}
 .dshm-shell[data-rightbar-docked=true] .dshm-main{margin-right:var(--dshm-rightbar-width)}
 .dshm-shell[data-rightbar-docked=true] .dshm-details{position:absolute;width:var(--dshm-rightbar-width);box-shadow:none;padding-top:0}
 /* Draw above the native absolute panel without consuming its width or
@@ -591,6 +599,24 @@ body:has(.dshm-shell) :is(input,textarea,[contenteditable=true],[contenteditable
 .dshm-drawer{position:static;grid-area:1/1;box-shadow:none}
 .dshm-drawer[data-open=true]{width:340px;box-shadow:none}
 .dshm-drawer[data-open=false]{width:56px}
+}
+/* ===== 全形态安全区与分档适配（dedicated 容器层，不改写官方内容列）=====
+   env() 在无刘海/桌面窗口时回落 0，因此宽档追加 inset 不会产生空白。 */
+/* 横屏避让刘海与圆角：竖屏左右 inset 恒为 0，不改变手机竖屏。 */
+.dshm-main{box-sizing:border-box;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+/* 顶部安全区在所有档补齐；窄视口规则已提供，这里让常驻宽档（iPad 横/折叠横）同样避让。 */
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{padding-top:env(safe-area-inset-top,0px)}
+/* T1 721–899：iPad 竖屏 / 折叠内屏竖。侧栏仍是浮层，展开宽度收敛，主列靠官方内容列居中。 */
+@media(min-width:721px) and (max-width:899px){
+.dshm-drawer[data-open=true]{width:min(80vw,340px)}
+}
+/* T2/W ≥900：常驻分栏时抽屉自身避开顶部系统边缘，主列已由上面的左右 inset 避让。 */
+@media(min-width:900px){
+.dshm-drawer{padding-top:env(safe-area-inset-top,0px)}
+}
+/* 横屏矮高（手机横屏 / 折叠横，高度受限）：浮层抽屉收敛，给主对话与 composer 留足垂直空间。 */
+@media(max-height:500px){
+.dshm-drawer[data-open=true]{width:min(70vw,320px)}
 }
 @media(prefers-reduced-motion:reduce){.dshm-drawer,.dshm-details,.dshm-scrim,.dshm-drawer>*,.dshm-main{transition:none!important}}
 `
@@ -792,6 +818,9 @@ function MobileAppFrame(props: MobileRootProps & {
     createElement('main', {
       className: 'dshm-main',
       'data-dsh-mobile-session': activeSessionId,
+      // True only when a secondary panel owns the column on a narrow viewport;
+      // that panel renders its own inset-clearing .dshm-panelNav above mainContent.
+      'data-dshm-subpanel': state.panelInfo.activePanelId !== null && !wideViewport ? 'true' : 'false',
       ...(rightbarFullWidth ? { inert: '', 'aria-hidden': true } : {}),
       // Legacy dsh-web community plugins use semantic pane attributes as their
       // compatibility path when the stock CSS-module column names are absent.

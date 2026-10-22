@@ -26,7 +26,7 @@ interface AuthPageCopy {
 
 const COPY: Record<AuthPageLocale, AuthPageCopy> = {
   en: {
-    lang: 'en', pairTitle: 'Pair DSH mobile access', pairHeading: 'Pair this device',
+    lang: 'en', pairTitle: 'Pair Apple edition access', pairHeading: 'Pair this device',
     pairingCode: 'Pairing code', deviceName: 'Device name', pair: 'Pair', pairing: 'Pairing…',
     pairingCodeHint: 'Use the 43-character pairing code shown on the computer. Keys starting with dsh1. or dsh2. are for the Android app.',
     invalidPairingCode: 'Enter the 43-character pairing code from the current pairing window on the computer.',
@@ -36,12 +36,12 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairingLimited: 'Too many pairing attempts. Wait a moment and try again.',
     deviceLimit: 'The paired-device limit has been reached. Remove an unused device and generate a new pairing code on the computer.',
     unavailable: 'The computer is unavailable. Check the connection and try again.',
-    reconnectTitle: 'Reconnect DSH mobile access', reconnectHeading: 'Reconnect this device',
+    reconnectTitle: 'Reconnect Apple edition access', reconnectHeading: 'Reconnect this device',
     restoring: 'Restoring the secure Session…', noLongerPaired: 'This device is no longer paired. Open pairing on the computer, then pair it again.',
     openPairing: 'Open pairing',
   },
   zh: {
-    lang: 'zh-CN', pairTitle: '配对 DSH 移动访问', pairHeading: '配对此设备',
+    lang: 'zh-CN', pairTitle: '配对 Apple 版访问', pairHeading: '配对此设备',
     pairingCode: '配对码', deviceName: '设备名称', pair: '配对', pairing: '正在配对…',
     pairingCodeHint: '请输入电脑端显示的 43 位配对码。以 dsh1. 或 dsh2. 开头的密钥用于 Android App。',
     invalidPairingCode: '请输入电脑端当前配对窗口中的 43 位配对码。',
@@ -51,12 +51,12 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairingLimited: '配对尝试过于频繁，请稍后再试。',
     deviceLimit: '已达到配对设备上限，请在电脑端移除不需要的设备后重新生成配对码。',
     unavailable: '电脑当前不可用，请检查连接后重试。',
-    reconnectTitle: '重新连接 DSH 移动访问', reconnectHeading: '重新连接此设备',
+    reconnectTitle: '重新连接 Apple 版访问', reconnectHeading: '重新连接此设备',
     restoring: '正在恢复安全会话…', noLongerPaired: '此设备已不在配对列表中。请在电脑端打开配对，然后重新配对。',
     openPairing: '打开配对页面',
   },
   it: {
-    lang: 'it-IT', pairTitle: 'Abbina accesso mobile DSH', pairHeading: 'Abbina questo dispositivo',
+    lang: 'it-IT', pairTitle: 'Abbina accesso Apple edition', pairHeading: 'Abbina questo dispositivo',
     pairingCode: 'Codice di abbinamento', deviceName: 'Nome dispositivo', pair: 'Abbina', pairing: 'Abbinamento…',
     pairingCodeHint: 'Usa il codice di abbinamento di 43 caratteri mostrato sul computer. Le chiavi che iniziano con dsh1. o dsh2. sono per l’app Android.',
     invalidPairingCode: 'Inserisci il codice di 43 caratteri dalla finestra di abbinamento attuale sul computer.',
@@ -66,7 +66,7 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairingLimited: 'Troppi tentativi di abbinamento. Attendi un momento e riprova.',
     deviceLimit: 'È stato raggiunto il limite di dispositivi abbinati. Rimuovi un dispositivo inutilizzato e genera un nuovo codice sul computer.',
     unavailable: 'Il computer non è disponibile. Controlla la connessione e riprova.',
-    reconnectTitle: 'Riconnetti accesso mobile DSH', reconnectHeading: 'Riconnetti questo dispositivo',
+    reconnectTitle: 'Riconnetti accesso Apple edition', reconnectHeading: 'Riconnetti questo dispositivo',
     restoring: 'Ripristino della sessione sicura…', noLongerPaired: 'Questo dispositivo non è più abbinato. Apri l’abbinamento sul computer e ripeti la procedura.',
     openPairing: 'Apri abbinamento',
   },
