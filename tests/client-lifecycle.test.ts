@@ -675,7 +675,7 @@ describe('mobile-control localization', () => {
     const englishReportKeys = Object.keys(LOCALIZED_DIAGNOSTIC_COPY.en).sort()
     expect(Object.keys(LOCALIZED_DIAGNOSTIC_COPY.it).sort()).toEqual(englishReportKeys)
     expect(Object.keys(LOCALIZED_DIAGNOSTIC_COPY.zh).sort()).toEqual(englishReportKeys)
-    expect(LOCALIZED_DIAGNOSTIC_COPY.zh.networkAction).toContain('dsh-mobile setup')
+    expect(LOCALIZED_DIAGNOSTIC_COPY.zh.networkAction).toContain('dsh-mobile-apple setup')
   })
 
   it('maps every remote provider the host can report, including cloudflared', () => {

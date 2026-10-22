@@ -16,7 +16,7 @@ interface SetupOptions {
 
 function parseOptions(args: readonly string[]): SetupOptions {
   let address: string | undefined
-  let port = 3443
+  let port = 3453
   let dshPort = 3080
   let configureFirewall = true
   for (let index = 0; index < args.length; index += 1) {
@@ -57,7 +57,7 @@ async function setup(args: readonly string[]): Promise<void> {
   const preferredInterfaces = options.address === undefined ? await preferredLanInterfaceNames() : []
   const network = selectLanNetwork(options.address, undefined, undefined, preferredInterfaces)
   const home = dshHome()
-  const directory = join(home, 'mobile-access')
+  const directory = join(home, 'mobile-access-apple')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const customCss = join(directory, 'mobile.css')
   try {
@@ -149,25 +149,25 @@ async function extensionCommand(args: readonly string[]): Promise<void> {
     throw new Error(`unknown extension option: ${rest[index] ?? ''}`)
   }
   if (name.length === 0 || name.length > 120 || /[\u0000-\u001f\u007f]/u.test(name)) throw new Error('--name is invalid')
-  await createExtensionScaffold(join(dshHome(), 'mobile-access', 'extensions'), id, name)
+  await createExtensionScaffold(join(dshHome(), 'mobile-access-apple', 'extensions'), id, name)
 }
 
 async function purge(args: readonly string[]): Promise<void> {
   if (args.length !== 1 || args[0] !== '--yes') throw new Error('purge requires --yes')
   const home = dshHome()
-  await rm(join(home, 'mobile-access'), { recursive: true, force: true })
+  await rm(join(home, 'mobile-access-apple'), { recursive: true, force: true })
   await removeWindowsFirewall()
   console.log('Removed DSH Mobile certificates, devices, preferences, and custom Web files.')
 }
 
 function help(): void {
   console.log([
-    'dsh-mobile setup [--address 192.168.x.x] [--port 3443] [--dsh-port 3080] [--no-firewall]',
-    'dsh-mobile extension create <id> [--name <name>]',
-    'dsh-mobile purge --yes',
+    'dsh-mobile-apple setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
+    'dsh-mobile-apple extension create <id> [--name <name>]',
+    'dsh-mobile-apple purge --yes',
     '',
     'Run through the DSH profile:',
-    '  dsh plugin --profile web exec dsh-mobile setup',
+    '  dsh plugin --profile web exec dsh-mobile-apple setup',
   ].join('\n'))
 }
 

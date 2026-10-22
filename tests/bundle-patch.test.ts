@@ -21,8 +21,8 @@ function record(value: unknown): Record<string, unknown> {
 function mobileRow(): Record<string, unknown> {
   const patches = yaml.load(source, { schema }) as unknown[]
   const rows = patches.flatMap(patch => (record(patch).insert as unknown[] | undefined) ?? [patch]).map(record)
-  const matches = rows.filter(row => row.id === 'mobile-access')
-  if (matches.length !== 1) throw new Error('expected one mobile-access row')
+  const matches = rows.filter(row => row.id === 'mobile-access-apple')
+  if (matches.length !== 1) throw new Error('expected one mobile-access-apple row')
   return matches[0]!
 }
 
@@ -43,7 +43,7 @@ function evaluate(value: unknown): unknown {
 describe('stock DSH bundle patch', () => {
   it('adds one ordinary dual-face plugin and no core replacement rows', () => {
     const row = mobileRow()
-    expect(row).toMatchObject({ id: 'mobile-access', name: 'dsh-mobile', inject: ['webServer', 'connection'] })
+    expect(row).toMatchObject({ id: 'mobile-access-apple', name: 'dsh-mobile-apple', inject: ['webServer', 'connection'] })
     expect(source).not.toContain('pluginInventory')
     expect(source).not.toContain('requestAuth')
     expect(source).not.toMatch(/^\s*- id: connection$/mu)
@@ -66,11 +66,11 @@ describe('stock DSH bundle patch', () => {
 
   it('keeps generated files under DSH_HOME without assuming a local checkout path', () => {
     const config = record(mobileRow().config)
-    expect(evaluate(config.setupFile)).toBe('/dsh-home/mobile-access/setup.json')
-    expect(evaluate(config.stateFile)).toBe('/dsh-home/mobile-access/devices.json')
-    expect(evaluate(config.controlFile)).toBe('/dsh-home/mobile-access/control.json')
-    expect(evaluate(config.customCssFile)).toBe('/dsh-home/mobile-access/mobile.css')
-    expect(evaluate(config.customScriptFile)).toBe('/dsh-home/mobile-access/mobile.js')
+    expect(evaluate(config.setupFile)).toBe('/dsh-home/mobile-access-apple/setup.json')
+    expect(evaluate(config.stateFile)).toBe('/dsh-home/mobile-access-apple/devices.json')
+    expect(evaluate(config.controlFile)).toBe('/dsh-home/mobile-access-apple/control.json')
+    expect(evaluate(config.customCssFile)).toBe('/dsh-home/mobile-access-apple/mobile.css')
+    expect(evaluate(config.customScriptFile)).toBe('/dsh-home/mobile-access-apple/mobile.js')
   })
 
   it('keeps the inert fallback listener loopback-only', () => {

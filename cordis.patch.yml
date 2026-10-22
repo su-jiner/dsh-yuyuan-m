@@ -17,18 +17,18 @@
       name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
       disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
 
-    - id: mobile-access
-      name: dsh-mobile
+    - id: mobile-access-apple
+      name: dsh-mobile-apple
       inject: [webServer, connection]
       config:
-        setupFile: !!js dshHomePath('mobile-access/setup.json')
-        stateFile: !!js dshHomePath('mobile-access/devices.json')
-        controlFile: !!js dshHomePath('mobile-access/control.json')
-        customCssFile: !!js dshHomePath('mobile-access/mobile.css')
-        customScriptFile: !!js dshHomePath('mobile-access/mobile.js')
+        setupFile: !!js dshHomePath('mobile-access-apple/setup.json')
+        stateFile: !!js dshHomePath('mobile-access-apple/devices.json')
+        controlFile: !!js dshHomePath('mobile-access-apple/control.json')
+        customCssFile: !!js dshHomePath('mobile-access-apple/mobile.css')
+        customScriptFile: !!js dshHomePath('mobile-access-apple/mobile.js')
         initiallyEnabled: false
         listenHost: 127.0.0.1
-        listenPort: 3443
+        listenPort: 3453
         allowedCidrs: [127.0.0.0/8]
         tls:
           mode: disabled
