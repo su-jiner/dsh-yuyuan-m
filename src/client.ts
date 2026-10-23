@@ -1213,7 +1213,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpAppRequirement = element('p', 'dsh-mobile-control__frp-requirement'); frpAppRequirement.textContent = t('frpAppRequirement')
   const frpConfigurationStatus = element('p', 'dsh-mobile-control__component-status'); frpConfigurationStatus.textContent = t('frpConfigurationMissing')
   const frpConfigure = element('button', 'dsh-mobile-control__primary dsh-mobile-control__frp-action'); frpConfigure.type = 'button'; frpConfigure.textContent = t('frpSaveConnect')
-  frpStep4.append(frpStep4Title, frpStep4Text, frpAppRequirement, frpConfigurationStatus, frpConfigure)
+  // Apple edition: component install lives inline in the status section (no
+  // separate step), so the user always sees "install frpc" when it is missing.
+  frpStep4.append(frpStep4Title, frpStep4Text, frpAppRequirement, frpComponentStatus, frpInstall, frpConfigurationStatus, frpConfigure)
   const frpDetails = element('details', 'dsh-mobile-control__details')
   const frpDetailsSummary = element('summary'); frpDetailsSummary.textContent = t('frpComponentDetails')
   const frpDetailsBody = element('div', 'dsh-mobile-control__details-body')
@@ -2041,9 +2043,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? t('installWithSize', { size: formatMegabytes(frpDownloadBytes) })
       : t('installFrpc')
     frpInstall.disabled = remoteProviderBusy
-    // Apple edition: saving settings must not require the frpc binary to be
-    // pre-installed; the managed component is fetched on first start.
-    frpConfigure.disabled = remoteProviderBusy
+    // Apple edition: the connect button is enabled once the frpc component is
+    // installed; the inline install button above handles the missing-binary case.
+    frpConfigure.disabled = remoteProviderBusy || !frpInstalled
     vpsDeploy.disabled = remoteProviderBusy || !validVpsDeploymentForm()
     vpsCopyUninstall.disabled = vpsDeploy.disabled
     vpsUninstall.disabled = vpsDeploy.disabled
