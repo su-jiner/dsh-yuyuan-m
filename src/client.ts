@@ -2041,7 +2041,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? t('installWithSize', { size: formatMegabytes(frpDownloadBytes) })
       : t('installFrpc')
     frpInstall.disabled = remoteProviderBusy
-    frpConfigure.disabled = remoteProviderBusy || !frpInstalled
+    // Apple edition: saving settings must not require the frpc binary to be
+    // pre-installed; the managed component is fetched on first start.
+    frpConfigure.disabled = remoteProviderBusy
     vpsDeploy.disabled = remoteProviderBusy || !validVpsDeploymentForm()
     vpsCopyUninstall.disabled = vpsDeploy.disabled
     vpsUninstall.disabled = vpsDeploy.disabled
