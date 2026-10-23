@@ -1014,7 +1014,13 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const cloudflaredChoiceBadge = element('span', 'dsh-mobile-control__provider-badge'); cloudflaredChoiceBadge.textContent = t('cloudflaredBadge')
   const cloudflaredChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); cloudflaredChoiceDescription.textContent = t('cloudflaredDescription')
   cloudflaredChoiceTop.append(cloudflaredChoiceName, cloudflaredChoiceBadge); cloudflaredChoice.append(cloudflaredChoiceTop, cloudflaredChoiceDescription)
-  providerChoices.append(cpolarChoice, cloudflaredChoice, tailscaleChoice)
+  // Apple edition: only self-hosted FRP is offered. The public tunnel cards
+  // (cpolar / cloudflared / Tailscale Funnel) stay constructed for state wiring
+  // but are not mounted, so they never appear in the remote view.
+  providerChoices.append()
+  providerHeading.hidden = true
+  providerInfo.hidden = true
+  providerChoices.hidden = true
   // ARIA radios normally move focus and selection together, but choosing a provider switches
   // the remote channel behind a confirmation. The arrow keys therefore move focus only, Enter
   // or Space performs the guarded selection, and the group keeps a single tab stop.
@@ -1119,7 +1125,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const originChoiceName = element('strong'); originChoiceName.textContent = t('originName')
   const originChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); originChoiceDescription.textContent = t('originDescription')
   originChoiceTop.append(originChoiceName); originChoice.append(originChoiceTop, originChoiceDescription)
-  selfHostedBody.append(frpChoice, originChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
+  // Apple edition: inside the self-hosted group, only the FRP card is shown;
+  // the own-reverse-proxy (origin) card is constructed for state wiring but not mounted.
+  selfHostedBody.append(frpChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
   providerSection.append(providerHeading, providerInfo, providerChoices, selfHosted)
   const frpSetup = element('section', 'dsh-mobile-control__frp-setup'); frpSetup.hidden = true
   const frpSetupTitle = element('h3', 'dsh-mobile-control__section-title'); frpSetupTitle.textContent = t('prepareFrp')

@@ -199,9 +199,9 @@ describe('desktop Mobile Access footer', () => {
   })
 
   it.each([
-    ['en-US', 'Mobile access'],
-    ['zh-CN', '移动访问'],
-    ['it-IT', 'Accesso mobile'],
+    ['en-US', 'Apple access'],
+    ['zh-CN', 'Apple 端访问'],
+    ['it-IT', 'Accesso Apple'],
   ])('keeps a localized accessible name and the same vector icon in both widths for %s', (locale, label) => {
     const footer = installFooter(locale)
     expect(footer.injectSlot.mock.calls.map(([name]) => name)).toEqual(['settings.general.item', 'sidebar.footer.action'])
@@ -261,7 +261,7 @@ describe('desktop Mobile Access footer', () => {
     const footer = installFooter('zh-CN', '192.168.50.23')
     expect(footer.injectSlot.mock.calls.map(([name]) => name)).toEqual(['settings.general.item', 'sidebar.footer.action'])
     expect(footer.injectSlot).toHaveBeenNthCalledWith(2, 'sidebar.footer.action', expect.any(Function))
-    expect(footer.render(true).props).toMatchObject({ 'aria-label': '移动访问', title: '移动访问' })
+    expect(footer.render(true).props).toMatchObject({ 'aria-label': 'Apple 端访问', title: 'Apple 端访问' })
   })
 
   it('reflects outside dismissal and removes its panel, styles, and registration on disposal', () => {

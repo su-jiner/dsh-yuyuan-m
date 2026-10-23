@@ -653,7 +653,7 @@ describe('mobile-control localization', () => {
     expect(Object.keys(MOBILE_CONTROL_MESSAGES.it).sort()).toEqual(englishKeys)
     expect(Object.keys(MOBILE_CONTROL_MESSAGES.zh).sort()).toEqual(englishKeys)
     expect(MOBILE_CONTROL_MESSAGES.it).toMatchObject({
-      mobileAccess: 'Accesso mobile',
+      mobileAccess: 'Accesso Apple',
       diagnostics: 'Diagnostica',
       diagnosticsStart: 'Avvia controllo',
       requestTimeout: 'Operazione scaduta. Verifica che DSH sia ancora in esecuzione e riprova.',
@@ -661,7 +661,7 @@ describe('mobile-control localization', () => {
     expect((MOBILE_CONTROL_MESSAGES.en as Record<string, string>).diagnosticsCopied?.toLowerCase()).toContain('redacted report')
     expect(MOBILE_CONTROL_MESSAGES.en.cpolarReady).toContain('temporary addresses')
     expect(MOBILE_CONTROL_MESSAGES.it.cpolarReady).toContain('indirizzi temporanei')
-    expect(MOBILE_CONTROL_MESSAGES.zh.mobileAccess).toBe('移动访问')
+    expect(MOBILE_CONTROL_MESSAGES.zh.mobileAccess).toBe('Apple 端访问')
     expect(MOBILE_CONTROL_MESSAGES.zh.cpolarReady).toContain('临时地址')
     expect(MOBILE_CONTROL_MESSAGES.zh.lanSetupRequired).toContain('选择上方网络')
     expect(MOBILE_CONTROL_MESSAGES.zh.frpAttachTokenReenter).toContain('重新输入共享 Token')
@@ -845,7 +845,7 @@ describe('mobile-control localization', () => {
 
   it('wires private-origin controls and protects edited forms from stale poll snapshots', () => {
     const source = readFileSync(new URL('../src/client.ts', import.meta.url), 'utf8')
-    expect(source).toContain('selfHostedBody.append(frpChoice, originChoice)')
+    expect(source).toContain('selfHostedBody.append(frpChoice); selfHosted.append(selfHostedSummary, selfHostedBody)')
     expect(source).toContain('/api/mobile-access/remote/origin/configure')
     expect(source).toContain('/api/mobile-access/remote/origin/purge')
     expect(source).toContain('if (!originFormDirty && !originFormBusy)')
