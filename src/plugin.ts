@@ -106,8 +106,8 @@ import {
 } from './managed-setup.js'
 import { prepareManagedLanSetup, type ManagedLanSetupResult } from './lan-setup.js'
 
-/** Stable Cordis plugin name. */
-export const name = 'dsh-mobile'
+/** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
+export const name = 'dsh-mobile-apple'
 
 /** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. */
 export const inject = ['webServer', 'commands', 'connection']

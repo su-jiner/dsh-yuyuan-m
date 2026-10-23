@@ -114,13 +114,13 @@ function installFooter(locale = 'en-US', hostname = 'localhost') {
       inject: injectSlot,
       register(options, component) {
         if (options.name === 'settings.general.item') {
-          expect(options).toMatchObject({ id: 'dsh-mobile-client-modules', order: 120 })
+          expect(options).toMatchObject({ id: 'dsh-mobile-apple-client-modules', order: 120 })
           const row = component({} as never) as ReactElement<{ scope: string; locale: string }>
           expect(row.props.scope).toBe('computer')
           expect(row.props.locale).toBe(locale.split('-')[0] === 'zh' ? 'zh' : locale.split('-')[0] === 'it' ? 'it' : 'en')
           return disposeSettings
         }
-        expect(options).toMatchObject({ name: 'sidebar.footer.action', id: 'dsh-mobile' })
+        expect(options).toMatchObject({ name: 'sidebar.footer.action', id: 'dsh-mobile-apple' })
         renderer = wide => component({ wide } as never) as ReactElement<TriggerProps>
         return disposeSlot
       },

@@ -984,7 +984,7 @@ describe('mobile-control localization', () => {
   it('registers the native-only computer switch in DSH General settings', () => {
     const source = readFileSync(new URL('../src/client.ts', import.meta.url), 'utf8')
     expect(source).toContain("settings.general.item")
-    expect(source).toContain("dsh-mobile-switch-computer")
+    expect(source).toContain("dsh-mobile-apple-switch-computer")
     expect(source).toContain("mobile.switch-computer")
     expect(source).toContain("useMobileNativeSettingsAction('mobile.switch-computer')")
     expect(source).toContain("dsh-mobile-native-ready")
@@ -996,7 +996,7 @@ describe('mobile-control localization', () => {
     const source = readFileSync(new URL('../src/client.ts', import.meta.url), 'utf8')
     const bridge = readFileSync(new URL('../apps/mobile/android/app/src/main/java/io/github/sayach/dshmobile/NativeBridge.kt', import.meta.url), 'utf8')
     const activity = readFileSync(new URL('../apps/mobile/android/app/src/main/java/io/github/sayach/dshmobile/MainActivity.kt', import.meta.url), 'utf8')
-    expect(source).toContain("id: 'dsh-mobile-task-notifications'")
+    expect(source).toContain("id: 'dsh-mobile-apple-task-notifications'")
     expect(source).toContain("useMobileNativeSettingsAction('notification.settings')")
     expect(source).toContain('onClick: invoke')
     expect(source).toContain('请在系统提示或设置中确认任务通知权限。')

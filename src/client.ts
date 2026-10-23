@@ -4448,7 +4448,7 @@ export function apply(ctx: ClientContext): void {
     const removeCustom = !desktopAdmin || gatewayCustomization ? installCustomAssets() : () => undefined
     const removeVoiceSession = installVoiceSession(!desktopAdmin)
     const removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-      name: 'settings.general.item', id: 'dsh-mobile-client-modules', order: 120,
+      name: 'settings.general.item', id: 'dsh-mobile-apple-client-modules', order: 120,
     }, () => createElement(ClientModuleSettingsRow, { scope: desktopAdmin ? 'computer' : 'device', locale: selectedMobileControlLocale() })))
     if (!desktopAdmin) {
       const localFont = installMobileFontPreference()
@@ -4457,16 +4457,16 @@ export function apply(ctx: ClientContext): void {
           name: 'settings.general.item', id: 'font-size', order: 11, priority: -1,
         }, () => createElement(MobileFontSizeRow, { preference: localFont.preference, locale: selectedMobileControlLocale() }))
         const removeDisplayScale = ctx.slots.register({
-          name: 'settings.general.item', id: 'dsh-mobile-display-scale', order: 12,
+          name: 'settings.general.item', id: 'dsh-mobile-apple-display-scale', order: 12,
         }, () => createElement(MobileDisplayScaleRow, { locale: selectedMobileControlLocale() }))
         const removeSwitchComputer = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-switch-computer',
+          id: 'dsh-mobile-apple-switch-computer',
           order: 100,
         }, MobileSwitchComputerRow)
         const removeTaskNotifications = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-task-notifications',
+          id: 'dsh-mobile-apple-task-notifications',
           order: 110,
         }, MobileTaskNotificationRow)
         return () => { removeTaskNotifications(); removeSwitchComputer(); removeDisplayScale(); removeFontSize() }
@@ -4481,7 +4481,7 @@ export function apply(ctx: ClientContext): void {
       const control = installControl()
       const triggerLocale = selectedMobileControlLocale()
       const t = controlTranslator(triggerLocale)
-      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'dsh-mobile' }, ({ wide }) => createElement('button', {
+      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'dsh-mobile-apple' }, ({ wide }) => createElement('button', {
         'aria-expanded': control.isOpen(),
         'aria-controls': CONTROL_PANEL_ID,
         'aria-label': t('mobileAccess'),

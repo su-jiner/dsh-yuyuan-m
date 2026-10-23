@@ -24,14 +24,14 @@ afterEach(async () => {
 async function profileDirectory(spec: string): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-mobile-release-'))
   temporaryDirectories.push(directory)
-  await writeFile(join(directory, 'package.json'), JSON.stringify({ dependencies: { 'dsh-mobile': spec } }))
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ dependencies: { 'dsh-mobile-apple': spec } }))
   return directory
 }
 
 function releaseFetch(version: string, appVersion = bundledApp.version, releaseTag = appVersion === bundledApp.version ? bundledApp.releaseTag : `v${appVersion}`): typeof globalThis.fetch {
   return vi.fn(async input => {
     const url = String(input)
-    if (url === 'https://registry.npmjs.org/dsh-mobile/latest') {
+    if (url === 'https://registry.npmjs.org/dsh-mobile-apple/latest') {
       return new Response(JSON.stringify({ version }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -47,7 +47,7 @@ function releaseFetch(version: string, appVersion = bundledApp.version, releaseT
 function notesFetch(version: string): typeof globalThis.fetch {
   return vi.fn(async input => {
     const url = String(input)
-    if (url === 'https://registry.npmjs.org/dsh-mobile/latest') {
+    if (url === 'https://registry.npmjs.org/dsh-mobile-apple/latest') {
       return new Response(JSON.stringify({ version }), { status: 200, headers: { 'content-type': 'application/json' } })
     }
     if (url === `https://api.github.com/repos/saya-ch/dsh-mobile/releases/tags/v${version}`) {
@@ -317,7 +317,7 @@ describe('profile-local release updates', () => {
     await expect(manager.update()).resolves.toEqual({ installedVersion: '0.3.3', restartRequired: true })
     expect(start).toHaveBeenCalledWith({
       command: 'C:\\Windows\\System32\\cmd.exe',
-      args: ['/d', '/s', '/c', 'pnpm.cmd', 'add', 'dsh-mobile@0.3.3'],
+      args: ['/d', '/s', '/c', 'pnpm.cmd', 'add', 'dsh-mobile-apple@0.3.3'],
       cwd: directory,
       detached: false,
       platform: 'win32',
