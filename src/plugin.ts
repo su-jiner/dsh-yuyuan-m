@@ -65,6 +65,7 @@ import {
   resolveFrpPublicPort,
   resolveFrpEntryProbe,
   resolveFrpVhostHttpPort,
+  buildSimpleFrpSettings,
   type FrpConfigurationStatus,
   type FrpSettings,
 } from './frp-config.js'
@@ -1194,9 +1195,11 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
           return
         }
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/configure`) {
-          const body = await readJsonObject(request, 4096)
+          const body = await readJsonObject(request, 4096) as Record<string, unknown>
           await remoteProviders.mutate(async () => {
-            await frpConfig.configure(body)
+            // Apple edition: the UI posts only serverAddress/serverPort/token/
+            // remotePort with __simple=true; derive attach + self-signed TLS.
+            await frpConfig.configure(body.__simple === true ? buildSimpleFrpSettings(body) : body)
             if (remoteControllers.frp.status().enabled) await remoteControllers.frp.reconnect()
           })
           sendJson(response, 200, remotePayload(), false)

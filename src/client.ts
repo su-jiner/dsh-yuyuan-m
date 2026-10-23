@@ -1162,11 +1162,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   frpVhostPort.setAttribute('aria-describedby', frpVhostHint.id)
   frpVhostLabel.append(frpVhostPort, frpVhostHint)
   const frpPublicPortLabel = element('label', 'dsh-mobile-control__field'); frpPublicPortLabel.textContent = t('frpPublicPort')
-  const frpPublicPort = element('input'); frpPublicPort.type = 'number'; frpPublicPort.inputMode = 'numeric'; frpPublicPort.min = '1'; frpPublicPort.max = '65535'; frpPublicPort.value = '33080'; frpPublicPort.placeholder = '33080'
+  const frpPublicPort = element('input'); frpPublicPort.type = 'number'; frpPublicPort.inputMode = 'numeric'; frpPublicPort.min = '1'; frpPublicPort.max = '65535'; frpPublicPort.placeholder = t('frpPublicPortAutoPlaceholder')
   const frpPublicPortHint = element('p', 'dsh-mobile-control__frp-hint'); frpPublicPortHint.textContent = t('frpPublicPortHint')
   frpPublicPortLabel.append(frpPublicPort, frpPublicPortHint)
   frpServerLabel.append(frpServer); frpPortLabel.append(frpPort); frpTokenLabel.append(frpToken); frpOriginLabel.append(frpOrigin)
-  frpFields.append(frpServerLabel, frpPortLabel, frpTokenLabel, frpOriginLabel, frpModeLabel, frpEntryTlsLabel, frpVhostLabel, frpPublicPortLabel)
+  // Apple edition: only server address / control port / token / public port are
+  // shown. The public-origin, mode, entry-TLS and vhost fields stay constructed
+  // for state wiring but are hidden; the backend derives attach + self-signed TLS.
+  frpFields.append(frpServerLabel, frpPortLabel, frpTokenLabel, frpPublicPortLabel)
   frpStep1.append(frpStep1Title, frpStep1Text, frpFields)
   const frpStep2 = element('section', 'dsh-mobile-control__frp-step')
   const frpStep2Title = element('strong'); frpStep2Title.textContent = t('frpStep2Title')
@@ -1237,7 +1240,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpVerifyGroup = element('details', 'dsh-mobile-control__frp-group'); frpVerifyGroup.open = true
   const frpVerifySummary = element('summary'); frpVerifySummary.textContent = t('frpStep4Title')
   frpVerifyGroup.append(frpVerifySummary, frpStep4)
-  frpSetup.append(frpSetupTitle, frpOverview, frpConnectionGroup, frpVpsGroup, frpComponentGroup, frpVerifyGroup, frpDetails)
+  // Apple edition: VPS deploy (step2) and local frpc component install (step3)
+  // are not offered — the user supplies their own already-running frps.
+  frpSetup.append(frpSetupTitle, frpOverview, frpConnectionGroup, frpVerifyGroup, frpDetails)
   const originSetup = element('section', 'dsh-mobile-control__origin-setup'); originSetup.hidden = true
   const originSetupTitle = element('h3', 'dsh-mobile-control__section-title'); originSetupTitle.textContent = t('originHttpsTitle')
   const originHelp = element('p', 'dsh-mobile-control__component-note'); originHelp.id = 'dsh-mobile-origin-help'; originHelp.textContent = t('originHelp')
@@ -2857,15 +2862,11 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       && (form.vhostHttpPort ?? configuredFrpVhostPort) === configuredFrpVhostPort
       && (form.publicPort ?? configuredFrpPublicPort) === configuredFrpPublicPort
     if (!unchanged) {
-      // Attach mode is validated by the same parser the host uses, so the panel
-      // reports the exact code (for example a missing vhostHTTPPort) instead of a
-      // generic "invalid input".
-      const code = form.mode === 'attach'
-        ? frpAttachFormErrorCode(attachClipboardForm(form))
-        : (validFrpForm(form) ? undefined : 'frp_settings_invalid')
-      if (code !== undefined) {
-        if (form.mode === 'attach') showFrpAttachError(code)
-        else remoteStatus.textContent = t('frpInputInvalid')
+      // Apple edition: simple TCP form (server/port/token/public port only).
+      // The host derives attach + self-signed TLS and runs the strict parser.
+      if (!validFrpServer(form.serverAddress) || form.serverPort < 1
+        || (form.token === '' && !frpConfigured)) {
+        remoteStatus.textContent = t('frpInputInvalid')
         return
       }
     }
@@ -2873,9 +2874,17 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     frpConfigure.disabled = true
     frpConfigure.setAttribute('aria-busy', 'true')
     frpConfigure.textContent = t('saving')
+    const simpleBody: Record<string, unknown> = {
+      __simple: true,
+      serverAddress: form.serverAddress,
+      serverPort: form.serverPort,
+      token: form.token,
+      // Blank public port = let the resolved default entry port be used.
+      ...(form.publicPort !== undefined ? { remotePort: form.publicPort } : {}),
+    }
     const configure = unchanged
       ? Promise.resolve<Record<string, unknown>>({})
-      : controlRequestJson('/api/mobile-access/remote/frp/configure', { method: 'POST', body: JSON.stringify(form) })
+      : controlRequestJson('/api/mobile-access/remote/frp/configure', { method: 'POST', body: JSON.stringify(simpleBody) })
     void configure.then(() => {
       frpToken.value = ''
       remoteStatus.textContent = t('frpSavingConnecting')

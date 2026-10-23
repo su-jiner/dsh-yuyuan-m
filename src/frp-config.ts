@@ -381,6 +381,42 @@ export function createFrpcToml(
   ].join('\n')
 }
 
+/**
+ * Minimal Apple-edition FRP input: the user only supplies their already-running
+ * frps control endpoint and the public port they want. Everything else (the
+ * attach mode, the gateway-terminated self-signed TLS ingress, and the public
+ * HTTPS origin) is derived automatically, because the Apple edition never
+ * deploys a frps / Caddy / public-CA cert on the VPS.
+ *
+ * `remotePort` may be left blank/0 to let the resolved default entry port be
+ * used, so two laptops behind the same frps never need to hand-pick ports.
+ */
+export type SimpleFrpInput = Readonly<Record<string, unknown>>
+
+/**
+ * Build a complete self-signed attach {@link FrpSettings} from the minimal
+ * Apple-edition input. The result round-trips through {@link parseFrpSettings}
+ * unchanged, so the existing strict store keeps rejecting anything malformed.
+ */
+export function buildSimpleFrpSettings(input: SimpleFrpInput): FrpSettings {
+  const serverAddress = validateFrpServerAddress(input.serverAddress)
+  const serverPort = validateFrpServerPort(input.serverPort)
+  const token = validateFrpToken(input.token)
+  const remotePort = input.remotePort === '' || input.remotePort === undefined || input.remotePort === null
+    ? undefined
+    : validateFrpPublicPort(input.remotePort)
+  return Object.freeze({
+    version: 1,
+    serverAddress,
+    serverPort,
+    token,
+    publicOrigin: `https://${serverAddress}`,
+    mode: 'attach' as const,
+    entryTls: 'self-signed' as const,
+    ...(remotePort === undefined ? {} : { publicPort: remotePort }),
+  })
+}
+
 /** Build the matching restricted frps and Caddy templates for one VPS. */
 export function createFrpServerTemplate(settings: FrpSettings): string {
   return createRestrictedFrpServerTemplate(settings.serverPort, settings.token, settings.publicOrigin, {
