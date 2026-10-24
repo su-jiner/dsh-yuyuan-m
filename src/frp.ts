@@ -336,6 +336,9 @@ export class FrpController implements RemoteProviderController {
   private child: ChildProcessWithoutNullStreams | undefined
   private gatewayValue: MobileAccessGateway | undefined
   private generation = 0
+  /** Ring buffer of recent frpc stdout/stderr lines for the desktop log panel. */
+  private logLines: string[] = []
+  private static readonly LOG_CAPACITY = 200
   private latest: FrpStatus = publicStatus({ enabled: false, state: 'off' })
   private queue: Promise<void> = Promise.resolve()
   private startupAbort: AbortController | undefined
@@ -368,6 +371,21 @@ export class FrpController implements RemoteProviderController {
   /** Return state safe for the desktop control UI. */
   status(): FrpStatus {
     return publicStatus(this.latest)
+  }
+
+  /** Recent frpc output lines (oldest first) for the desktop log panel. */
+  logs(): readonly string[] {
+    return this.logLines
+  }
+
+  private pushLog(line: string): void {
+    const trimmed = line.trim()
+    if (trimmed === '') return
+    const stamp = new Date().toISOString().slice(11, 19)
+    this.logLines.push(`${stamp} ${trimmed}`)
+    if (this.logLines.length > FrpController.LOG_CAPACITY) {
+      this.logLines = this.logLines.slice(-FrpController.LOG_CAPACITY)
+    }
   }
 
   /** Enable or disable FRP without changing LAN or another provider. */
@@ -444,6 +462,8 @@ export class FrpController implements RemoteProviderController {
       this.publish({ enabled: true, state: 'unavailable', errorCode: 'frp_config_missing' })
       return
     }
+    this.logLines = []
+    this.pushLog(`starting frpc → ${settings.serverAddress}:${String(settings.serverPort)} (proxy ${this.options.config.proxyName})`)
     const entryOrigin = frpEntryOrigin(settings)
     this.publish({ enabled: true, state: 'starting', origin: entryOrigin })
     // The plaintext-vhost gate must probe the port the user's frps actually
@@ -505,6 +525,7 @@ export class FrpController implements RemoteProviderController {
     const pending = { stdout: '', stderr: '' }
     let diagnosed = false
     const inspectLine = (line: string): void => {
+      this.pushLog(line)
       if (diagnosed) return
       const code = frpcDiagnosisCode(line)
       if (code === undefined) return

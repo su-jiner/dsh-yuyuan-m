@@ -1194,6 +1194,10 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
           sendJson(response, 200, remotePayload(), false)
           return
         }
+        if (request.method === 'GET' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/logs`) {
+          sendJson(response, 200, { logs: remoteControllers.frp.logs() }, false)
+          return
+        }
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/configure`) {
           const body = await readJsonObject(request, 4096) as Record<string, unknown>
           await remoteProviders.mutate(async () => {
