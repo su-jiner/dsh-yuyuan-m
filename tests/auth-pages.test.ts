@@ -100,7 +100,7 @@ describe('browser pairing input and recovery feedback', () => {
     form.token.value = `${prefix}.${'a'.repeat(64)}.${'A'.repeat(43)}`
     await form.submit()
     expect(form.requests).toEqual([])
-    expect(form.status.value).toContain('Android App 密钥')
+    expect(form.status.value).toContain('App 密钥')
     expect(form.attributes.get('aria-invalid')).toBe('true')
     expect(form.focused()).toBe(true)
     expect(form.button.disabled).toBe(false)
@@ -145,7 +145,7 @@ describe('browser pairing input and recovery feedback', () => {
     const form = pairingForm(locale)
     form.token.value = 'dsh1.invalid'
     await form.submit()
-    const expected = { zh: 'Android App 密钥', en: 'Android app key', it: 'chiave per l’app Android' }
+    const expected = { zh: 'App 密钥', en: 'app key', it: 'chiave app' }
     expect(form.status.value).toContain(expected[locale])
     expect(form.requests).toEqual([])
   })

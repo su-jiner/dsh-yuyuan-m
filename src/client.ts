@@ -4500,6 +4500,72 @@ export function apply(ctx: ClientContext): void {
       : NATIVE_MOBILE_STYLES
     style.textContent += CLIENT_MODULE_STYLES
     document.head.append(style)
+    // Right panel tag overflow: floating button opens all tags in a modal
+    const tagModalCss = document.createElement('style')
+    tagModalCss.textContent = `
+.dshm-tag-fab{position:fixed;z-index:1200;bottom:calc(env(safe-area-inset-bottom) + 88px);right:12px;width:44px;height:44px;border-radius:50%;border:none;background:rgb(255 255 255 / 92%);box-shadow:0 4px 16px rgb(0 0 0 / 18%);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:#333;backdrop-filter:blur(12px)}
+.dshm-tag-modal{position:fixed;z-index:1300;inset:0;background:rgb(0 0 0 / 45%);display:none;align-items:flex-end;justify-content:center}
+.dshm-tag-modal.open{display:flex}
+.dshm-tag-modalPanel{width:100%;max-height:60vh;background:#fff;border-radius:20px 20px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 16px);overflow-y:auto;animation:slideUp .2s ease-out}
+.dshm-tag-modalPanel h3{margin:0 0 12px;font-size:16px;font-weight:600}
+.dshm-tag-modalGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.dshm-tag-modalItem{padding:10px 12px;border-radius:10px;background:#f5f5f7;font-size:13px;text-align:center;cursor:pointer;border:none}
+.dshm-tag-modalItem.active{background:#007aff;color:#fff}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+`
+    document.head.append(tagCss)
+    const fab = document.createElement('button')
+    fab.className = 'dshm-tag-fab'
+    fab.textContent = '≡'
+    fab.setAttribute('aria-label', '全部标签')
+    const modal = document.createElement('div')
+    modal.className = 'dshm-tag-modal'
+    const modalPanel = document.createElement('div')
+    modalPanel.className = 'dshm-tag-modalPanel'
+    modal.innerHTML = '<h3>全部标签</h3><div class="dshm-tag-modalGrid"></div>'
+    modal.appendChild(modalPanel)
+    document.body.appendChild(fab)
+    document.body.appendChild(modal)
+    fab.addEventListener('click', () => {
+      const grid = modalPanel.querySelector('.dshm-tag-modalGrid')
+      const detailButtons = document.querySelectorAll('.dshm-details button')
+      grid.innerHTML = ''
+      detailButtons.forEach((btn) => {
+        const item = document.createElement('button')
+        item.className = 'dshm-tag-modalItem' + (btn.matches('[aria-pressed="true"],[data-active="true"]') ? ' active' : '')
+        item.textContent = btn.textContent?.trim() || btn.getAttribute('aria-label') || '标签'
+        item.addEventListener('click', () => { btn.click(); modal.classList.remove('open') })
+        grid.appendChild(item)
+      })
+      modal.classList.add('open')
+    })
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open') })
+    // dsh-pet adaptation: force pets visible in web/iOS, fix video playback
+    const petCss = document.createElement('style')
+    petCss.textContent = `
+.dsh-pet-root{z-index:9999!important;pointer-events:none!important}
+.dsh-pet-root .dsh-pet-hit{pointer-events:auto!important;touch-action:none!important}
+.dsh-pet-root video{playsinline:inline!important;webkit-playsinline:inline!important}
+.dsh-pet-bubble{z-index:10000!important}
+.dsh-pet-tooltip{z-index:10001!important}
+`
+    document.head.append(petCss)
+    const petObserver = new MutationObserver(() => {
+      const roots = document.querySelectorAll('.dsh-pet-root')
+      roots.forEach((root) => {
+        root.style.pointerEvents = 'none'
+        const hit = root.querySelector('.dsh-pet-hit')
+        if (hit) (hit as HTMLElement).style.pointerEvents = 'auto'
+        const videos = root.querySelectorAll('video')
+        videos.forEach((v) => {
+          v.setAttribute('playsinline', 'true')
+          v.setAttribute('webkit-playsinline', 'true')
+          v.muted = true
+          v.play().catch(() => {})
+        })
+      })
+    })
+    petObserver.observe(document.body, { childList: true, subtree: true })
     const removeCustom = !desktopAdmin || gatewayCustomization ? installCustomAssets() : () => undefined
     const removeVoiceSession = installVoiceSession(!desktopAdmin)
     const removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
