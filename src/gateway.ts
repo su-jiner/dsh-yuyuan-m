@@ -1826,6 +1826,7 @@ export class MobileAccessGateway {
       response.writeHead(200, {
         'Content-Type': target.decodedPathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8',
         'Content-Length': Buffer.byteLength(body),
+        'Cache-Control': 'no-store',
       })
       response.end(body)
       return
@@ -1841,6 +1842,7 @@ export class MobileAccessGateway {
       response.writeHead(200, {
         'Content-Type': target.decodedPathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8',
         'Content-Length': Buffer.byteLength(body),
+        'Cache-Control': 'no-store',
       })
       response.end(body)
       return
