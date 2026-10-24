@@ -3353,8 +3353,10 @@ export class MobileAccessGateway {
             // dsh2 is not understood by old Android apps, so they fail closed.
             const requiresRemoteCa = this.config.pairingCaFile !== undefined && !this.config.discovery
             const appKey = `dsh${requiresRemoteCa ? '2' : '1'}.${this.config.instanceId}.${opened.token}`
+            // Browser opens pairUrl and pair.js reads ?token= to auto-fill the 43-char form.
+            // App scans the QR and reads ?key= for the full dsh1./dsh2. key. Ship both.
             const fragment = requiresRemoteCa
-              ? `key=${appKey}`
+              ? `token=${opened.token}&key=${appKey}`
               : `instance=${this.config.instanceId}&token=${opened.token}`
             const pairUrl = `${this.address().origin}/mobile-access/pair#${fragment}`
             const appPairUrl = pairUrl
