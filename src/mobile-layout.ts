@@ -538,6 +538,8 @@ html,body{background:transparent!important}
 .dshm-main{background:transparent!important}
 .dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{box-sizing:border-box;padding-top:env(safe-area-inset-top)}
 .dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>*{margin-top:0!important}
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>*:first-child{position:fixed;z-index:1100;top:calc(env(safe-area-inset-top) + 8px);left:64px;right:8px;display:flex;align-items:center;gap:4px;pointer-events:none}
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>*:first-child>*{pointer-events:auto}
 }
 .dshm-shell[data-rightbar-docked=true] .dshm-main{margin-right:var(--dshm-rightbar-width)}
 .dshm-shell[data-rightbar-docked=true] .dshm-details{position:absolute;width:var(--dshm-rightbar-width);box-shadow:none;padding-top:env(safe-area-inset-top)}
@@ -556,7 +558,7 @@ html,body{background:transparent!important}
 .dshm-details{position:fixed;z-index:80;inset:0 0 0 auto;box-sizing:border-box;width:min(94vw,460px);max-width:100%;padding-top:env(safe-area-inset-top);overflow:hidden;background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:-18px 0 46px rgb(15 23 42 / 18%);transform:translateX(104%);transition:transform 190ms cubic-bezier(.22,1,.36,1)}
 .dshm-details[data-open=true]{transform:translateX(0)}
 .dshm-details[data-open=false]{pointer-events:none;visibility:hidden;transition:transform 190ms cubic-bezier(.22,1,.36,1),visibility 0s linear 190ms}
-@media(max-width:899px){.dshm-details{width:100%;max-width:100%;box-shadow:none;padding-top:env(safe-area-inset-top)!important}.dshm-details [data-sidebar-right-toggle],.dshm-details [data-sidebar-right-mode]{min-width:48px;min-height:48px}}
+@media(max-width:899px){.dshm-details{width:100%;max-width:100%;box-shadow:none;top:env(safe-area-inset-top)!important;bottom:0!important;padding-top:0!important}.dshm-details [data-sidebar-right-toggle],.dshm-details [data-sidebar-right-mode]{min-width:48px;min-height:48px}}
 .dshm-scrim{position:fixed;z-index:65;inset:0;border:0;background:rgb(15 23 42 / 40%);opacity:0;pointer-events:none;transition:opacity 180ms ease-out}
 .dshm-scrim[data-open=true]{opacity:1;pointer-events:auto}
 .dshm-overlay{position:fixed;z-index:90;inset:0;pointer-events:none}.dshm-overlay>*{pointer-events:auto}
