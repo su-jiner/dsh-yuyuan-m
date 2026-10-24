@@ -714,8 +714,10 @@ describe('dedicated mobile layout boot', () => {
     expect(ownership).not.toMatch(/color|background|shadow|sidebar-collapsed|centerCol/u)
   })
 
-  it('uses the full phone viewport for the right panel without changing wide docking', () => {
-    expect(MOBILE_LAYOUT_STYLES).toContain('@media(max-width:899px){.dshm-details{width:100%;max-width:100%;box-shadow:none}')
+  it('uses a 56px right rail symmetric with the left drawer, expanding to min(88vw,340px)', () => {
+    expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-details{position:fixed;z-index:80;inset:0 0 0 auto;box-sizing:border-box;width:56px')
+    expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-details[data-open=true]{width:min(88vw,340px)')
+    expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-details[data-open=false]{pointer-events:auto;visibility:visible}')
     expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-details [data-sidebar-right-toggle],.dshm-details [data-sidebar-right-mode]{min-width:48px;min-height:48px}')
     expect(MOBILE_LAYOUT_STYLES).toContain('.dshm-shell[data-rightbar-docked=true] .dshm-details{position:absolute;width:var(--dshm-rightbar-width)')
     const source = readFileSync(new URL('../src/mobile-layout.ts', import.meta.url), 'utf8')
