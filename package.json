@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-apple",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": false,
   "description": "Apple 版 DeepSeek Harness 移动端适配与安全访问插件（iOS/iPadOS），支持局域网、远程连接与浏览器访问，与原版移动端插件区分共存。",
   "type": "module",

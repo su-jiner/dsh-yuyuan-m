@@ -92,6 +92,37 @@ export function resolveAuthPageLocale(header: string | undefined): AuthPageLocal
   return 'en'
 }
 
+/** Shared Apple-style sheet styles for pairing and reauth pages. */
+const SHEET_CSS = `
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+background:linear-gradient(160deg,#eef2f7 0%,#dde6f0 100%);color:#1c2430}
+.sheet{width:100%;max-width:380px;background:#fff;border-radius:22px;padding:28px 24px 24px;
+box-shadow:0 12px 40px rgba(30,50,90,.12)}
+.badge{width:52px;height:52px;border-radius:16px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;
+background:linear-gradient(135deg,#5b8def,#7c6cf0);color:#fff;font-size:26px}
+h1{margin:0 0 6px;font-size:20px;font-weight:700;text-align:center;letter-spacing:.2px}
+.sub{margin:0 0 20px;text-align:center;color:#6b7686;font-size:13px}
+label{display:block;margin:14px 0 4px;font-size:12px;font-weight:600;color:#5a6573}
+input{width:100%;min-height:48px;padding:10px 12px;font-size:16px;border:1.5px solid #d8dee7;border-radius:12px;
+background:#f7f9fc;color:#1c2430;outline:none;transition:border-color .15s,background .15s}
+input:focus{border-color:#5b8def;background:#fff}
+input[aria-invalid="true"]{border-color:#e5484d;background:#fff5f5}
+.hint{margin:6px 0 0;font-size:11.5px;color:#8a94a3;line-height:1.45}
+button{width:100%;min-height:50px;margin-top:20px;border:0;border-radius:13px;font-size:16px;font-weight:600;
+background:linear-gradient(135deg,#4f7cf0,#6c5ce7);color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+.status{margin:12px 0 0;min-height:20px;font-size:13px;text-align:center;color:#4f7cf0}
+.status.err{color:#e5484d}
+a.link{display:block;margin-top:14px;text-align:center;color:#4f7cf0;text-decoration:none;font-size:14px}
+.spinner{width:22px;height:22px;border:2.5px solid #d8dee7;border-top-color:#5b8def;border-radius:50%;
+margin:18px auto 8px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+`
+
 /** Render the browser pairing form without reflecting request data into HTML. */
 export function renderPairPage(locale: AuthPageLocale): string {
   const copy = COPY[locale]
@@ -99,20 +130,25 @@ export function renderPairPage(locale: AuthPageLocale): string {
 <html lang="${copy.lang}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>input,textarea{font-size:16px}</style>
 <title>${copy.pairTitle}</title>
-<main>
+<style>${SHEET_CSS}</style>
+<main class="sheet">
+  <div class="badge">⚡</div>
   <h1>${copy.pairHeading}</h1>
+  <p class="sub">DSH Mobile · Apple edition</p>
   <form id="pair-form">
-    <label>${copy.pairingCode} <input id="pair-token" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="pair-token-hint pair-status" required></label>
-    <p id="pair-token-hint">${copy.pairingCodeHint}</p>
-    <label>${copy.deviceName} <input id="device-label" maxlength="64" autocomplete="off"></label>
+    <label>${copy.pairingCode}
+      <input id="pair-token" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="pair-token-hint pair-status" required>
+    </label>
+    <p class="hint" id="pair-token-hint">${copy.pairingCodeHint}</p>
+    <label>${copy.deviceName}
+      <input id="device-label" maxlength="64" autocomplete="off" placeholder="iPhone">
+    </label>
     <button type="submit">${copy.pair}</button>
-    <output id="pair-status" aria-live="polite"></output>
+    <output class="status" id="pair-status" aria-live="polite"></output>
   </form>
 </main>
 <script src="/mobile-access/pair.js" defer></script>
-</html>
 `
 }
 
@@ -186,16 +222,19 @@ export function renderLoginPage(locale: AuthPageLocale): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${copy.reconnectTitle}</title>
-<main>
+<style>${SHEET_CSS}</style>
+<main class="sheet">
+  <div class="badge">🔐</div>
   <h1>${copy.reconnectHeading}</h1>
-  <p id="login-progress" aria-live="polite">${copy.restoring}</p>
+  <p class="sub">DSH Mobile · Apple edition</p>
+  <div class="spinner" id="login-spinner"></div>
+  <p class="status" id="login-progress" aria-live="polite">${copy.restoring}</p>
   <section id="login-failed" hidden>
-    <p>${copy.noLongerPaired}</p>
-    <a href="/mobile-access/pair">${copy.openPairing}</a>
+    <p class="sub">${copy.noLongerPaired}</p>
+    <a class="link" href="/mobile-access/pair">${copy.openPairing}</a>
   </section>
 </main>
 <script src="/mobile-access/login.js" defer></script>
-</html>
 `
 }
 
@@ -227,9 +266,11 @@ export function renderLoginScript(locale: AuthPageLocale): string {
       location.replace(returnPath)
       return
     }
+    document.getElementById('login-spinner').hidden = true
     document.getElementById('login-progress').hidden = true
     document.getElementById('login-failed').hidden = false
   }).catch(() => {
+    document.getElementById('login-spinner').hidden = true
     document.getElementById('login-progress').textContent = ${JSON.stringify(copy.unavailable)}
   })
 })()
