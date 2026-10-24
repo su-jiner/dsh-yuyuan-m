@@ -1156,6 +1156,11 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const option = element('option'); option.value = value; option.textContent = label; frpEntryTls.append(option)
   }
   frpEntryTlsLabel.append(frpEntryTls)
+  // Apple edition: the backend always runs attach + self-signed TCP passthrough.
+  // Force the hidden selectors to those values so the public-port field shows
+  // and the vhost field hides, matching what the server actually does.
+  frpMode.value = 'attach'
+  frpEntryTls.value = 'self-signed'
   const frpVhostLabel = element('label', 'dsh-mobile-control__field'); frpVhostLabel.textContent = t('frpVhostHttpPort')
   const frpVhostPort = element('input'); frpVhostPort.type = 'number'; frpVhostPort.inputMode = 'numeric'; frpVhostPort.min = '1'; frpVhostPort.max = '65535'; frpVhostPort.placeholder = '7080'
   const frpVhostHint = element('p', 'dsh-mobile-control__frp-hint'); frpVhostHint.id = 'dsh-mobile-frp-vhost-hint'; frpVhostHint.textContent = t('frpVhostHttpPortHint')
@@ -1588,7 +1593,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   let configuredFrpPort = 7000
   let configuredFrpOrigin = ''
   let configuredFrpVhostPort = 7080
-  let configuredFrpPublicPort = 33_080
+  let configuredFrpPublicPort = 38_080
   /** Proxy name the host writes into its frpc.toml; the local clipboard copy must match. */
   let configuredFrpProxyName: string | undefined
   let frpConfiguredMode: 'deploy' | 'attach' = 'deploy'
@@ -2010,7 +2015,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         frpVhostPort.value = frpMode.value === 'deploy' ? String(configuredFrpVhostPort) : ''
       }
     }
-    if (frpPublicPort.value === '' || frpPublicPort.value === '33080') frpPublicPort.value = String(configuredFrpPublicPort)
+    if (frpPublicPort.value === '' || frpPublicPort.value === '38080') frpPublicPort.value = String(configuredFrpPublicPort)
     // Attach mode never installs or deploys anything on the VPS: the runbook is
     // the whole deliverable, so the SSH/deploy controls disappear.
     const attachSelected = frpMode.value === 'attach'
