@@ -22,15 +22,17 @@ interface AuthPageCopy {
   readonly restoring: string
   readonly noLongerPaired: string
   readonly openPairing: string
+  readonly pairClosedTitle: string
+  readonly pairClosedText: string
 }
 
 const COPY: Record<AuthPageLocale, AuthPageCopy> = {
   en: {
     lang: 'en', pairTitle: 'Pair Apple edition access', pairHeading: 'Pair this device',
     pairingCode: 'Pairing code', deviceName: 'Device name', pair: 'Pair', pairing: 'Pairing…',
-    pairingCodeHint: 'Use the 43-character pairing code shown on the computer. Keys starting with dsh1. or dsh2. are for the Android app.',
+    pairingCodeHint: 'Use the 43-character pairing code shown on the computer.',
     invalidPairingCode: 'Enter the 43-character pairing code from the current pairing window on the computer.',
-    appKeyNotCode: 'This is an Android app key. Use it in the app, or copy the browser pairing code from the computer.',
+    appKeyNotCode: 'This is an app key. Paste it into the Apple app, or use the browser pairing code here on this page.',
     pairFailed: 'Pairing failed. Check the code or generate a new one on the computer.',
     pairingExpired: 'The pairing code is invalid or has expired. Generate a new code on the computer and try again.',
     pairingLimited: 'Too many pairing attempts. Wait a moment and try again.',
@@ -39,13 +41,14 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     reconnectTitle: 'Reconnect Apple edition access', reconnectHeading: 'Reconnect this device',
     restoring: 'Restoring the secure Session…', noLongerPaired: 'This device is no longer paired. Open pairing on the computer, then pair it again.',
     openPairing: 'Open pairing',
+    pairClosedTitle: 'Pairing not open', pairClosedText: 'On the computer, open Apple access and tap "Generate and copy key", then reload this page.',
   },
   zh: {
     lang: 'zh-CN', pairTitle: '配对 Apple 版访问', pairHeading: '配对此设备',
     pairingCode: '配对码', deviceName: '设备名称', pair: '配对', pairing: '正在配对…',
-    pairingCodeHint: '请输入电脑端显示的 43 位配对码。以 dsh1. 或 dsh2. 开头的密钥用于 Android App。',
+    pairingCodeHint: '请输入电脑端显示的 43 位配对码。',
     invalidPairingCode: '请输入电脑端当前配对窗口中的 43 位配对码。',
-    appKeyNotCode: '这是 Android App 密钥。请在 App 中使用，或回到电脑端复制浏览器配对码。',
+    appKeyNotCode: '这是 App 密钥。请粘贴到 Apple 端 App，或直接在本页输入浏览器配对码。',
     pairFailed: '配对失败，请检查输入或在电脑端重新生成配对码。',
     pairingExpired: '配对码无效或已过期，请在电脑端重新生成后重试。',
     pairingLimited: '配对尝试过于频繁，请稍后再试。',
@@ -54,13 +57,14 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     reconnectTitle: '重新连接 Apple 版访问', reconnectHeading: '重新连接此设备',
     restoring: '正在恢复安全会话…', noLongerPaired: '此设备已不在配对列表中。请在电脑端打开配对，然后重新配对。',
     openPairing: '打开配对页面',
+    pairClosedTitle: '配对窗口未开启', pairClosedText: '请在电脑端打开 Apple 端访问，点"生成并复制密钥"，再回到本页刷新。',
   },
   it: {
     lang: 'it-IT', pairTitle: 'Abbina accesso Apple edition', pairHeading: 'Abbina questo dispositivo',
     pairingCode: 'Codice di abbinamento', deviceName: 'Nome dispositivo', pair: 'Abbina', pairing: 'Abbinamento…',
-    pairingCodeHint: 'Usa il codice di abbinamento di 43 caratteri mostrato sul computer. Le chiavi che iniziano con dsh1. o dsh2. sono per l’app Android.',
+    pairingCodeHint: 'Usa il codice di abbinamento di 43 caratteri mostrato sul computer.',
     invalidPairingCode: 'Inserisci il codice di 43 caratteri dalla finestra di abbinamento attuale sul computer.',
-    appKeyNotCode: 'Questa è una chiave per l’app Android. Usala nell’app oppure copia il codice di abbinamento per il browser dal computer.',
+    appKeyNotCode: 'Questa è una chiave app. Incollala nell’app Apple oppure usa qui il codice di abbinamento del browser.',
     pairFailed: 'Abbinamento non riuscito. Controlla il codice o generane uno nuovo sul computer.',
     pairingExpired: 'Il codice non è valido o è scaduto. Genera un nuovo codice sul computer e riprova.',
     pairingLimited: 'Troppi tentativi di abbinamento. Attendi un momento e riprova.',
@@ -69,6 +73,7 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     reconnectTitle: 'Riconnetti accesso Apple edition', reconnectHeading: 'Riconnetti questo dispositivo',
     restoring: 'Ripristino della sessione sicura…', noLongerPaired: 'Questo dispositivo non è più abbinato. Apri l’abbinamento sul computer e ripeti la procedura.',
     openPairing: 'Apri abbinamento',
+    pairClosedTitle: 'Abbinamento non aperto', pairClosedText: 'Sul computer apri Accesso Apple e premi "Genera e copia chiave", poi ricarica questa pagina.',
   },
 }
 
@@ -133,7 +138,7 @@ export function renderPairPage(locale: AuthPageLocale): string {
 <title>${copy.pairTitle}</title>
 <style>${SHEET_CSS}</style>
 <main class="sheet">
-  <div class="badge">⚡</div>
+  <div class="badge"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg></div>
   <h1>${copy.pairHeading}</h1>
   <p class="sub">DSH Mobile · Apple edition</p>
   <form id="pair-form">
@@ -224,7 +229,7 @@ export function renderLoginPage(locale: AuthPageLocale): string {
 <title>${copy.reconnectTitle}</title>
 <style>${SHEET_CSS}</style>
 <main class="sheet">
-  <div class="badge">🔐</div>
+  <div class="badge"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
   <h1>${copy.reconnectHeading}</h1>
   <p class="sub">DSH Mobile · Apple edition</p>
   <div class="spinner" id="login-spinner"></div>
@@ -235,6 +240,24 @@ export function renderLoginPage(locale: AuthPageLocale): string {
   </section>
 </main>
 <script src="/mobile-access/login.js" defer></script>
+`
+}
+
+/** Render the closed-pairing page (computer has not opened a pairing window). */
+export function renderPairClosedPage(locale: AuthPageLocale): string {
+  const copy = COPY[locale]
+  return `<!doctype html>
+<html lang="${copy.lang}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${copy.pairClosedTitle}</title>
+<style>${SHEET_CSS}</style>
+<main class="sheet">
+  <div class="badge"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="0.5" fill="#fff"/></svg></div>
+  <h1>${copy.pairClosedTitle}</h1>
+  <p class="sub">${copy.pairClosedText}</p>
+  <button onclick="location.reload()">${copy.pair}</button>
+</main>
 `
 }
 

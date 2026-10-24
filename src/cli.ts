@@ -107,7 +107,7 @@ async function setup(args: readonly string[]): Promise<void> {
   })
 
   console.log(`DSH Mobile follows ${network.name} and is currently configured for ${result.origin}`)
-  console.log(`Install this CA certificate on Android once: ${result.androidCertificate}`)
+  console.log(`Install this CA certificate on Apple once: ${result.androidCertificate}`)
   console.log(`Ask DSH to customize the mobile Web UI and features in: ${customCss} and ${customScript}`)
   console.log(`Additional extensions live in: ${extensions}`)
   console.log('Start DSH with: dsh --profile web')

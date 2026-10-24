@@ -88,6 +88,7 @@ import { isPreparedJson } from './extension-worker.js'
 import {
   renderLoginPage,
   renderLoginScript,
+  renderPairClosedPage,
   renderPairPage,
   renderPairScript,
   resolveAuthPageLocale,
@@ -1817,11 +1818,20 @@ export class MobileAccessGateway {
     }
     if (target.search === '' && request.method === 'GET'
       && (target.decodedPathname === `${AUTH_PREFIX}/pair` || target.decodedPathname === `${AUTH_PREFIX}/pair.js`)) {
-      if (!this.access.pairingStatus().open) throw new HttpError(404, 'not_found')
       const languageHeader = request.headers['accept-language']
       const locale = resolveAuthPageLocale(typeof languageHeader === 'string' ? languageHeader : undefined)
       setSecurityHeaders(response, this.tlsEnabled)
       response.setHeader('Vary', 'Accept-Language')
+      if (!this.access.pairingStatus().open) {
+        const closedBody = renderPairClosedPage(locale)
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(closedBody),
+          'Cache-Control': 'no-store',
+        })
+        response.end(closedBody)
+        return
+      }
       const body = target.decodedPathname.endsWith('.js') ? renderPairScript(locale) : renderPairPage(locale)
       response.writeHead(200, {
         'Content-Type': target.decodedPathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8',
