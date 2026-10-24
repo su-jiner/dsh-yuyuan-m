@@ -533,7 +533,10 @@ html,body,#root{width:100%;height:100%;overflow:hidden}
    on <main> and skip the padding there to avoid double inset. Wide desktop
    windows sit inside a frame and have no notch, so this stays below 900px. */
 @media(max-width:899px){
+.dshm-shell{background:transparent!important}
+.dshm-main{background:transparent!important}
 .dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{box-sizing:border-box;padding-top:env(safe-area-inset-top)}
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>*{margin-top:0!important}
 }
 .dshm-shell[data-rightbar-docked=true] .dshm-main{margin-right:var(--dshm-rightbar-width)}
 .dshm-shell[data-rightbar-docked=true] .dshm-details{position:absolute;width:var(--dshm-rightbar-width);box-shadow:none;padding-top:0}
