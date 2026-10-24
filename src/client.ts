@@ -1212,7 +1212,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpStep4Text = element('p'); frpStep4Text.textContent = t('frpStep4Text')
   const frpAppRequirement = element('p', 'dsh-mobile-control__frp-requirement'); frpAppRequirement.textContent = t('frpAppRequirement')
   const frpConfigurationStatus = element('p', 'dsh-mobile-control__component-status'); frpConfigurationStatus.textContent = t('frpConfigurationMissing')
-  const frpConfigure = element('button', 'dsh-mobile-control__primary dsh-mobile-control__frp-action'); frpConfigure.type = 'button'; frpConfigure.textContent = t('frpSaveConnect')
+  const frpConfigure = element('button', 'dsh-mobile-control__primary dsh-mobile-control__frp-action'); frpConfigure.type = 'button'; frpConfigure.textContent = t('frpSaveConfig')
   // Apple edition: component install lives inline in the status section (no
   // separate step), so the user always sees "install frpc" when it is missing.
   frpStep4.append(frpStep4Title, frpStep4Text, frpAppRequirement, frpComponentStatus, frpInstall, frpConfigurationStatus, frpConfigure)
@@ -2043,9 +2043,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? t('installWithSize', { size: formatMegabytes(frpDownloadBytes) })
       : t('installFrpc')
     frpInstall.disabled = remoteProviderBusy
-    // Apple edition: the connect button is enabled once the frpc component is
-    // installed; the inline install button above handles the missing-binary case.
-    frpConfigure.disabled = remoteProviderBusy || !frpInstalled
+    // Apple edition: saving config never requires the frpc binary; install and
+    // start are separate explicit steps.
+    frpConfigure.disabled = remoteProviderBusy
     vpsDeploy.disabled = remoteProviderBusy || !validVpsDeploymentForm()
     vpsCopyUninstall.disabled = vpsDeploy.disabled
     vpsUninstall.disabled = vpsDeploy.disabled
@@ -2855,7 +2855,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       .finally(() => { remoteProviderBusy = false; loadRemote() })
   })
   frpConfigure.addEventListener('click', () => {
-    if (remoteProviderBusy || !frpInstalled) return
+    if (remoteProviderBusy) return
     const form = frpForm()
     const unchanged = frpConfigured && form.token === '' && form.serverAddress === configuredFrpServer
       && form.serverPort === configuredFrpPort && form.publicOrigin === configuredFrpOrigin
@@ -2889,17 +2889,23 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const configure = unchanged
       ? Promise.resolve<Record<string, unknown>>({})
       : controlRequestJson('/api/mobile-access/remote/frp/configure', { method: 'POST', body: JSON.stringify(simpleBody) })
+    // Apple edition: saving only persists the config. Start/stop is the global
+    // remote toggle, so the user gets an explicit saved confirmation instead of
+    // the tunnel silently (and possibly failing) launching on save.
     void configure.then(() => {
       frpToken.value = ''
-      remoteStatus.textContent = t('frpSavingConnecting')
-      return controlRequestJson('/api/mobile-access/remote/control', { method: 'POST', body: JSON.stringify({ running: true }) })
-    }).then(renderRemote, error => { remoteFailureText = t('configureFailed', { error: String(error) }); remoteStatus.textContent = remoteFailureText })
-      .finally(() => {
-        remoteProviderBusy = false
-        frpConfigure.setAttribute('aria-busy', 'false')
-        frpConfigure.textContent = t('frpSaveConnect')
-        loadRemote()
-      })
+      remoteStatus.textContent = unchanged ? t('frpSavedUnchanged') : t('frpSaved')
+      return renderRemote()
+    }, error => {
+      remoteFailureText = t('configureFailed', { error: String(error) })
+      remoteStatus.textContent = remoteFailureText
+      return renderRemote()
+    }).finally(() => {
+      remoteProviderBusy = false
+      frpConfigure.setAttribute('aria-busy', 'false')
+      frpConfigure.textContent = t('frpSaveConfig')
+      loadRemote()
+    })
   })
   frpPurge.addEventListener('click', () => {
     if (remoteProviderBusy || !window.confirm(t(frpConfiguredMode === 'attach' && frpConfiguredEntryTls === 'self-signed'
