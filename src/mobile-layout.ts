@@ -538,8 +538,8 @@ html,body{background:transparent!important}
 .dshm-main{background:transparent!important}
 .dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent{box-sizing:border-box;padding-top:env(safe-area-inset-top)}
 .dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>*{margin-top:0!important}
-.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>div:has(> [data-conversation-header-corner]){position:fixed;z-index:1100;top:calc(env(safe-area-inset-top) + 8px);left:64px;right:8px;display:flex;align-items:center;gap:4px;pointer-events:none}
-.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent>div:has(> [data-conversation-header-corner])>*{pointer-events:auto}
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent div:has(> [data-conversation-header-corner]){position:fixed;z-index:1100;top:calc(env(safe-area-inset-top) + 8px);left:64px;right:8px;display:flex;align-items:center;gap:4px;pointer-events:none}
+.dshm-main:not([data-dshm-subpanel="true"]) .dshm-mainContent div:has(> [data-conversation-header-corner])>*{pointer-events:auto}
 }
 .dshm-shell[data-rightbar-docked=true] .dshm-main{margin-right:var(--dshm-rightbar-width)}
 .dshm-shell[data-rightbar-docked=true] .dshm-details{position:absolute;width:var(--dshm-rightbar-width);box-shadow:none;padding-top:env(safe-area-inset-top)}
