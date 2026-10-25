@@ -45,7 +45,7 @@ A timed-out asynchronous test body can continue creating files or subprocesses. 
 
 Negative controls must fail for the deliberately introduced condition, not an install error, missing browser, generic timeout or teardown fault. Independently observe that condition, and emit an expected-failure marker only when required evidence capture and cleanup have succeeded. The [existing negative-control guidance](../../../../CONTRIBUTING.md#select-behavior-checks) and [diagnostic helper tests](../../../../tests/mobile-boot-diagnostics.test.ts) own these acceptance details; do not treat any nonzero exit or an early marker in a later aggregate error as passing.
 
-The shared [negative-control helper](../../../../scripts/negative-control.mjs) emits a terminal receipt only after successful cleanup; CI checks the complete receipt line, not a substring in an error stack. [Its CLI tests](../../../../tests/negative-control.test.ts) distinguish the expected rejection from nested cleanup failures. Flatten aggregated failures before deciding that only the deliberate fault remains.
+The shared negative-control helper emits a terminal receipt only after successful cleanup; CI checks the complete receipt line, not a substring in an error stack. Flatten aggregated failures before deciding that only the deliberate fault remains.
 
 Verify effects rather than self-reports. For a rejected response, observe cancellation or stream closure and listener release, not merely HTTP 500. For an interrupted operation, distinguish withdrawn callbacks from already completed writes; cancellation is not rollback and does not justify automatic replay.
 
