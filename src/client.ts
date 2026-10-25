@@ -4632,3 +4632,5 @@ export function apply(ctx: ClientContext): void {
 
 /** Client services required by the mobile adaptation. */
 export const inject: readonly string[] = ['slots']
+
+export default apply
