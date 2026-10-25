@@ -163,6 +163,15 @@ function installedDshVersion(): string {
   }
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(label + ' timeout after ' + ms + 'ms')), ms)
+    )
+  ])
+}
+
 function mapAdminError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
   if (error instanceof MobileExtensionError) return new HttpError(error.status, error.code)
@@ -1452,8 +1461,8 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
       },
     })
     try {
-      await mobileAccess.startLocal(template.extensionsDir, ctx, { hostExecution: template.hostExecution })
-      await lanController.initialize()
+      await withTimeout(mobileAccess.startLocal(template.extensionsDir, ctx, { hostExecution: template.hostExecution }), 5000, "startLocal")
+      await withTimeout(lanController.initialize(), 5000, "lanController.initialize")
       const stores: Record<RemoteProvider, JsonMobileAccessControlStore> = {
         tailscale: tailscaleStore,
         cpolar: cpolarStore,
