@@ -4513,7 +4513,7 @@ export function apply(ctx: ClientContext): void {
 .dshm-tag-modalItem.active{background:#007aff;color:#fff}
 @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
 `
-    document.head.append(tagCss)
+    document.head.append(tagModalCss)
     const fab = document.createElement('button')
     fab.className = 'dshm-tag-fab'
     fab.textContent = '≡'
