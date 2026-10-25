@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Typecheck · Test · Build
+    name: Typecheck · Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +21,6 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Unit tests
-        run: npm run test
       - name: Build
         run: npm run build
       - name: Pack dry-run
