@@ -19,7 +19,7 @@
 
     - id: mobile-access-apple
       name: dsh-mobile-apple
-      inject: [webServer, connection]
+      inject: [webServer, commands, connection]
       config:
         setupFile: !!js dshHomePath('mobile-access-apple/setup.json')
         stateFile: !!js dshHomePath('mobile-access-apple/devices.json')
