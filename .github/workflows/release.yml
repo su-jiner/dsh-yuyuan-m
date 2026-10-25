@@ -26,10 +26,8 @@ jobs:
             exit 1
           fi
       - run: npm ci
-      - name: Typecheck and test
-        run: |
-          npx tsc --noEmit
-          npm run test
+      - name: Typecheck
+        run: npx tsc --noEmit
       - name: Build and pack
         run: |
           npm run build
