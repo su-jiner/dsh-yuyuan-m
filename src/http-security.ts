@@ -9,6 +9,9 @@ export const CSRF_HEADER = 'x-dsh-mobile-csrf'
 export const LOCAL_ADMIN_PREFIX = '/api/mobile-access'
 export const AUTH_PREFIX = '/mobile-access'
 export const WS_PATHS = new Set([
+  // 官方 /api 共享通道的 WebSocket 升级：iOS 原生 RPC 客户端直连 `wss://host:port/api`
+  // 走精确 `/api` upgrade（官方 rpc-host.ts 在 API_PATH 注册 upgrade 路由）。
+  '/api',
   '/api/events.mux',
   '/api/events.host',
   '/api/remote.mux',
