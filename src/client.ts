@@ -2922,11 +2922,11 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     void configure.then(() => {
       frpToken.value = ''
       remoteStatus.textContent = unchanged ? t('frpSavedUnchanged') : t('frpSaved')
-      return renderRemote()
+      return renderRemote(latestRemoteState)
     }, error => {
       remoteFailureText = t('configureFailed', { error: String(error) })
       remoteStatus.textContent = remoteFailureText
-      return renderRemote()
+      return renderRemote(latestRemoteState)
     }).finally(() => {
       remoteProviderBusy = false
       frpConfigure.setAttribute('aria-busy', 'false')
@@ -4529,12 +4529,13 @@ export function apply(ctx: ClientContext): void {
     fab.addEventListener('click', () => {
       const grid = modalPanel.querySelector('.dshm-tag-modalGrid')
       const detailButtons = document.querySelectorAll('.dshm-details button')
+      if (grid === null) return
       grid.innerHTML = ''
       detailButtons.forEach((btn) => {
         const item = document.createElement('button')
         item.className = 'dshm-tag-modalItem' + (btn.matches('[aria-pressed="true"],[data-active="true"]') ? ' active' : '')
         item.textContent = btn.textContent?.trim() || btn.getAttribute('aria-label') || '标签'
-        item.addEventListener('click', () => { btn.click(); modal.classList.remove('open') })
+        item.addEventListener('click', () => { (btn as HTMLElement).click(); modal.classList.remove('open') })
         grid.appendChild(item)
       })
       modal.classList.add('open')
@@ -4553,7 +4554,7 @@ export function apply(ctx: ClientContext): void {
     const petObserver = new MutationObserver(() => {
       const roots = document.querySelectorAll('.dsh-pet-root')
       roots.forEach((root) => {
-        root.style.pointerEvents = 'none'
+        (root as HTMLElement).style.pointerEvents = 'none'
         const hit = root.querySelector('.dsh-pet-hit')
         if (hit) (hit as HTMLElement).style.pointerEvents = 'auto'
         const videos = root.querySelectorAll('video')

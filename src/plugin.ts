@@ -1204,7 +1204,7 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
           return
         }
         if (request.method === 'GET' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/logs`) {
-          sendJson(response, 200, { logs: remoteControllers.frp.logs() }, false)
+          sendJson(response, 200, { logs: (remoteControllers.frp as FrpController).logs() }, false)
           return
         }
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/configure`) {
