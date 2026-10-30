@@ -4487,6 +4487,7 @@ export const CONTROL_STYLES = `
 
 /** Mount the desktop control or mobile feature enhancements. */
 export function apply(ctx: ClientContext): void {
+  try {
   ctx.effect(() => {
     if (window.__DSH_MOBILE_FRONTEND__ !== 'dedicated') return
     return trustAuthenticatedGatewayConnection(ctx.get('connection'))
@@ -4569,9 +4570,12 @@ export function apply(ctx: ClientContext): void {
     petObserver.observe(document.body, { childList: true, subtree: true })
     const removeCustom = !desktopAdmin || gatewayCustomization ? installCustomAssets() : () => undefined
     const removeVoiceSession = installVoiceSession(!desktopAdmin)
-    const removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    let removeModuleSettings: () => void = () => undefined
+    if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
+      removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
       name: 'settings.general.item', id: 'dsh-mobile-apple-client-modules', order: 120,
     }, () => createElement(ClientModuleSettingsRow, { scope: desktopAdmin ? 'computer' : 'device', locale: selectedMobileControlLocale() })))
+    }
     if (!desktopAdmin) {
       const localFont = installMobileFontPreference()
       const removeSettingsAction = ctx.slots.inject('settings.general.item', () => {
@@ -4599,7 +4603,9 @@ export function apply(ctx: ClientContext): void {
       }))
       return () => { disposeClientModuleDialogs(); removeModuleSettings(); removeSettingsAction(); removeCustom(); removeSurface(); removeVoiceSession(); localFont.dispose(); style.remove() }
     }
-    const removeControl = installDshLanguageBoundSurface(() => {
+    let removeControl: () => void = () => undefined
+    if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
+      removeControl = installDshLanguageBoundSurface(() => {
       const control = installControl()
       const triggerLocale = selectedMobileControlLocale()
       const t = controlTranslator(triggerLocale)
@@ -4627,11 +4633,16 @@ export function apply(ctx: ClientContext): void {
       }, createElement('rect', { x: 4, y: 1, width: 8, height: 14, rx: 2 }), createElement('path', { d: 'M7 12h2' })), wide ? createElement('span', { className: 'dsh-mobile-control__trigger-label' }, t('mobileAccess')) : undefined)))
       return () => { disposeSlot(); control.remove() }
     })
+    }
     return () => { disposeClientModuleDialogs(); removeModuleSettings(); removeControl(); removeCustom(); removeVoiceSession(); style.remove() }
   }, 'dsh-mobile: stock mobile adaptation and local control')
+  } catch (e) {
+    console.error('[dshm-client] apply threw:', e)
+    throw e
+  }
 }
 
 /** Client services required by the mobile adaptation. */
-export const inject: readonly string[] = ['slots']
+export const inject: readonly string[] = ['connection', 'layout', 'sidebarRight', 'slots']
 
 export default apply

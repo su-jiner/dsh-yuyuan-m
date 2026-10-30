@@ -474,7 +474,7 @@ function remoteControlPayload(
 }
 
 /** Mount the resident control route and its optional authenticated LAN gateway. */
-export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
+async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const dshVersion = installedDshVersion()
   const loaded = await loadSetup(config)
   const mobileAccess: MobileAccessService = createMobileAccessService(ctx)
@@ -1530,4 +1530,15 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
       ])
     }
   }, 'dsh-mobile: independent LAN and selectable remote providers with /mobile command')
+}
+
+/** Diagnostic wrapper: surface any activation-time failure with a stack trace. */
+export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
+  const started = Date.now()
+  try {
+    await applyImpl(ctx, config)
+  } catch (error) {
+    ctx.logger('dsh-mobile').error('apply failed after %d ms: %o', Date.now() - started, error)
+    throw error
+  }
 }
