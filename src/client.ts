@@ -4501,7 +4501,8 @@ export function apply(ctx: ClientContext): void {
       : NATIVE_MOBILE_STYLES
     style.textContent += CLIENT_MODULE_STYLES
     document.head.append(style)
-    // Right panel tag overflow: floating button opens all tags in a modal
+    // Right panel tag overflow: floating button opens all tags in a modal (dedicated/mobile frontend only)
+    if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
     const tagModalCss = document.createElement('style')
     tagModalCss.textContent = `
 .dshm-tag-fab{position:fixed;z-index:1200;bottom:calc(env(safe-area-inset-bottom) + 88px);right:12px;width:44px;height:44px;border-radius:50%;border:none;background:rgb(255 255 255 / 92%);box-shadow:0 4px 16px rgb(0 0 0 / 18%);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;color:#333;backdrop-filter:blur(12px)}
@@ -4542,6 +4543,7 @@ export function apply(ctx: ClientContext): void {
       modal.classList.add('open')
     })
     modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open') })
+    }
     // dsh-pet adaptation: force pets visible in web/iOS, fix video playback
     const petCss = document.createElement('style')
     petCss.textContent = `
