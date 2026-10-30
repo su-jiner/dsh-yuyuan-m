@@ -4603,9 +4603,7 @@ export function apply(ctx: ClientContext): void {
       }))
       return () => { disposeClientModuleDialogs(); removeModuleSettings(); removeSettingsAction(); removeCustom(); removeSurface(); removeVoiceSession(); localFont.dispose(); style.remove() }
     }
-    let removeControl: () => void = () => undefined
-    if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
-      removeControl = installDshLanguageBoundSurface(() => {
+    const removeControl = installDshLanguageBoundSurface(() => {
       const control = installControl()
       const triggerLocale = selectedMobileControlLocale()
       const t = controlTranslator(triggerLocale)
@@ -4633,7 +4631,6 @@ export function apply(ctx: ClientContext): void {
       }, createElement('rect', { x: 4, y: 1, width: 8, height: 14, rx: 2 }), createElement('path', { d: 'M7 12h2' })), wide ? createElement('span', { className: 'dsh-mobile-control__trigger-label' }, t('mobileAccess')) : undefined)))
       return () => { disposeSlot(); control.remove() }
     })
-    }
     return () => { disposeClientModuleDialogs(); removeModuleSettings(); removeControl(); removeCustom(); removeVoiceSession(); style.remove() }
   }, 'dsh-mobile: stock mobile adaptation and local control')
   } catch (e) {
@@ -4645,4 +4642,4 @@ export function apply(ctx: ClientContext): void {
 /** Client services required by the mobile adaptation. */
 export const inject: readonly string[] = ['connection', 'layout', 'sidebarRight', 'slots']
 
-export default apply
+
