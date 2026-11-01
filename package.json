@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-apple",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": false,
   "description": "Apple 版 DeepSeek Harness 移动端适配与安全访问插件（iOS/iPadOS），支持局域网、远程连接与浏览器访问，与原版移动端插件区分共存。",
   "type": "module",
@@ -86,6 +86,12 @@
     "https"
   ],
   "license": "Apache-2.0",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-connection": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-commands": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-llm": "^0.2.1-rc.3"
+  },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
       "optional": true
@@ -114,10 +120,6 @@
     "selfsigned": "^5.5.0",
     "ws": "8.22.0",
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-client-connection": "0.2.1-rc.3",
-    "@deepseek-ai/dsh-commands": "0.2.1-rc.3",
-    "@deepseek-ai/dsh-host-webserver": "0.2.1-rc.3",
-    "@deepseek-ai/dsh-llm": "0.2.1-rc.3",
     "react": "^18.2.0"
   },
   "devDependencies": {

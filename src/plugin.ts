@@ -33,6 +33,7 @@ import {
 import { MobileAccessGateway, ClientModuleConflictError } from './gateway.js'
 import { ClientModulePreferenceStore } from './client-module-preferences.js'
 import { createMobileAccessService, MobileExtensionError, type MobileAccessService } from './extensions.js'
+import { installControlBridge } from './control-bridge.js'
 import { listComputerImages, readComputerImage } from './computer-images.js'
 import {
   HttpError,
@@ -527,6 +528,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   await caddyConfig.initialize()
   const cloudflaredTunnel = new CloudflaredTunnelStore(join(remoteDirectory, 'cloudflared'), stateDirectory)
   await cloudflaredTunnel.initialize()
+  const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess)
   const unregisterBuiltin = mobileAccess.registerExtension({
     schemaVersion: 1,
     id: 'computer-images',

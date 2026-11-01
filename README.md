@@ -485,3 +485,18 @@ npm run verify
 文档快速检查使用 `npm run check:docs`。按改动选择的浏览器测试、隔离 DSH 打包验收、截图和正式发布流程见 [CONTRIBUTING.md](https://github.com/saya-ch/dsh-mobile/blob/main/CONTRIBUTING.md)；Android 构建见 [App 手册](apps/mobile/README.zh-CN.md#构建)。不要用真实用户配置或正式 App 数据替代测试资料。
 
 Apache-2.0，详见 [LICENSE](LICENSE)。
+
+## Metasteer 移动端控制桥（0.8.1）
+
+内置扩展 `metasteer-control` 提供：
+
+- `GET approvals` / `POST approvals/decide`：工具审批在线决定（WS `approval/request` 桥接，10 分钟超时）；
+- `POST rewind/snapshot`、`GET rewind/timeline`、`GET rewind/diff`、`POST rewind/restore`：基于 bare git 仓库的工作区快照与按文件回溯；
+- `GET file/read`：工作区文件读取（realpath 校验、16MB 上限、MIME 映射）；
+- `GET version`：返回 0.8.1 与 features，供移动端「连接自检」判断 Host 是否已加载本插件。
+
+## Vendored 模块
+
+`vendor/` 内置 `dsh-agent-teams 0.1.28` 与 `dsh-context 0.78.2` 源码；运行 `./scripts/install-vendor.sh` 安装到当前 profile（仅缺失时安装）。移动端智能体页读取已安装模块的 `/plugins/dsh-agent-teams/state`，上下文数据来自会话投影。
+
+> 注意：修改插件后需完全退出并重启 DeepSeek Harness，扩展路由才会注册。
