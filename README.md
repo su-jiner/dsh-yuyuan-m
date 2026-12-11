@@ -15,7 +15,7 @@
 本仓库是 Metasteer 项目的 Host 插件库，源码托管在自建 GitX：
 
 - 源码仓库（私有）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
-- 公开下载（免登录）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>（首页 README 与下方 Release 资产直链）
+- 公开下载（免登录）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/wikis/home>（稳定下载中心，含四个资产直链与 SHA-256）
 
 ## 当前状态
 
@@ -51,7 +51,7 @@
 
 ### 方式一：发布包一键安装（推荐）
 
-直接用下表的 Release 资产直链下载，**无需登录**。四个文件均已匿名下载并通过包内 `SHA256SUMS` 校验；Release 页面本身在 GitLab 边缘节点偶发超时，不影响资产直链。
+直接用下表的 Release 资产直链下载，**无需登录**。四个文件均已匿名下载并通过包内 `SHA256SUMS` 校验；稳定下载中心为 GitLab Wiki 页面，已连续验证 200；Release 页面偶发超时不影响资产直链。
 
 | 平台 | 包（Release 正式下载） | 操作 |
 |---|---|---|

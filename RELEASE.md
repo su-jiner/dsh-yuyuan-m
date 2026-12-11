@@ -6,7 +6,7 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.0.
 
 发布产物放在公开下载库，可直接匿名下载：
 
-- 下载说明：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>（首页 README 含四个资产直链）
+- 下载说明：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/wikis/home>（稳定下载中心，含四个资产直链）
 - 源码库（私有）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 
 | 文件 | 用途 | Release 直链 |
