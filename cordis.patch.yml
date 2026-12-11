@@ -1,0 +1,30 @@
+# Community bundle for the stock DSH Web profile. Installation contributes a
+# Host gateway and a browser Client face; it does not patch DSH source files.
+- id: directory-picker
+  name: '@deepseek-ai/dsh-host-directory-picker-auto'
+  disabled: true
+
+- insert:
+    - id: directory-picker-mobile-host
+      name: '@deepseek-ai/dsh-host-directory-picker-browse'
+      # Windows DSH Desktop supplies its own browse pair after user patches.
+      # Its `desktopProfiles` service can appear before `desktopRuntime`; keep
+      # the platform guard so a Desktop profile on macOS/Linux retains the
+      # portable in-page picker.
+      disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
+
+    - id: directory-picker-mobile-surface
+      name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
+      disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
+
+    - id: dsh-mobile-apple
+      name: dsh-mobile-apple
+      inject: [webServer, commands, connection]
+      config:
+        stateFile: !!js dshHomePath('mobile-access-apple/devices.json')
+        setupFile: !!js dshHomePath('mobile-access-apple/setup.json')
+        controlFile: !!js dshHomePath('mobile-access-apple/control.json')
+        customCssFile: !!js dshHomePath('mobile-access-apple/mobile.css')
+        customScriptFile: !!js dshHomePath('mobile-access-apple/mobile.js')
+        initiallyEnabled: true
+

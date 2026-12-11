@@ -1,0 +1,963 @@
+// ==============================================================================
+// Metasteer Host 插件 · 账号扫码登录与 Host 在线链路
+// ------------------------------------------------------------------------------
+// 该模块只负责“账号身份”和“Host 信令在线”，不替代原有局域网/远程配对。
+// 设备授权采用 OAuth Device Grant 风格：Host 展示二维码，手机审批，
+// Host 轮询一次性兑换用户令牌与 Host 令牌，然后连接 Host WebSocket。
+// ==============================================================================
+import { bundledAccountServerUrls } from './bundled-server.js'
+import { hostname } from 'node:os'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { WebSocket } from 'ws'
+type WeriftPeerConnection = import('werift').RTCPeerConnection
+import { restrictPrivateFile } from './private-file.js'
+
+export interface MetasteerAccountUser {
+  readonly id: string
+  readonly email: string
+  readonly displayName: string
+  readonly role?: string
+  readonly planId?: string
+}
+
+export interface MetasteerAccountHost {
+  readonly id: string
+  readonly instanceId?: string
+  readonly name: string
+  readonly status?: string
+  readonly online?: boolean
+  readonly platform?: string
+  readonly version?: string
+  readonly tokenMasked?: string
+}
+
+export interface MetasteerAccountState {
+  readonly version: 1
+  readonly serverUrl: string
+  readonly accessToken: string
+  readonly refreshToken: string
+  readonly accessExpiresAt: number
+  readonly user: MetasteerAccountUser
+  readonly host?: MetasteerAccountHost
+  readonly hostToken?: string
+  readonly wsUrl?: string
+  readonly protocol?: string
+  readonly iceServers?: readonly unknown[]
+  readonly p2p?: unknown
+  readonly savedAt: number
+}
+
+export interface MetasteerAccountStart {
+  readonly serverUrl: string
+  readonly userCode: string
+  readonly verificationUri: string
+  readonly verificationUriComplete: string
+  readonly qrPayload: string
+  readonly expiresAt: number
+  readonly interval: number
+}
+
+export interface MetasteerAccountConnection {
+  readonly online: boolean
+  readonly sessions: number
+  readonly relaySessions: number
+}
+
+export interface MetasteerAccountView {
+  readonly status: 'disconnected' | 'pending' | 'connected' | 'expired'
+  readonly serverUrl?: string
+  readonly user?: MetasteerAccountUser
+  readonly host?: MetasteerAccountHost
+  readonly hostOnline: boolean
+  readonly p2p?: unknown
+  readonly connection?: MetasteerAccountConnection
+  readonly userCode?: string
+  readonly verificationUri?: string
+  readonly verificationUriComplete?: string
+  readonly qrPayload?: string
+  readonly expiresAt?: number
+  readonly error?: string
+}
+
+interface DeviceStartResponse {
+  readonly deviceCode: string
+  readonly userCode: string
+  readonly verificationUri: string
+  readonly verificationUriComplete: string
+  readonly qrPayload?: string
+  readonly expiresIn: number
+  readonly interval?: number
+}
+
+interface DeviceTokenResponse {
+  readonly accessToken: string
+  readonly refreshToken: string
+  readonly expiresIn: number
+  readonly user: MetasteerAccountUser
+  readonly host?: MetasteerAccountHost
+  readonly hostToken?: string
+  readonly wsUrl?: string
+  readonly protocol?: string
+  readonly iceServers?: readonly unknown[]
+  readonly p2p?: unknown
+  readonly hostError?: string
+}
+
+interface PendingDevice {
+  readonly serverUrl: string
+  readonly deviceCode: string
+  readonly userCode: string
+  readonly verificationUri: string
+  readonly verificationUriComplete: string
+  readonly qrPayload: string
+  readonly expiresAt: number
+  readonly interval: number
+}
+
+export class MetasteerAccountError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'MetasteerAccountError'
+  }
+}
+
+/** One-time QR login plus durable account/Host credentials. */
+export class MetasteerAccountManager {
+  private state: MetasteerAccountState | undefined
+  private pending: PendingDevice | undefined
+  private link: MetasteerHostLink | undefined
+  private refreshing: Promise<MetasteerAccountState | undefined> | undefined
+  private readonly stateFile: string
+  private readonly instanceId: string
+  private readonly displayHostName: string
+  private readonly accountServerUrls: readonly string[]
+
+  constructor(options: {
+    readonly stateFile: string
+    readonly instanceId: string
+    readonly hostName?: string
+    readonly platform?: string
+    readonly version?: string
+    readonly localOrigin?: string
+    readonly upstreamAuthenticatedUrl?: string
+    readonly serverUrl?: string
+    readonly serverUrls?: readonly string[]
+  }) {
+    this.stateFile = options.stateFile
+    this.instanceId = options.instanceId
+    this.displayHostName = sanitizeHostName(options.hostName ?? hostname())
+    this.platform = options.platform ?? process.platform
+    this.version = options.version ?? '0.0.1'
+    this.localOrigin = options.localOrigin
+    this.upstreamAuthenticatedUrl = options.upstreamAuthenticatedUrl
+    const configured = options.serverUrls ?? (options.serverUrl === undefined ? undefined : [options.serverUrl])
+    this.accountServerUrls = configured === undefined ? bundledAccountServerUrls() : configured
+  }
+
+  private readonly platform: string
+  private readonly version: string
+  private readonly localOrigin: string | undefined
+  private readonly upstreamAuthenticatedUrl: string | undefined
+
+  async initialize(): Promise<void> {
+    this.state = await readAccountState(this.stateFile)
+    if (this.state !== undefined) {
+      const host = this.state.host
+      if (host !== undefined && (host.version !== this.version || host.platform !== this.platform)) {
+        this.state = {
+          ...this.state,
+          host: { ...host, version: this.version, platform: this.platform },
+          savedAt: Date.now(),
+        }
+        await this.save(this.state).catch(() => undefined)
+      }
+      // Bring the Host link up immediately. Token refresh is a background
+      // maintenance task and must never delay DSH's own startup/auth window.
+      this.startLink()
+      void this.refreshIfExpiring().catch(() => undefined)
+    }
+  }
+
+  async close(): Promise<void> {
+    this.link?.close()
+    this.link = undefined
+  }
+
+  /** Begin a QR login. The endpoint comes only from the encrypted package. */
+  async start(): Promise<MetasteerAccountStart> {
+    let serverUrl: string | undefined
+    let data: DeviceStartResponse | undefined
+    let lastError: unknown
+    for (const candidate of this.accountServerUrls) {
+      try {
+        const normalized = normalizeServerUrl(candidate)
+        data = await requestJSON<DeviceStartResponse>(normalized, '/api/v1/auth/device/start', {
+          method: 'POST',
+          body: JSON.stringify({
+            clientName: 'DSH Host',
+            platform: this.platform,
+            version: this.version,
+            instanceId: this.instanceId,
+            hostName: this.displayHostName,
+          }),
+        })
+        serverUrl = normalized
+        break
+      } catch (error) {
+        lastError = error
+        if (error instanceof MetasteerAccountError && error.status >= 400 && error.status < 500) throw error
+      }
+    }
+    if (serverUrl === undefined || data === undefined) {
+      if (lastError instanceof MetasteerAccountError) throw lastError
+      throw new MetasteerAccountError('network_error', '无法连接内置服务端', 0)
+    }
+    const expiresAt = Date.now() + Math.max(60, data.expiresIn) * 1000
+    this.pending = {
+      serverUrl,
+      deviceCode: data.deviceCode,
+      userCode: data.userCode,
+      verificationUri: data.verificationUri,
+      verificationUriComplete: data.verificationUriComplete,
+      qrPayload: data.qrPayload ?? data.verificationUriComplete,
+      expiresAt,
+      interval: Math.max(2, data.interval ?? 4),
+    }
+    return {
+      serverUrl,
+      userCode: data.userCode,
+      verificationUri: data.verificationUri,
+      verificationUriComplete: data.verificationUriComplete,
+      qrPayload: this.pending.qrPayload,
+      expiresAt,
+      interval: this.pending.interval,
+    }
+  }
+
+  /** Poll after the phone approves. Returns pending until the code is approved. */
+  async poll(): Promise<MetasteerAccountView> {
+    const pending = this.pending
+    if (pending === undefined) return this.view('disconnected')
+    if (Date.now() >= pending.expiresAt) {
+      this.pending = undefined
+      return this.view('expired', '二维码已过期，请重新生成')
+    }
+    try {
+      const data = await requestJSON<DeviceTokenResponse>(pending.serverUrl, '/api/v1/auth/device/token', {
+        method: 'POST',
+        body: JSON.stringify({ deviceCode: pending.deviceCode }),
+      })
+      const state: MetasteerAccountState = {
+        version: 1,
+        serverUrl: pending.serverUrl,
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        accessExpiresAt: Date.now() + Math.max(60, data.expiresIn) * 1000,
+        user: normalizeUser(data.user),
+        ...(data.host === undefined ? {} : { host: normalizeHost(data.host) }),
+        ...(data.hostToken === undefined ? {} : { hostToken: data.hostToken }),
+        ...(data.wsUrl === undefined ? {} : { wsUrl: data.wsUrl }),
+        ...(data.protocol === undefined ? {} : { protocol: data.protocol }),
+        ...(data.iceServers === undefined ? {} : { iceServers: data.iceServers }),
+        ...(data.p2p === undefined ? {} : { p2p: data.p2p }),
+        savedAt: Date.now(),
+      }
+      this.pending = undefined
+      await this.save(state)
+      this.startLink()
+      const view = this.view('connected')
+      return data.hostError === undefined ? view : { ...view, error: data.hostError }
+    } catch (error) {
+      if (error instanceof MetasteerAccountError && error.code === 'authorization_pending') {
+        return this.view('pending')
+      }
+      if (error instanceof MetasteerAccountError && error.code === 'access_denied') {
+        this.pending = undefined
+        return this.view('disconnected', '手机端拒绝了本次登录')
+      }
+      if (error instanceof MetasteerAccountError && error.code === 'expired_token') {
+        this.pending = undefined
+        return this.view('expired', '二维码已过期，请重新生成')
+      }
+      throw error
+    }
+  }
+
+  async status(): Promise<MetasteerAccountView> {
+    if (this.state !== undefined) {
+      await this.refreshIfExpiring().catch(() => undefined)
+    }
+    if (this.pending !== undefined && this.state === undefined) return this.view('pending')
+    return this.view(this.state === undefined ? 'disconnected' : 'connected')
+  }
+
+  async logout(): Promise<MetasteerAccountView> {
+    const state = this.state
+    this.pending = undefined
+    this.link?.close()
+    this.link = undefined
+    this.state = undefined
+    await rm(this.stateFile, { force: true }).catch(() => undefined)
+    if (state !== undefined) {
+      await requestJSON<unknown>(state.serverUrl, '/api/v1/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: state.refreshToken }),
+      }).catch(() => undefined)
+    }
+    return this.view('disconnected')
+  }
+
+  /** Abandon a QR login locally. The one-time code still expires on the server. */
+  /** Abort the current QR grant locally and invalidate it on the server. */
+  async cancel(): Promise<MetasteerAccountView> {
+    const pending = this.pending
+    this.pending = undefined
+    if (pending !== undefined) {
+      // Best-effort: the QR must stop working immediately, but a transient
+      // network failure must not trap the user in the pending screen.
+      await requestJSON<unknown>(pending.serverUrl, '/api/v1/auth/device/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ deviceCode: pending.deviceCode }),
+      }).catch(() => undefined)
+    }
+    return this.view(this.state === undefined ? 'disconnected' : 'connected')
+  }
+
+  private view(status: MetasteerAccountView['status'], error?: string): MetasteerAccountView {
+    const state = this.state
+    if (state === undefined) {
+      const pending = this.pending
+      return {
+        status,
+        hostOnline: false,
+        connection: { online: false, sessions: 0, relaySessions: 0 },
+        ...(pending === undefined ? {} : {
+          serverUrl: pending.serverUrl,
+          userCode: pending.userCode,
+          verificationUri: pending.verificationUri,
+          verificationUriComplete: pending.verificationUriComplete,
+          qrPayload: pending.qrPayload,
+          expiresAt: pending.expiresAt,
+        }),
+        ...(error === undefined ? {} : { error }),
+      }
+    }
+    return {
+      status,
+      serverUrl: state.serverUrl,
+      user: state.user,
+      ...(state.host === undefined ? {} : { host: { ...state.host, online: this.link?.online() ?? false, status: this.link?.online() === true ? 'online' : 'offline' } }),
+      hostOnline: this.link?.online() ?? false,
+      connection: this.link?.stats() ?? { online: false, sessions: 0, relaySessions: 0 },
+      ...(state.p2p === undefined ? {} : { p2p: state.p2p }),
+      expiresAt: state.accessExpiresAt,
+      ...(error === undefined ? {} : { error }),
+    }
+  }
+
+  private startLink(): void {
+    this.link?.close()
+    const state = this.state
+    if (state?.host === undefined || state.hostToken === undefined || state.wsUrl === undefined) {
+      this.link = undefined
+      return
+    }
+    this.link = new MetasteerHostLink({
+      wsUrl: state.wsUrl,
+      hostId: state.host.id,
+      hostToken: state.hostToken,
+      ...(state.iceServers === undefined ? {} : { iceServers: state.iceServers }),
+      ...(this.localOrigin === undefined ? {} : { localOrigin: this.localOrigin }),
+      ...(this.upstreamAuthenticatedUrl === undefined ? {} : { upstreamAuthenticatedUrl: this.upstreamAuthenticatedUrl }),
+    })
+    this.link.start()
+  }
+
+  private async refreshIfExpiring(): Promise<MetasteerAccountState | undefined> {
+    const state = this.state
+    if (state === undefined) return undefined
+    if (state.accessExpiresAt > Date.now() + 90_000) return state
+    if (this.refreshing !== undefined) return this.refreshing
+    this.refreshing = (async () => {
+      try {
+        const data = await requestJSON<DeviceTokenResponse>(state.serverUrl, '/api/v1/auth/refresh', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: state.refreshToken }),
+        })
+        const next: MetasteerAccountState = {
+          ...state,
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+          accessExpiresAt: Date.now() + Math.max(60, data.expiresIn) * 1000,
+          user: normalizeUser(data.user),
+          savedAt: Date.now(),
+        }
+        await this.save(next)
+        return next
+      } catch (error) {
+        this.state = undefined
+        this.link?.close()
+        this.link = undefined
+        await rm(this.stateFile, { force: true }).catch(() => undefined)
+        throw error
+      } finally {
+        this.refreshing = undefined
+      }
+    })()
+    return this.refreshing
+  }
+
+  private async save(state: MetasteerAccountState): Promise<void> {
+    this.state = state
+    await mkdir(dirname(this.stateFile), { recursive: true, mode: 0o700 })
+    const temp = join(dirname(this.stateFile), `.${Date.now().toString(36)}.${Math.random().toString(36).slice(2)}.tmp`)
+    await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+    await restrictPrivateFile(temp)
+    await rename(temp, this.stateFile)
+    await restrictPrivateFile(this.stateFile)
+  }
+}
+
+/** Minimal Host WebSocket link: presence, heartbeat and reconnect. */
+interface HostPeerSession {
+  readonly id: string
+  readonly pc: WeriftPeerConnection
+  dc?: import('werift').RTCDataChannel
+  localWs: WebSocket | undefined
+  wsId: string | undefined
+  wsPending: Record<string, unknown>[]
+  pendingCandidates: unknown[]
+  relay: boolean
+}
+
+interface HostLinkOptions {
+  readonly wsUrl: string
+  readonly hostId: string
+  readonly hostToken: string
+  readonly iceServers?: readonly unknown[]
+  readonly localOrigin?: string
+  readonly upstreamAuthenticatedUrl?: string
+}
+
+/** Minimal Host WebSocket link: presence, reconnect and WebRTC per-session bridge. */
+export class MetasteerHostLink {
+  private socket: WebSocket | undefined
+  private heartbeat: NodeJS.Timeout | undefined
+  private reconnectTimer: NodeJS.Timeout | undefined
+  private closed = false
+  private isOnline = false
+  private readonly peers = new Map<string, HostPeerSession>()
+  private upstreamCookie: string | undefined
+  private upstreamCookieAt = 0
+
+  constructor(private readonly options: HostLinkOptions) {}
+
+  online(): boolean {
+    return this.isOnline
+  }
+
+  /** Live presence plus per-session transport, without exposing peer identifiers. */
+  stats(): MetasteerAccountConnection {
+    let relaySessions = 0
+    for (const peer of this.peers.values()) if (peer.relay) relaySessions += 1
+    return { online: this.isOnline, sessions: this.peers.size, relaySessions }
+  }
+
+  start(): void {
+    this.closed = false
+    this.connect()
+  }
+
+  close(): void {
+    this.closed = true
+    if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
+    this.heartbeat = undefined
+    if (this.reconnectTimer !== undefined) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = undefined
+    this.isOnline = false
+    for (const peer of this.peers.values()) this.closePeer(peer)
+    this.peers.clear()
+    try { this.socket?.close(1000, 'host plugin closed') } catch {}
+    this.socket = undefined
+  }
+
+  private connect(): void {
+    if (this.closed) return
+    const url = new URL(this.options.wsUrl)
+    url.searchParams.set('hostId', this.options.hostId)
+    const socket = new WebSocket(url, {
+      headers: {
+        authorization: `Bearer ${this.options.hostToken}`,
+        'x-metasteer-host-id': this.options.hostId,
+      },
+    })
+    this.socket = socket
+    socket.on('open', () => {
+      this.isOnline = true
+      this.heartbeat = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() }))
+      }, 30_000)
+    })
+    socket.on('message', raw => {
+      let message: unknown
+      try { message = JSON.parse(raw.toString()) } catch { return }
+      if (typeof message !== 'object' || message === null) return
+      void this.onSignal(message as Record<string, unknown>)
+    })
+    const finish = (): void => {
+      this.isOnline = false
+      if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
+      this.heartbeat = undefined
+      for (const peer of this.peers.values()) this.closePeer(peer)
+      this.peers.clear()
+      if (this.socket === socket) this.socket = undefined
+      if (!this.closed && this.reconnectTimer === undefined) {
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = undefined
+          this.connect()
+        }, 15_000)
+      }
+    }
+    socket.on('close', finish)
+    socket.on('error', finish)
+  }
+
+  private async onSignal(message: Record<string, unknown>): Promise<void> {
+    const type = typeof message.type === 'string' ? message.type : ''
+    const sessionId = typeof message.sessionId === 'string' ? message.sessionId : ''
+    if (sessionId === '') return
+    if (type === 'session.invite' || type === 'offer' || type === 'candidate' || type === 'relay') {
+      // Signaling can arrive slightly out of order; a placeholder keeps early ICE/relay frames.
+      if (!this.peers.has(sessionId)) this.peers.set(sessionId, { id: sessionId, pc: undefined as unknown as WeriftPeerConnection, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: [], relay: false })
+    }
+    if (type === 'session.invite') return
+    if (type === 'relay') {
+      const peer = this.peers.get(sessionId)
+      if (peer === undefined || typeof message.data !== 'string') return
+      peer.relay = true
+      let frame: unknown
+      try { frame = JSON.parse(Buffer.from(message.data, 'base64').toString('utf8')) } catch { return }
+      if (typeof frame === 'object' && frame !== null) await this.handleFrame(peer, frame as Record<string, unknown>)
+      return
+    }
+    if (type === 'offer') {
+      await this.handleOffer(sessionId, message.sdp)
+      return
+    }
+    if (type === 'candidate') {
+      const peer = this.peers.get(sessionId)
+      if (message.candidate === undefined) return
+      if (peer === undefined) return
+      if (peer.pc === undefined) {
+        peer.pendingCandidates.push(message.candidate)
+        return
+      }
+      await peer.pc.addIceCandidate(message.candidate as Parameters<WeriftPeerConnection['addIceCandidate']>[0]).catch(() => undefined)
+      return
+    }
+    if (type === 'bye') {
+      const peer = this.peers.get(sessionId)
+      if (peer !== undefined) { this.closePeer(peer); this.peers.delete(sessionId) }
+    }
+  }
+
+  private async handleOffer(sessionId: string, rawSdp: unknown): Promise<void> {
+    const remote = parseOffer(rawSdp)
+    if (remote === undefined) {
+      this.send({ type: 'error', sessionId, message: 'invalid_offer' })
+      return
+    }
+    const existing = this.peers.get(sessionId)
+    const earlyCandidates = existing?.pendingCandidates ?? []
+    if (existing !== undefined) { this.closePeer(existing); this.peers.delete(sessionId) }
+    if (this.options.localOrigin === undefined) {
+      this.send({ type: 'error', sessionId, message: 'local_origin_unconfigured' })
+      return
+    }
+    let RTCPeerConnection: typeof import('werift').RTCPeerConnection
+    try {
+      ({ RTCPeerConnection } = await import('werift'))
+    } catch {
+      this.send({ type: 'error', sessionId, message: 'webrtc_runtime_missing' })
+      return
+    }
+    const pc = new RTCPeerConnection({ iceServers: normalizeIceServers(this.options.iceServers) })
+    const session: HostPeerSession = { id: sessionId, pc, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: earlyCandidates, relay: false }
+    this.peers.set(sessionId, session)
+    pc.onIceCandidate.subscribe(candidate => {
+      if (candidate === undefined) return
+      this.send({ type: 'candidate', sessionId, candidate: candidate.toJSON() })
+    })
+    pc.connectionStateChange.subscribe(state => {
+      if (state === 'failed' || state === 'closed') {
+        this.send({ type: 'error', sessionId, message: `webrtc_${state}` })
+      }
+    })
+    const channel = pc.createDataChannel('metasteer', { ordered: true })
+    this.attachDataChannel(session, channel)
+    pc.onDataChannel.subscribe(remoteChannel => this.attachDataChannel(session, remoteChannel))
+    try {
+      await pc.setRemoteDescription(remote as Parameters<WeriftPeerConnection['setRemoteDescription']>[0])
+      for (const candidate of session.pendingCandidates.splice(0)) {
+        await pc.addIceCandidate(candidate as Parameters<WeriftPeerConnection['addIceCandidate']>[0]).catch(() => undefined)
+      }
+      const answer = await pc.createAnswer()
+      await pc.setLocalDescription(answer)
+      this.send({ type: 'answer', sessionId, sdp: { type: 'answer', sdp: answer.sdp } })
+    } catch (error) {
+      this.send({ type: 'error', sessionId, message: error instanceof Error ? error.message : 'offer_failed' })
+      this.closePeer(session)
+      this.peers.delete(sessionId)
+    }
+  }
+
+  private attachDataChannel(session: HostPeerSession, channel: import('werift').RTCDataChannel): void {
+    session.dc = channel
+    session.relay = false
+    channel.onopen = () => {
+      this.send({ type: 'connected', sessionId: session.id })
+    }
+    channel.onMessage.subscribe(message => {
+      const text = typeof message === 'string' ? message : message.toString('utf8')
+      let value: unknown
+      try { value = JSON.parse(text) } catch {
+        this.sendData(session, { type: 'error', message: 'invalid_frame' })
+        return
+      }
+      if (typeof value !== 'object' || value === null) return
+      void this.handleFrame(session, value as Record<string, unknown>)
+    })
+    channel.onclose = () => {
+      this.closePeer(session)
+      this.peers.delete(session.id)
+    }
+  }
+
+  private async handleFrame(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
+    const type = typeof frame.type === 'string' ? frame.type : ''
+    if (type === 'ping') { this.sendData(session, { type: 'pong', at: new Date().toISOString() }); return }
+    if (type === 'http.request') { await this.handleHttpFrame(session, frame); return }
+    if (type === 'ws.open') { await this.handleWsOpen(session, frame); return }
+    if (type === 'ws.message') {
+      const id = typeof frame.id === 'string' ? frame.id : ''
+      if (session.wsId !== id) {
+        this.sendData(session, { type: 'error', message: 'ws_not_open' })
+        return
+      }
+      if (session.localWs?.readyState === WebSocket.OPEN) {
+        this.sendLocalWsFrame(session, frame)
+      } else if (session.localWs !== undefined) {
+        session.wsPending.push(frame)
+      }
+      return
+    }
+    if (type === 'ws.close') {
+      const id = typeof frame.id === 'string' ? frame.id : ''
+      if (session.wsId !== id) return
+      session.wsPending = []
+      session.localWs?.close(1000, 'client closed')
+      session.localWs = undefined
+      session.wsId = undefined
+    }
+  }
+
+  private async handleHttpFrame(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
+    const id = typeof frame.id === 'string' ? frame.id : ''
+    const method = typeof frame.method === 'string' ? frame.method.toUpperCase() : 'GET'
+    const path = typeof frame.path === 'string' ? frame.path : ''
+    if (id === '' || path === '' || !path.startsWith('/') || path.startsWith('//')) {
+      this.sendData(session, { type: 'http.response', id, status: 400, error: 'invalid_path' })
+      return
+    }
+    const allowedMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
+    if (!allowedMethods.has(method)) {
+      this.sendData(session, { type: 'http.response', id, status: 405, error: 'method_not_allowed' })
+      return
+    }
+    const origin = this.options.localOrigin
+    if (origin === undefined) {
+      this.sendData(session, { type: 'http.response', id, status: 503, error: 'local_origin_unconfigured' })
+      return
+    }
+    const headers = sanitizeRequestHeaders(frame.headers)
+    const body = typeof frame.bodyBase64 === 'string' && frame.bodyBase64 !== ''
+      ? Buffer.from(frame.bodyBase64, 'base64')
+      : undefined
+    const url = new URL(path, origin)
+    if (url.origin !== origin) {
+      this.sendData(session, { type: 'http.response', id, status: 400, error: 'invalid_origin' })
+      return
+    }
+    try {
+      let cookie = await this.getUpstreamCookie()
+      let response = await this.fetchLocal(url, method, headers, body, cookie)
+      if ((response.status === 401 || response.status === 403) && this.options.upstreamAuthenticatedUrl !== undefined) {
+        cookie = await this.getUpstreamCookie(true)
+        response = await this.fetchLocal(url, method, headers, body, cookie)
+      }
+      const buffer = Buffer.from(await response.arrayBuffer())
+      this.sendData(session, {
+        type: 'http.response', id, status: response.status,
+        headers: sanitizeResponseHeaders(response.headers),
+        bodyBase64: buffer.toString('base64'),
+      })
+    } catch (error) {
+      this.sendData(session, { type: 'http.response', id, status: 502, error: error instanceof Error ? error.message : 'proxy_failed' })
+    }
+  }
+
+  private async fetchLocal(url: URL, method: string, headers: Record<string, string>, body: Buffer | undefined, cookie: string | undefined): Promise<Response> {
+    const requestHeaders = new Headers(headers)
+    if (cookie !== undefined) requestHeaders.set('cookie', cookie)
+    return fetch(url, {
+      method, headers: requestHeaders,
+      ...(body === undefined ? {} : { body: body as unknown as BodyInit }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(30_000),
+    })
+  }
+
+  private async getUpstreamCookie(force = false): Promise<string | undefined> {
+    const authUrl = this.options.upstreamAuthenticatedUrl
+    if (authUrl === undefined) return undefined
+    if (!force && this.upstreamCookie !== undefined && Date.now() - this.upstreamCookieAt < 10 * 60_000) return this.upstreamCookie
+    const response = await fetch(authUrl, { redirect: 'manual', signal: AbortSignal.timeout(20_000) })
+    const headers = response.headers as unknown as { getSetCookie?: () => string[] }
+    const cookies = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : []
+    const raw = cookies[0] ?? response.headers.get('set-cookie') ?? ''
+    const pair = raw.split(';', 1)[0]?.trim() ?? ''
+    if (pair === '' || pair.length > 4096) return undefined
+    this.upstreamCookie = pair
+    this.upstreamCookieAt = Date.now()
+    return pair
+  }
+
+  private async handleWsOpen(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
+    const id = typeof frame.id === 'string' ? frame.id : ''
+    const path = typeof frame.path === 'string' ? frame.path : ''
+    const origin = this.options.localOrigin
+    if (id === '' || path === '' || !path.startsWith('/') || path.startsWith('//') || origin === undefined) {
+      this.sendData(session, { type: 'ws.close', id, reason: 'invalid_path' })
+      return
+    }
+    const url = new URL(path, origin)
+    if (url.origin !== origin) {
+      this.sendData(session, { type: 'ws.close', id, reason: 'invalid_origin' })
+      return
+    }
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const cookie = await this.getUpstreamCookie().catch(() => undefined)
+    const protocols = Array.isArray(frame.protocols) ? frame.protocols.filter((value): value is string => typeof value === 'string') : []
+    const headers = cookie === undefined ? {} : { cookie }
+    const local = protocols.length > 0 ? new WebSocket(url, protocols, { headers }) : new WebSocket(url, { headers })
+    session.localWs = local
+    session.wsId = id
+    session.wsPending = []
+    local.on('open', () => {
+      if (session.wsId !== id) return
+      this.sendData(session, { type: 'ws.open', id })
+      const pending = session.wsPending.splice(0)
+      for (const queued of pending) this.sendLocalWsFrame(session, queued)
+    })
+    local.on('message', (data, binary) => {
+      const isBinary = binary === true
+      const text = isBinary
+        ? (Buffer.isBuffer(data) ? data.toString('base64') : Buffer.from(String(data)).toString('base64'))
+        : (Buffer.isBuffer(data) ? data.toString('utf8') : String(data))
+      this.sendData(session, { type: 'ws.message', id, data: text, binary: isBinary })
+    })
+    local.on('close', (code, reason) => {
+      if (session.localWs === local) {
+        session.localWs = undefined
+        session.wsId = undefined
+        session.wsPending = []
+      }
+      this.sendData(session, { type: 'ws.close', id, code, reason: reason.toString() })
+    })
+    local.on('error', error => {
+      this.sendData(session, { type: 'ws.close', id, reason: error.message })
+    })
+  }
+
+  private sendLocalWsFrame(session: HostPeerSession, frame: Record<string, unknown>): void {
+    const socket = session.localWs
+    if (socket?.readyState !== WebSocket.OPEN) return
+    const data = typeof frame.data === 'string' ? frame.data : ''
+    try { socket.send(frame.binary === true ? Buffer.from(data, 'base64') : data) } catch { /* the close event reports the failure */ }
+  }
+
+  private sendData(session: HostPeerSession, value: unknown): void {
+    if (session.relay) {
+      this.send({ type: 'relay', sessionId: session.id, data: Buffer.from(JSON.stringify(value)).toString('base64') })
+      return
+    }
+    if (session.dc?.readyState !== 'open') return
+    try { session.dc.send(JSON.stringify(value)) } catch { /* data channel will close */ }
+  }
+
+  private closePeer(session: HostPeerSession): void {
+    session.localWs?.close(1000, 'session closed')
+    session.localWs = undefined
+    session.dc?.close()
+    if (session.pc !== undefined) void session.pc.close().catch(() => undefined)
+  }
+
+  private send(value: unknown): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) return
+    this.socket.send(JSON.stringify(value))
+  }
+}
+
+function normalizeIceServers(raw: readonly unknown[] | undefined): Array<{ urls: string; username?: string; credential?: string }> {
+  if (raw === undefined) return []
+  const result: Array<{ urls: string; username?: string; credential?: string }> = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue
+    const record = item as Record<string, unknown>
+    const urls = Array.isArray(record.urls) ? record.urls.filter((value): value is string => typeof value === 'string') : typeof record.urls === 'string' ? [record.urls] : []
+    const username = typeof record.username === 'string' ? record.username : undefined
+    const credential = typeof record.credential === 'string' ? record.credential : undefined
+    for (const url of urls) {
+      result.push({ urls: url, ...(username === undefined ? {} : { username }), ...(credential === undefined ? {} : { credential }) })
+    }
+  }
+  return result
+}
+
+function parseOffer(value: unknown): { type: 'offer'; sdp: string } | undefined {
+  if (typeof value === 'string') return { type: 'offer', sdp: value }
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (record.type !== 'offer' || typeof record.sdp !== 'string') return undefined
+  return { type: 'offer', sdp: record.sdp }
+}
+
+function sanitizeRequestHeaders(value: unknown): Record<string, string> {
+  const blocked = new Set(['host', 'cookie', 'content-length', 'connection', 'transfer-encoding'])
+  if (typeof value !== 'object' || value === null) return {}
+  const out: Record<string, string> = {}
+  for (const [key, item] of Object.entries(value)) {
+    const name = key.toLowerCase()
+    if (blocked.has(name) || typeof item !== 'string' || item.length > 4096) continue
+    out[name] = item
+  }
+  return out
+}
+
+function sanitizeResponseHeaders(headers: Headers): Record<string, string> {
+  const blocked = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'set-cookie'])
+  const out: Record<string, string> = {}
+  headers.forEach((value, key) => {
+    const name = key.toLowerCase()
+    if (!blocked.has(name) && value.length <= 4096) out[name] = value
+  })
+  return out
+}
+async function requestJSON<T>(serverUrl: string, path: string, init: RequestInit): Promise<T> {
+  const url = serverUrl + path
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch (error) {
+    throw new MetasteerAccountError('network_error', `无法连接 ${serverUrl}`, 0)
+  }
+  let payload: unknown
+  try { payload = await response.json() } catch { payload = undefined }
+  if (!response.ok) {
+    const record = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {}
+    const error = typeof record.error === 'object' && record.error !== null ? record.error as Record<string, unknown> : {}
+    const code = typeof error.code === 'string' ? error.code : 'request_failed'
+    const message = typeof error.message === 'string' ? error.message : `请求失败（HTTP ${response.status}）`
+    throw new MetasteerAccountError(code, message, response.status)
+  }
+  if (typeof payload !== 'object' || payload === null || (payload as Record<string, unknown>).ok !== true) {
+    throw new MetasteerAccountError('invalid_response', '服务端返回格式不正确', response.status)
+  }
+  return (payload as Record<string, unknown>).data as T
+}
+
+function normalizeServerUrl(input: string): string {
+  const raw = input.trim()
+  if (raw === '') throw new MetasteerAccountError('invalid_server_url', '内置 Metasteer 服务端配置为空', 400)
+  let url: URL
+  try { url = new URL(raw) } catch {
+    throw new MetasteerAccountError('invalid_server_url', '服务端地址必须是完整的 http(s) 地址', 400)
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new MetasteerAccountError('invalid_server_url', '服务端地址只支持 http 或 https', 400)
+  }
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+    throw new MetasteerAccountError('invalid_server_url', '服务端地址不能包含账号、查询参数或片段', 400)
+  }
+  return url.origin
+}
+
+function sanitizeHostName(value: string): string {
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
+  return cleaned === '' ? '我的 Host' : cleaned
+}
+
+function normalizeUser(value: MetasteerAccountUser): MetasteerAccountUser {
+  return {
+    id: String(value.id),
+    email: String(value.email),
+    displayName: String(value.displayName),
+    ...(value.role === undefined ? {} : { role: String(value.role) }),
+    ...(value.planId === undefined ? {} : { planId: String(value.planId) }),
+  }
+}
+
+function normalizeHost(value: MetasteerAccountHost): MetasteerAccountHost {
+  return {
+    id: String(value.id),
+    name: String(value.name),
+    ...(value.instanceId === undefined ? {} : { instanceId: String(value.instanceId) }),
+    ...(value.status === undefined ? {} : { status: String(value.status) }),
+    ...(value.online === undefined ? {} : { online: Boolean(value.online) }),
+    ...(value.platform === undefined ? {} : { platform: String(value.platform) }),
+    ...(value.version === undefined ? {} : { version: String(value.version) }),
+    ...(value.tokenMasked === undefined ? {} : { tokenMasked: String(value.tokenMasked) }),
+  }
+}
+
+async function readAccountState(file: string): Promise<MetasteerAccountState | undefined> {
+  let raw: string
+  try { raw = await readFile(file, 'utf8') } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+  let value: unknown
+  try { value = JSON.parse(raw) } catch { return undefined }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  if (record.version !== 1 || typeof record.serverUrl !== 'string'
+    || typeof record.accessToken !== 'string' || typeof record.refreshToken !== 'string'
+    || typeof record.user !== 'object' || record.user === null) return undefined
+  const user = record.user as Record<string, unknown>
+  if (typeof user.id !== 'string' || typeof user.email !== 'string' || typeof user.displayName !== 'string') return undefined
+  const accessExpiresAt = typeof record.accessExpiresAt === 'number' ? record.accessExpiresAt : 0
+  return {
+    version: 1,
+    serverUrl: normalizeServerUrl(record.serverUrl),
+    accessToken: record.accessToken,
+    refreshToken: record.refreshToken,
+    accessExpiresAt,
+    user: normalizeUser(user as unknown as MetasteerAccountUser),
+    ...(typeof record.host === 'object' && record.host !== null ? { host: normalizeHost(record.host as MetasteerAccountHost) } : {}),
+    ...(typeof record.hostToken === 'string' ? { hostToken: record.hostToken } : {}),
+    ...(typeof record.wsUrl === 'string' ? { wsUrl: record.wsUrl } : {}),
+    ...(typeof record.protocol === 'string' ? { protocol: record.protocol } : {}),
+    ...(Array.isArray(record.iceServers) ? { iceServers: record.iceServers } : {}),
+    ...(record.p2p === undefined ? {} : { p2p: record.p2p }),
+    savedAt: typeof record.savedAt === 'number' ? record.savedAt : Date.now(),
+  }
+}

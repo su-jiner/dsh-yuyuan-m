@@ -1,0 +1,174 @@
+{
+  "name": "dsh-mobile-apple",
+  "version": "0.0.4",
+  "private": false,
+  "description": "驭元主机（Yuyuan Host）：DeepSeek Harness 本机设备控制插件，支持账号扫码、设备直连与 P2P 通道。",
+  "type": "module",
+  "bin": {
+    "dsh-mobile-apple": "lib/cli.js"
+  },
+  "main": "./lib/index.mjs",
+  "types": "./lib/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.mts",
+      "default": "./lib/index.mjs"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**/*.mjs",
+    "lib/cli.js",
+    "lib/**/*.d.mts",
+    "lib/client.js",
+    "lib/mobile-layout.js",
+    "lib/mobile-compat.js",
+    "lib/**/*.map",
+    "apps/mobile/release.json",
+    "apps/mobile/README.md",
+    "apps/mobile/README.zh-CN.md",
+    "assets/**/*.png",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsdown && node ./scripts/check-client-bundle.mjs",
+    "bundle:brand": "node ./scripts/bundle-brand-asset.mjs",
+    "bundle:endpoint": "node ./scripts/bundle-server-endpoint.mjs",
+    "check:version": "node ./scripts/check-release-version.mjs",
+    "clean": "node ./scripts/clean.mjs",
+    "lint": "tsc --noEmit",
+    "test": "vitest run --pool=threads --maxWorkers=1",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run check:version && npm run build"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/su-jiner/dsh-mobile-apple.git"
+  },
+  "bugs": {
+    "url": "https://github.com/su-jiner/dsh-mobile-apple/issues"
+  },
+  "homepage": "https://github.com/su-jiner/dsh-mobile-apple#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "plugin",
+    "android",
+    "lan",
+    "remote-access",
+    "tailscale",
+    "cpolar",
+    "frp",
+    "self-hosted",
+    "reverse-proxy",
+    "mobile",
+    "https"
+  ],
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-connection": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-commands": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.1-rc.3",
+    "@deepseek-ai/dsh-llm": "^0.2.1-rc.3"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-connection": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-host-webserver": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-util-workspace-path": "^0.2.1-rc.5",
+    "@deepseek-ai/schemastery": "^3.18.1",
+    "@noble/hashes": "1.8.0",
+    "@opencode-ai/models": "^0.0.151",
+    "bonjour-service": "1.4.4",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "werift": "^0.21.0",
+    "ws": "8.22.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis-plugin-include": "1.0.9",
+    "@deepseek-ai/cordis-plugin-loader": "1.0.5",
+    "@deepseek-ai/dsh-agent": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-attachment": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-brand": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-client-connection": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-commands": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-host-webserver": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-invariants": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-llm": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-scope": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-session": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-timeout": "0.1.7-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.1.7-rc.2",
+    "@tailwindcss/node": "^4.3.4",
+    "@tailwindcss/oxide": "^4.3.4",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^26.5.1",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "~18.3.1",
+    "@types/ws": "8.18.2",
+    "core-js": "^3.50.0",
+    "js-yaml": "^4.3.2",
+    "playwright": "1.63.0",
+    "react": "^18.2.0",
+    "simple-icons": "^16.36.0",
+    "tsdown": "^0.23.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.0.2"
+  },
+  "directories": {
+    "lib": "lib",
+    "test": "tests"
+  },
+  "author": ""
+}

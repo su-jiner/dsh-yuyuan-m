@@ -1,0 +1,1476 @@
+/**
+ * Mobile control bridge shipped inside dsh-mobile-apple (0.8.7).
+ *
+ * Two capabilities that the plain HTTP RPC surface cannot express:
+ *  - approval decisions: Host `approval/request` waterfall, parked until the
+ *    paired phone answers through an authenticated gateway route;
+ *  - git-like workspace rewind: per-workspace shadow git repository, snapshots
+ *    requested by the app at turn boundaries, restore with a safety backup.
+ */
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, platform } from 'node:os'
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import type { MobileAccessService, MobileExtensionDefinition } from './extensions.js'
+import { HostMetricsSampler } from './host-metrics.js'
+
+const run = promisify(execFile)
+const APPROVAL_TIMEOUT_MS = 10 * 60_000
+const GIT_TIMEOUT_MS = 30_000
+const MAX_BUFFER = 32 * 1024 * 1024
+const MAX_PATHS = 500
+const CONTROL_BRIDGE_VERSION = '0.8.8'
+const CONTROL_BRIDGE_FEATURES = [
+  'approvals', 'rewind', 'file-read', 'computer-images', 'agent-teams', 'dsh-context',
+  'host-metrics', 'approval-tool-calls', 'workspace-changes', 'workspace-state', 'workspace-create', 'workspace-delete',
+  'session-delete', 'session-delete-full', 'session-unarchive', 'session-cleanup', 'providers-sync',
+  'fs-browse', 'fs-search', 'fs-mkdir', 'workspace-create-outside-home', 'harness-chat',
+] as const
+
+interface PendingApproval {
+  readonly id: string
+  readonly sessionId: string
+  readonly toolName: string
+  readonly reason: string
+  readonly createdAt: number
+  readonly toolCallId: string | null
+  readonly settle: (outcome: 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable') => void
+}
+
+interface Snapshot {
+  readonly commit: string
+  readonly createdAt: number
+  readonly message: string
+  readonly turn: number
+  readonly seq: number
+}
+
+interface RouteReply {
+  status: number
+  contentType: string
+  body: string
+}
+
+function json(value: unknown, status = 200): RouteReply {
+  return { status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(value) }
+}
+
+function bodyObject(body: Uint8Array): Record<string, unknown> {
+  if (body.byteLength === 0) throw new Error('missing body')
+  const value = JSON.parse(Buffer.from(body).toString('utf8')) as unknown
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid body')
+  return value as Record<string, unknown>
+}
+
+function text(value: unknown, field: string, maximum = 4096): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > maximum) throw new Error(`${field} is invalid`)
+  return value
+}
+
+function integer(value: unknown, field: string, minimum = 0): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) throw new Error(`${field} is invalid`)
+  return value
+}
+
+function safeRelative(path: string): string {
+  if (path.length === 0 || path.length > 2048 || path.startsWith('/') || path.includes('\0')) throw new Error('path is invalid')
+  const parts = path.split('/')
+  if (parts.some(part => part === '..' || part === '.')) throw new Error('path is invalid')
+  return parts.join('/')
+}
+
+// MARK: - Model provider bridge (Metasteer ⇄ DeepSeek Harness llm-pi-ai)
+//
+// The phone owns the provider catalog and the API key. Pairing a phone with this
+// harness lets the key be written into the harness credential store as well, so
+// the provider becomes selectable in Harness immediately. The key never goes to
+// the Metasteer account server.
+
+const HARNESS_PROVIDER_NS = 'llm-pi-ai'
+const HARNESS_PROVIDER_PREFIX = 'mt-'
+const HARNESS_LOCAL_NO_KEY = 'metasteer-local-no-key'
+
+function harnessProviderRoute(providerId: string): string {
+  const raw = providerId.trim().toLowerCase()
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/u.test(raw)) throw new Error('providerId is invalid')
+  return `${HARNESS_PROVIDER_PREFIX}${raw}`
+}
+
+function harnessProviderEnv(route: string): string {
+  return `MT_${route.slice(HARNESS_PROVIDER_PREFIX.length).toUpperCase().replace(/[^A-Z0-9]+/gu, '_')}_API_KEY`
+}
+
+function harnessModelId(value: unknown): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > 200) throw new Error('model.id is invalid')
+  return value.trim()
+}
+
+function harnessProviderProfile(input: Record<string, unknown>, route: string): Record<string, unknown> {
+  const displayName = text(input.displayName, 'displayName', 80).trim()
+  const baseURL = text(input.baseURL, 'baseURL', 2048).trim().replace(/\/+$/u, '')
+  if (!/^https?:\/\//iu.test(baseURL)) throw new Error('baseURL must be http(s)')
+  const rawModels = input.models
+  if (!Array.isArray(rawModels) || rawModels.length === 0) throw new Error('models is empty')
+  const models = rawModels.slice(0, 200).map((model: unknown) => {
+    if (model === null || typeof model !== 'object' || Array.isArray(model)) throw new Error('model is invalid')
+    const row = model as Record<string, unknown>
+    const id = harnessModelId(row.id)
+    const name = typeof row.name === 'string' && row.name.trim().length > 0 ? row.name.trim().slice(0, 200) : id
+    return { id, name }
+  })
+  const requestedApi = typeof input.api === 'string' ? input.api : ''
+  const api = requestedApi === 'anthropic-messages' || requestedApi === 'openai-responses'
+    ? requestedApi
+    : 'openai-completions'
+  return {
+    displayName,
+    apiKeyEnv: harnessProviderEnv(route),
+    baseURL,
+    api,
+    models,
+  }
+}
+
+function harnessSettings(ctx: any): { settings: any; row: any } {
+  const settings = optionalService(ctx, 'settings')
+  if (settings === undefined
+    || typeof settings.describe !== 'function'
+    || typeof settings.mutate !== 'function') {
+    throw new Error('电脑端设置服务不可用')
+  }
+  const rows = settings.describe({ redactSecrets: true })
+  const row = Array.isArray(rows) ? rows.find((item: any) => item?.ns === HARNESS_PROVIDER_NS) : undefined
+  if (row === undefined) throw new Error('电脑端未启用多提供商能力，请先在 DeepSeek Harness 设置中打开模型设置')
+  return { settings, row }
+}
+
+async function setHarnessCredential(ctx: any, ref: string, secret: string): Promise<void> {
+  const credentials = optionalService(ctx, 'credentials')
+  if (credentials === undefined || typeof credentials.set !== 'function') throw new Error('电脑端凭据服务不可用')
+  await credentials.set(ref, secret)
+}
+
+async function unsetHarnessCredential(ctx: any, ref: string): Promise<void> {
+  const credentials = optionalService(ctx, 'credentials')
+  if (credentials === undefined || typeof credentials.unset !== 'function') return
+  try { await credentials.unset(ref) } catch {}
+}
+
+async function upsertHarnessProvider(ctx: any, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const route = harnessProviderRoute(text(input.providerId, 'providerId', 64))
+  const profile = harnessProviderProfile(input, route)
+  const key = typeof input.apiKey === 'string' ? input.apiKey.trim() : ''
+  if (key.length > 0) {
+    await setHarnessCredential(ctx, String(profile.apiKeyEnv), key)
+  } else if (input.hasKey === false) {
+    await setHarnessCredential(ctx, String(profile.apiKeyEnv), HARNESS_LOCAL_NO_KEY)
+  }
+  const { settings, row } = harnessSettings(ctx)
+  await settings.mutate(
+    HARNESS_PROVIDER_NS,
+    [{ op: 'set', path: ['providers', route], value: profile }],
+    row.revision,
+  )
+  return { route, profile }
+}
+
+async function removeHarnessProvider(ctx: any, providerId: string): Promise<Record<string, unknown>> {
+  const route = harnessProviderRoute(providerId)
+  const { settings, row } = harnessSettings(ctx)
+  const profile = row.user?.providers?.[route]
+  await settings.mutate(
+    HARNESS_PROVIDER_NS,
+    [{ op: 'unset', path: ['providers', route] }],
+    row.revision,
+  )
+  if (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.startsWith('MT_')) {
+    await unsetHarnessCredential(ctx, profile.apiKeyEnv)
+  }
+  return { route }
+}
+
+async function syncAllHarnessProviders(ctx: any, inputs: unknown): Promise<Record<string, unknown>> {
+  if (!Array.isArray(inputs)) throw new Error('providers is invalid')
+  const { settings, row } = harnessSettings(ctx)
+  const merged: Record<string, unknown> = { ...(row.user?.providers ?? {}) }
+  const routes: string[] = []
+  for (const input of inputs.slice(0, 80)) {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) continue
+    const item = input as Record<string, unknown>
+    const route = harnessProviderRoute(text(item.providerId, 'providerId', 64))
+    const profile = harnessProviderProfile(item, route)
+    const key = typeof item.apiKey === 'string' ? item.apiKey.trim() : ''
+    if (key.length > 0) {
+      await setHarnessCredential(ctx, String(profile.apiKeyEnv), key)
+    } else if (item.hasKey === false) {
+      await setHarnessCredential(ctx, String(profile.apiKeyEnv), HARNESS_LOCAL_NO_KEY)
+    }
+    merged[route] = profile
+    routes.push(route)
+  }
+  if (routes.length === 0) return { ok: true, synced: 0, routes: [] }
+  await settings.mutate(
+    HARNESS_PROVIDER_NS,
+    [{ op: 'set', path: ['providers'], value: merged }],
+    row.revision,
+  )
+  return { ok: true, synced: routes.length, routes }
+}
+
+function listHarnessProviders(ctx: any): Record<string, unknown> {
+  const { row } = harnessSettings(ctx)
+  const raw = row.user?.providers ?? {}
+  const providers = Object.entries(raw).map(([route, value]: [string, any]) => ({
+    route,
+    providerId: route.startsWith(HARNESS_PROVIDER_PREFIX) ? route.slice(HARNESS_PROVIDER_PREFIX.length) : route,
+    displayName: typeof value?.displayName === 'string' ? value.displayName : route,
+    baseURL: typeof value?.baseURL === 'string' ? value.baseURL : '',
+    api: typeof value?.api === 'string' ? value.api : '',
+    models: Array.isArray(value?.models) ? value.models.map((model: any) => model?.id).filter((id: any) => typeof id === 'string') : [],
+  }))
+  let loaded: any[] = []
+  try {
+    const llm = optionalService(ctx, 'llm')
+    if (llm !== undefined && typeof llm.listProviders === 'function') loaded = llm.listProviders()
+  } catch {}
+  return {
+    ok: true,
+    namespace: HARNESS_PROVIDER_NS,
+    providers,
+    loaded: loaded.map((provider: any) => ({
+      id: typeof provider?.id === 'string' ? provider.id : '',
+      name: typeof provider?.name === 'string' ? provider.name : '',
+      models: Array.isArray(provider?.models) ? provider.models.length : 0,
+    })).filter((provider: any) => provider.id.length > 0),
+  }
+}
+
+/**
+ * Pure model chat for a paired device model.
+ *
+ * This route intentionally passes no `tools` array: selecting a device model in
+ * the mobile "chat" mode must behave like a normal model conversation, not a
+ * Harness agent run. The Host's own LLM service still performs the real provider
+ * call, so keys, routes and usage accounting stay on the computer.
+ */
+async function chatWithHarnessModel(ctx: any, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const llm = optionalService(ctx, 'llm')
+  if (llm === undefined || typeof llm.stream !== 'function') throw new Error('电脑端模型服务不可用')
+  const provider = text(body.provider, 'provider', 200)
+  const model = text(body.model, 'model', 200)
+  const rawMessages = body.messages
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 60) throw new Error('messages is invalid')
+
+  const messages: any[] = []
+  for (const [index, item] of rawMessages.entries()) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new Error('message is invalid')
+    const row = item as Record<string, unknown>
+    const role = row.role === 'assistant' ? 'assistant' : 'user'
+    const content = typeof row.content === 'string' ? row.content : ''
+    const trimmed = content.trim()
+    if (trimmed.length === 0) continue
+    if (trimmed.length > 20000) throw new Error('message is too long')
+    if (role === 'assistant') {
+      const sourceProvider = typeof row.provider === 'string' && row.provider.length > 0 ? row.provider : provider
+      const sourceModel = typeof row.model === 'string' && row.model.length > 0 ? row.model : model
+      messages.push({
+        role: 'assistant',
+        id: `dsh-mobile-chat-${index}`,
+        content: [{ type: 'text', text: trimmed }],
+        source: { kind: 'model', provider: sourceProvider, model: sourceModel },
+      })
+    } else {
+      messages.push({ role: 'user', content: [{ type: 'text', text: trimmed }] })
+    }
+  }
+  if (messages.length === 0) throw new Error('messages is empty')
+
+  const rawSystem = typeof body.system === 'string' ? body.system.trim() : ''
+  const system = rawSystem.length > 0 ? rawSystem.slice(0, 8192) : undefined
+
+  let output = ''
+  let usage: Record<string, unknown> | undefined
+  let finishKind = 'stop'
+  for await (const chunk of llm.stream({ provider, model, messages, system, maxTokens: 4096 })) {
+    if (chunk === null || typeof chunk !== 'object') continue
+    if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+      output += chunk.text
+    } else if (chunk.type === 'usage' && chunk.usage !== undefined) {
+      usage = chunk.usage
+    } else if (chunk.type === 'finish') {
+      finishKind = typeof chunk.reason?.kind === 'string' ? chunk.reason.kind : 'stop'
+      if (chunk.reason?.kind === 'error' || chunk.reason?.kind === 'aborted') {
+        const failure = chunk.reason?.failure
+        throw new Error(typeof failure?.message === 'string' ? failure.message : String(failure?.code ?? '模型生成失败'))
+      }
+    }
+  }
+
+  const trimmed = output.trim()
+  if (trimmed.length === 0) throw new Error('模型没有返回内容')
+  return { ok: true, text: trimmed, provider, model, finish: finishKind, usage }
+}
+
+
+async function workspaceRoot(path: string): Promise<string> {
+  const root = await realpath(path)
+  return root
+}
+
+async function isDirectoryPath(target: string): Promise<boolean> {
+  try { return (await stat(target)).isDirectory() } catch { return false }
+}
+
+function parentPath(target: string): string | undefined {
+  const parent = resolve(target, '..')
+  return parent === target ? undefined : parent
+}
+
+function directoryEntry(target: string, name: string): { name: string; path: string; kind: 'directory' } {
+  return { name, path: join(target, name), kind: 'directory' }
+}
+
+/** 跨平台根目录：macOS 根/家目录/外接卷，Windows 盘符，Linux 根/挂载点。 */
+async function hostRoots(): Promise<Array<{ name: string; path: string; kind: string }>> {
+  const roots: Array<{ name: string; path: string; kind: string }> = []
+  const push = (name: string, path: string, kind: string) => {
+    if (!roots.some((item) => item.path === path)) roots.push({ name, path, kind })
+  }
+  const os = platform()
+  if (os === 'win32') {
+    const systemDrive = process.env.SystemDrive ?? 'C:'
+    for (let i = 0; i < 26; i += 1) {
+      const letter = String.fromCharCode(65 + i)
+      const drive = `${letter}:\\`
+      if (drive.toLowerCase().startsWith(systemDrive.toLowerCase()) || await isDirectoryPath(drive)) {
+        push(`${letter}: 盘`, drive, 'drive')
+      }
+    }
+  } else {
+    push('根目录', '/', 'root')
+    push('用户目录', homedir(), 'home')
+    if (os === 'darwin') {
+      push('外接卷', '/Volumes', 'volumes')
+      try {
+        const volumes = await readdir('/Volumes', { withFileTypes: true })
+        for (const entry of volumes) {
+          if (entry.isDirectory() || entry.isSymbolicLink()) push(entry.name, join('/Volumes', entry.name), 'volume')
+        }
+      } catch {}
+    } else {
+      push('挂载点', '/mnt', 'mounts')
+      push('媒体', '/media', 'media')
+      push('用户列表', '/home', 'home')
+    }
+  }
+  return roots
+}
+
+async function listDirectory(input: string | undefined, query: string, limit: number) {
+  const target = input === undefined ? homedir() : resolve(input)
+  if (!isAbsolute(target)) throw new Error('path must be absolute')
+  const dirs = await readdir(target, { withFileTypes: true })
+  const entries = dirs
+    .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+    .map((entry) => entry.name)
+    .filter((name) => query.length === 0 || name.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    .slice(0, limit)
+  return {
+    path: target,
+    parent: parentPath(target),
+    entries: entries.map((name) => directoryEntry(target, name)),
+  }
+}
+
+async function nativeFolderSearch(root: string, query: string, limit: number) {
+  const needle = query.trim().toLowerCase()
+  let lines: string[] = []
+  if (platform() === 'darwin') {
+    const escaped = query.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const { stdout } = await run(
+      'mdfind',
+      ['-onlyin', root, `kMDItemFSName == "*${escaped}*"c`],
+      { timeout: 8_000, maxBuffer: 4 * 1024 * 1024 },
+    )
+    lines = stdout.split('\n')
+  } else if (platform() === 'linux') {
+    const escaped = query.trim().replace(/[*?[\]\\]/g, (char) => `\\${char}`)
+    const { stdout } = await run(
+      'find',
+      [root, '-maxdepth', '6', '-type', 'd', '-iname', `*${escaped}*`],
+      { timeout: 12_000, maxBuffer: 4 * 1024 * 1024 },
+    )
+    lines = stdout.split('\n')
+  } else {
+    return []
+  }
+  const results: Array<{ name: string; path: string; kind: 'directory' }> = []
+  for (const raw of lines) {
+    const candidate = raw.trim()
+    if (candidate.length === 0 || candidate === root || !inside(root, candidate)) continue
+    if (candidate.split(/[\\/]/).some((segment) => segment === 'node_modules' || segment === '.git' || segment === '$RECYCLE.BIN')) continue
+    try {
+      const info = await stat(candidate)
+      if (!info.isDirectory()) continue
+    } catch {
+      continue
+    }
+    if (!basename(candidate).toLowerCase().includes(needle)) continue
+    results.push(directoryEntry(parentPath(candidate) ?? root, basename(candidate)))
+    if (results.length >= limit) break
+  }
+  return results
+}
+
+async function searchDirectories(rootInput: string | undefined, query: string, limit: number) {
+  if (query.trim().length === 0) throw new Error('query is required')
+  const root = resolve(rootInput === undefined ? homedir() : rootInput)
+  if (!isAbsolute(root)) throw new Error('path must be absolute')
+  const needle = query.trim().toLowerCase()
+  const results: Array<{ name: string; path: string; kind: 'directory' }> = []
+
+  // macOS / Linux 优先使用系统索引/原生 find，避免在根目录逐层 readdir 导致超时。
+  try {
+    const nativeResults = await nativeFolderSearch(root, query, limit)
+    if (nativeResults.length > 0) return { root, query, entries: nativeResults }
+    if (platform() === 'darwin' || platform() === 'linux') return { root, query, entries: [] }
+  } catch {
+    // 索引不可用时退回受控广度扫描，保留跨平台能力。
+  }
+
+  let scanned = 0
+  const queue: Array<{ path: string; depth: number }> = [{ path: root, depth: 0 }]
+  while (queue.length > 0 && results.length < limit && scanned < 6000) {
+    const current = queue.shift() as { path: string; depth: number }
+    let entries
+    try { entries = await readdir(current.path, { withFileTypes: true }) } catch { continue }
+    for (const entry of entries) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
+      scanned += 1
+      if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === 'Library' || entry.name === '$RECYCLE.BIN') continue
+      const child = join(current.path, entry.name)
+      if (entry.name.toLowerCase().includes(needle)) results.push(directoryEntry(current.path, entry.name))
+      if (results.length >= limit) break
+      if (current.depth < 5) queue.push({ path: child, depth: current.depth + 1 })
+    }
+  }
+  return { root, query, entries: results }
+}
+
+function inside(root: string, candidate: string): boolean {
+  if (candidate === root) return true
+  if (root === sep) return candidate.startsWith(sep)
+  return candidate.startsWith(`${root}${sep}`)
+}
+
+/** Per-workspace shadow git repository with an app-requested snapshot timeline. */
+class RewindStore {
+  private readonly queues = new Map<string, Promise<unknown>>()
+
+  constructor(private readonly root: string) {}
+
+  private async gitDirectory(workspace: string): Promise<{ workspace: string, directory: string }> {
+    const root = await workspaceRoot(workspace)
+    const hash = createHash('sha256').update(root).digest('hex').slice(0, 24)
+    const directory = join(this.root, hash)
+    await mkdir(directory, { recursive: true, mode: 0o700 })
+    try {
+      await readFile(join(directory, 'HEAD'))
+    } catch {
+      await run('git', ['init', '--bare', directory], { timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_BUFFER })
+      await mkdir(join(directory, 'info'), { recursive: true, mode: 0o700 })
+      await writeFile(join(directory, 'info', 'exclude'), [
+        '.git', 'node_modules', 'DerivedData', '.build', '.dsh', '.DS_Store',
+        '*.log', '*.tmp', '*.zstd', 'dist', 'build', 'Pods', '.next',
+      ].join('\n') + '\n', { mode: 0o600 })
+    }
+    return { workspace: root, directory }
+  }
+
+  private async git(repo: { workspace: string, directory: string }, args: readonly string[]): Promise<string> {
+    const { stdout } = await run('git', [
+      '--git-dir', repo.directory, '--work-tree', repo.workspace,
+      '-c', 'user.name=Metasteer Rewind', '-c', 'user.email=rewind@metasteer.local',
+      '-c', 'core.autocrlf=false', ...args,
+    ], {
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: MAX_BUFFER,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+    })
+    return stdout
+  }
+
+  private serialized<T>(workspace: string, action: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(workspace) ?? Promise.resolve()
+    const current = previous.then(action, action)
+    this.queues.set(workspace, current.catch(() => undefined))
+    return current
+  }
+
+  async snapshot(workspace: string, sessionId: string, turn: number, seq: number): Promise<Snapshot> {
+    return this.serialized(workspace, async () => {
+      const repo = await this.gitDirectory(workspace)
+      await this.git(repo, ['add', '-A', '--ignore-errors']).catch(() => undefined)
+      const message = `metasteer session=${sessionId} turn=${turn} seq=${seq} at=${new Date().toISOString()}`
+      await this.git(repo, ['commit', '--allow-empty', '-m', message])
+      const commit = (await this.git(repo, ['rev-parse', 'HEAD'])).trim()
+      return { commit, createdAt: Date.now(), message, turn, seq }
+    })
+  }
+
+  async timeline(workspace: string, sessionId: string): Promise<Snapshot[]> {
+    const repo = await this.gitDirectory(workspace)
+    await readFile(join(repo.directory, 'HEAD')).catch(() => { throw new Error('no snapshots') })
+    const output = await this.git(repo, ['log', '--format=%H%x1f%ct%x1f%s', '--max-count=300'])
+    const snapshots: Snapshot[] = []
+    for (const line of output.split('\n')) {
+      if (line.length === 0) continue
+      const [commit, seconds, message] = line.split('\x1f')
+      if (commit === undefined || seconds === undefined || message === undefined) continue
+      if (!message.startsWith(`metasteer session=${sessionId} `)) continue
+      const turn = Number(/turn=(\d+)/.exec(message)?.[1] ?? '0')
+      const seq = Number(/seq=(\d+)/.exec(message)?.[1] ?? '0')
+      snapshots.push({ commit, createdAt: Number(seconds) * 1000, message, turn, seq })
+    }
+    return snapshots
+  }
+
+  async diff(workspace: string, commit: string, path: string): Promise<string> {
+    if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('commit is invalid')
+    const repo = await this.gitDirectory(workspace)
+    const relative = safeRelative(path)
+    const parent = await this.git(repo, ['rev-parse', `${commit}^`]).then(() => true).catch(() => false)
+    return parent
+      ? this.git(repo, ['diff', '--no-color', '--unified=3', `${commit}^`, commit, '--', relative])
+      : this.git(repo, ['show', '--no-color', '--format=', '--unified=3', commit, '--', relative])
+  }
+
+  async restore(workspace: string, sessionId: string, commit: string, paths: readonly string[] | undefined): Promise<{ backup: string, restored: string[], skipped: string[] }> {
+    if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('commit is invalid')
+    return this.serialized(workspace, async () => {
+      const repo = await this.gitDirectory(workspace)
+      await this.git(repo, ['add', '-A', '--ignore-errors']).catch(() => undefined)
+      await this.git(repo, ['commit', '--allow-empty', '-m', `metasteer-backup session=${sessionId} at=${new Date().toISOString()}`])
+      const backup = (await this.git(repo, ['rev-parse', 'HEAD'])).trim()
+      const list = paths === undefined ? undefined : [...new Set(paths)].slice(0, MAX_PATHS)
+      if (paths !== undefined && (list === undefined || list.length !== paths.length)) throw new Error('too many paths')
+      const restored: string[] = []
+      const skipped: string[] = []
+      for (const raw of list ?? []) {
+        const relative = safeRelative(raw)
+        const target = resolve(repo.workspace, relative)
+        if (!inside(repo.workspace, target)) { skipped.push(relative); continue }
+        try {
+          await this.git(repo, ['checkout', commit, '--', relative])
+          restored.push(relative)
+        } catch {
+          skipped.push(relative)
+        }
+      }
+      if (list === undefined) await this.git(repo, ['checkout', commit, '--', '.']).then(() => undefined).catch(() => undefined)
+      return { backup, restored, skipped }
+    })
+  }
+}
+
+function optionalService(ctx: any, key: string): any {
+  try {
+    const viaGet = typeof ctx?.get === 'function' ? ctx.get(key) : undefined
+    if (viaGet !== undefined) return viaGet
+    return ctx?.[key]
+  } catch {
+    try {
+      return ctx?.[key]
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/** Host 只提供 archiveSession，没有反向 RPC；这里复用官方 workspaceRegistry 的持久化归档集合。 */
+async function unarchiveSession(ctx: any, sessionId: string): Promise<'ui' | 'registry'> {
+  const ui = optionalService(ctx, 'uiWorkspace')
+  if (ui !== undefined && typeof ui.unarchiveSession === 'function') {
+    await ui.unarchiveSession(sessionId)
+    return 'ui'
+  }
+  const registry = optionalService(ctx, 'workspaceRegistry')
+  if (registry !== undefined && typeof registry.unarchiveSession === 'function') {
+    await registry.unarchiveSession(sessionId)
+    return 'registry'
+  }
+  if (registry === undefined
+    || typeof registry.enqueueOperation !== 'function'
+    || typeof registry.requireState !== 'function'
+    || typeof registry.setState !== 'function') {
+    throw new Error('workspaceRegistry service is unavailable')
+  }
+  await registry.enqueueOperation(async () => {
+    const state = registry.requireState()
+    const archived: unknown = state?.archivedSessionIds
+    if (!Array.isArray(archived) || !archived.includes(sessionId)) return
+    await registry.setState({
+      ...state,
+      archivedSessionIds: archived.filter((id: unknown) => id !== sessionId),
+    })
+  })
+  return 'registry'
+}
+
+export function installControlBridge(ctx: any, stateDirectory: string, mobileAccess: MobileAccessService): () => void {
+  const rewind = new RewindStore(join(stateDirectory, 'control-rewind'))
+  const pending = new Map<string, PendingApproval>()
+  const hostMetrics = new HostMetricsSampler()
+
+  const listener = (request: any): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'> => {
+    const id = randomUUID()
+    const sessionId = typeof request?.agent?.session?.id === 'string' ? request.agent.session.id : ''
+    return new Promise(resolveOutcome => {
+      let settled = false
+      let timer: NodeJS.Timeout | undefined
+      const settle = (outcome: 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'): void => {
+        if (settled) return
+        settled = true
+        if (timer !== undefined) clearTimeout(timer)
+        pending.delete(id)
+        resolveOutcome(outcome)
+      }
+      pending.set(id, {
+        id, sessionId,
+        toolName: typeof request?.toolName === 'string' ? request.toolName : 'tool',
+        reason: typeof request?.reason === 'string' ? request.reason : '',
+        createdAt: Date.now(),
+        toolCallId: approvalToolCallId(request),
+        settle,
+      })
+      timer = setTimeout(() => settle('unavailable'), APPROVAL_TIMEOUT_MS)
+      const signal: AbortSignal | undefined = request?.signal
+      if (signal !== undefined) {
+        if (signal.aborted) settle('cancelled')
+        else signal.addEventListener('abort', () => settle('cancelled'), { once: true })
+      }
+    })
+  }
+
+  /**
+   * Host 的 session/list 只能归档，没有物理删除。真正的删除必须同时处理：
+   * 1) 运行中的 Agent 拒绝删除；空闲 Agent 先按 fiber 顺序卸载，关闭持久化 writer；
+   * 2) 从 `ctx.sessions.store` detach，避免磁盘删除后仍以 ghost 行出现；
+   * 3) 从每个 workspace 的 sessionIds detach；
+   * 4) 从 workspaceRegistry 的 archived/pinned 集合移除；
+   * 5) 删除 `$DSH_HOME/sessions/<workspace>/<sessionId>` 与投影缓存。
+   * 只允许精确的 `session-<uuid>`，拒绝路径穿越。
+   */
+  async function deleteSessionFiles(sessionId: string): Promise<string[]> {
+    if (!/^session-[A-Za-z0-9-]{1,96}$/u.test(sessionId)) throw new Error('sessionId is invalid')
+    const dirs = await findSessionDirectories(sessionId)
+    for (const directory of dirs) await rm(directory, { recursive: true, force: true })
+    return dirs
+  }
+
+  async function findSessionDirectories(sessionId: string): Promise<string[]> {
+    if (!/^session-[A-Za-z0-9-]{1,96}$/u.test(sessionId)) throw new Error('sessionId is invalid')
+    const roots = [join(homedir(), '.dsh', 'sessions')]
+    const dshHome = process.env.DSH_HOME?.trim()
+    if (dshHome !== undefined && dshHome.length > 0) roots.push(join(dshHome, 'sessions'))
+    const matches: string[] = []
+    for (const root of [...new Set(roots)]) {
+      let groups: string[]
+      try {
+        groups = await readdir(root)
+      } catch {
+        continue
+      }
+      for (const group of groups) {
+        if (group.startsWith('.')) continue
+        const candidate = join(root, group, sessionId)
+        try {
+          const info = await stat(candidate)
+          if (info.isDirectory()) matches.push(candidate)
+        } catch {}
+      }
+    }
+    return matches
+  }
+
+  async function detachWorkspaceRecords(ctx: any, sessionId: string): Promise<number> {
+    const registry = optionalService(ctx, 'workspaceRegistry')
+    if (registry === undefined || typeof registry.list !== 'function') return 0
+    let removed = 0
+    for (const workspace of registry.list()) {
+      try {
+        const ids: unknown = workspace?.sessionIds
+        if (Array.isArray(ids) && ids.includes(sessionId) && typeof workspace.detachSession === 'function') {
+          await workspace.detachSession(sessionId)
+          removed += 1
+        }
+      } catch {}
+    }
+    return removed
+  }
+
+  async function removeRegistryReferences(ctx: any, sessionId: string): Promise<{ archived: boolean; pinned: boolean }> {
+    const registry = optionalService(ctx, 'workspaceRegistry')
+    if (registry === undefined
+      || typeof registry.enqueueOperation !== 'function'
+      || typeof registry.requireState !== 'function'
+      || typeof registry.setState !== 'function') {
+      return { archived: false, pinned: false }
+    }
+    let archived = false
+    let pinned = false
+    await registry.enqueueOperation(async () => {
+      const state = registry.requireState()
+      const archivedIds: unknown = state?.archivedSessionIds
+      const pinnedIds: unknown = state?.pinnedSessionIds
+      const nextArchived = Array.isArray(archivedIds) ? archivedIds.filter((id: unknown) => id !== sessionId) : []
+      const nextPinned = Array.isArray(pinnedIds) ? pinnedIds.filter((id: unknown) => id !== sessionId) : []
+      archived = Array.isArray(archivedIds) && archivedIds.length !== nextArchived.length
+      pinned = Array.isArray(pinnedIds) && pinnedIds.length !== nextPinned.length
+      if (archived || pinned) {
+        await registry.setState({ ...state, archivedSessionIds: nextArchived, pinnedSessionIds: nextPinned })
+      }
+    })
+    return { archived, pinned }
+  }
+
+  async function disposeIdleSessionAgent(ctx: any, sessionId: string): Promise<boolean> {
+    const agents = optionalService(ctx, 'agents')
+    const agent = agents?.get?.(sessionId)
+    if (agent === undefined) return false
+    if (agent.status === 'running') throw new Error('session is running; stop it before deleting')
+    const fiber = agent?.ctx?.fiber
+    if (fiber?._unload === undefined) throw new Error('session agent could not be stopped')
+    try {
+      await fiber._unload()
+      return true
+    } catch (error) {
+      throw new Error(`session agent could not be stopped: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  function detachLiveSession(ctx: any, sessionId: string): boolean {
+    const sessions = optionalService(ctx, 'sessions')
+    const entry = sessions?.store?.get?.(sessionId)
+    if (entry?.detach === undefined) return false
+    try {
+      entry.detach()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function removeProjectionCache(sessionId: string): Promise<number> {
+    if (!/^session-[A-Za-z0-9-]{1,96}$/u.test(sessionId)) return 0
+    const roots = [join(homedir(), '.dsh')]
+    const dshHome = process.env.DSH_HOME?.trim()
+    if (dshHome !== undefined && dshHome.length > 0) roots.push(dshHome)
+    let removed = 0
+    for (const root of [...new Set(roots)]) {
+      const sessionsDir = join(root, 'storages', 'session_projcache', 'sessions')
+      let entries: string[]
+      try {
+        entries = await readdir(sessionsDir)
+      } catch {
+        continue
+      }
+      for (const entry of entries) {
+        if (entry !== `${sessionId}.json` && entry !== `${sessionId}.json.tmp`) continue
+        try {
+          await rm(join(sessionsDir, entry), { force: true })
+          removed += 1
+        } catch {}
+      }
+    }
+    return removed
+  }
+
+  /**
+   * Host 在 dispose 后仍可能把内存里的 projection 再写回 cache，单次 rm 会留下
+   * 一个“删除成功、磁盘还在”的假象。这里按真实写回窗口做多次清理并复核，
+   * 只有确认所有 cache 文件不存在才返回。
+   */
+  async function removeProjectionCacheStable(sessionId: string): Promise<number> {
+    let removed = 0
+    for (const delayMs of [0, 250, 800]) {
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
+      removed += await removeProjectionCache(sessionId)
+    }
+    const leftovers = await projectionCacheFiles(sessionId)
+    if (leftovers.length > 0) {
+      throw new Error(`session projection cache still exists: ${leftovers.join(', ')}`)
+    }
+    return removed
+  }
+
+  async function projectionCacheFiles(sessionId: string): Promise<string[]> {
+    if (!/^session-[A-Za-z0-9-]{1,96}$/u.test(sessionId)) return []
+    const roots = [join(homedir(), '.dsh')]
+    const dshHome = process.env.DSH_HOME?.trim()
+    if (dshHome !== undefined && dshHome.length > 0) roots.push(dshHome)
+    const matches: string[] = []
+    for (const root of [...new Set(roots)]) {
+      const sessionsDir = join(root, 'storages', 'session_projcache', 'sessions')
+      for (const name of [`${sessionId}.json`, `${sessionId}.json.tmp`]) {
+        try {
+          await stat(join(sessionsDir, name))
+          matches.push(join(sessionsDir, name))
+        } catch {}
+      }
+    }
+    return matches
+  }
+
+  async function sessionStillExists(ctx: any, sessionId: string): Promise<boolean> {
+    const sessions = optionalService(ctx, 'sessions')
+    const live = sessions?.get?.(sessionId)
+    // A live runtime entry alone is not proof that the session still exists:
+    // cleanup runs after session files/directories were removed, and the old
+    // live object kept every archived/pinned ghost alive forever. Only a
+    // running agent is authoritative; idle live entries must pass the same
+    // persistence/directory checks as cold sessions.
+    if (live !== undefined && live?.status === 'running') return true
+    const persistence = optionalService(ctx, 'sessionPersistence')
+    if (persistence !== undefined && typeof persistence.stat === 'function') {
+      try {
+        const snapshot = await persistence.stat(sessionId)
+        if (snapshot !== undefined) return true
+      } catch {
+        // Storage fault must not be mistaken for absence.
+        return true
+      }
+    }
+    return (await findSessionDirectories(sessionId)).length > 0
+  }
+
+  /** 清理 registry 中已无对应会话/目录的历史归档与置顶幽灵项，并删除其投影缓存。 */
+  async function cleanupStaleSessionReferences(ctx: any): Promise<{ archived: string[]; pinned: string[]; cache: number }> {
+    const registry = optionalService(ctx, 'workspaceRegistry')
+    if (registry === undefined
+      || typeof registry.enqueueOperation !== 'function'
+      || typeof registry.requireState !== 'function'
+      || typeof registry.setState !== 'function') {
+      throw new Error('workspaceRegistry service is unavailable')
+    }
+    const state = registry.requireState()
+    const archivedIds: string[] = Array.isArray(state?.archivedSessionIds) ? state.archivedSessionIds : []
+    const pinnedIds: string[] = Array.isArray(state?.pinnedSessionIds) ? state.pinnedSessionIds : []
+    const staleArchived: string[] = []
+    const stalePinned: string[] = []
+    for (const id of archivedIds) {
+      if (!(await sessionStillExists(ctx, id))) staleArchived.push(id)
+    }
+    for (const id of pinnedIds) {
+      if (!(await sessionStillExists(ctx, id))) stalePinned.push(id)
+    }
+    if (staleArchived.length === 0 && stalePinned.length === 0) return { archived: [], pinned: [], cache: 0 }
+    let cache = 0
+    for (const id of [...new Set([...staleArchived, ...stalePinned])]) cache += await removeProjectionCache(id)
+    await registry.enqueueOperation(async () => {
+      const latest = registry.requireState()
+      await registry.setState({
+        ...latest,
+        archivedSessionIds: (Array.isArray(latest?.archivedSessionIds) ? latest.archivedSessionIds : [])
+          .filter((id: string) => !staleArchived.includes(id)),
+        pinnedSessionIds: (Array.isArray(latest?.pinnedSessionIds) ? latest.pinnedSessionIds : [])
+          .filter((id: string) => !stalePinned.includes(id)),
+      })
+    })
+    return { archived: staleArchived, pinned: stalePinned, cache }
+  }
+
+  const off = typeof ctx?.on === 'function' ? ctx.on('approval/request', listener) : undefined
+
+  const definition: MobileExtensionDefinition = {
+    schemaVersion: 1,
+    id: 'metasteer-control',
+    name: 'Metasteer control',
+    version: CONTROL_BRIDGE_VERSION,
+    description: 'Paired approval, host metrics and git-like workspace rewind',
+    routes: [
+      {
+        method: 'GET', path: 'version',
+        async handle() {
+          return json({
+            ok: true,
+            version: CONTROL_BRIDGE_VERSION,
+            features: CONTROL_BRIDGE_FEATURES,
+            hostMetrics: {
+              path: 'host/metrics',
+              schemaVersion: 1,
+              fields: ['cpu', 'memory', 'disk', 'network', 'host'],
+            },
+          })
+        },
+      },
+      {
+        method: 'GET', path: 'integrations',
+        async handle() {
+          return json({
+            ok: true,
+            integrations: [
+              {
+                id: 'metasteer-context',
+                name: 'Context Insight',
+                version: '0.90.0',
+                apiRoutes: ['/api/metasteer-context/detail', '/api/metasteer-context/fleet', '/api/metasteer-context/skills', '/api/metasteer-context/recom'],
+                description: 'Built-in context dashboard and context command for understanding how context is made and how it evolves',
+              },
+              {
+                id: 'metasteer-teams',
+                name: 'Agent Teams',
+                version: '0.1.28',
+                apiRoutes: ['/api/metasteer-teams/teams', '/api/metasteer-teams/tasks', '/api/metasteer-teams/members'],
+                description: 'Built-in multi-agent team collaboration with captain, members, tasks and messaging',
+              },
+            ],
+          })
+        },
+      },
+      {
+        method: 'GET', path: 'workspaces/state',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const registry = optionalService(ctx, 'workspaceRegistry')
+          if (registry === undefined || typeof registry.list !== 'function' || typeof registry.requireState !== 'function') {
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('workspaces/state unavailable: workspaceRegistry missing') } catch {}
+            return json({ ok: false, error: 'workspace-registry-unavailable' }, 503)
+          }
+          try {
+            const state = registry.requireState()
+            const workspaces = registry.list().map((workspace: any) => ({
+              workspaceId: workspace.id,
+              path: workspace.path,
+              title: workspace.title,
+              sessionIds: workspace.sessionIds,
+              createdAt: workspace.createdAt,
+              updatedAt: workspace.updatedAt,
+            }))
+            try {
+              ctx?.logger?.('dsh-mobile')?.info?.(
+                'workspaces/state served %d workspaces, %d archived, %d pinned',
+                workspaces.length,
+                Array.isArray(state?.archivedSessionIds) ? state.archivedSessionIds.length : 0,
+                Array.isArray(state?.pinnedSessionIds) ? state.pinnedSessionIds.length : 0,
+              )
+            } catch {}
+            // registry 可能保留一个已被注销的 defaultWorkspaceId（例如
+            // 用户删掉的正是默认工作区）。这里必须把默认值校正到现存工作区，
+            // 否则 App 的逐字段镜像校验会永远失败，且“新建会话”会指向幽灵目录。
+            const rawDefault = state?.defaultWorkspaceId
+            const defaultWorkspaceId = rawDefault && workspaces.some((workspace: any) => workspace.workspaceId === rawDefault)
+              ? rawDefault
+              : workspaces[0]?.workspaceId
+            if (state !== undefined && rawDefault !== defaultWorkspaceId) {
+              try { state.defaultWorkspaceId = defaultWorkspaceId } catch {}
+              try {
+                ctx?.logger?.('dsh-mobile')?.warn?.(
+                  'workspaces/state repaired stale default %s -> %s',
+                  String(rawDefault), String(defaultWorkspaceId),
+                )
+              } catch {}
+            }
+            return json({
+              ok: true,
+              workspaces,
+              archivedSessionIds: Array.isArray(state?.archivedSessionIds) ? state.archivedSessionIds : [],
+              pinnedSessionIds: Array.isArray(state?.pinnedSessionIds) ? state.pinnedSessionIds : [],
+              defaultWorkspaceId,
+            })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('workspaces/state failed: %s', message) } catch {}
+            return json({ ok: false, error: message }, 500)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'workspaces/create',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const rawName = body.name === undefined ? undefined : text(body.name, 'name', 80).trim()
+          if (rawName !== undefined && (rawName.length === 0 || rawName.includes('/') || rawName.includes('\\') || rawName.includes('..'))) {
+            throw new Error('name is invalid')
+          }
+          const rawPath = body.path === undefined ? undefined : text(body.path, 'path', 4096)
+          if (rawName === undefined && rawPath === undefined) throw new Error('name or path is required')
+          // 用户要求：已连接设备的全盘目录都可选。不再把工作区限制在 home 内；
+          // 是否可写由真实 mkdir/registry 结果决定，失败会原样返回，不伪造成功。
+          const requested = rawPath ?? join(homedir(), 'DevelopmentProjects', rawName as string)
+          if (!isAbsolute(requested)) throw new Error('path must be absolute')
+          const registry = optionalService(ctx, 'workspaceRegistry')
+          if (registry === undefined || typeof registry.list !== 'function' || typeof registry.create !== 'function') {
+            return json({ ok: false, error: 'workspace-registry-unavailable' }, 503)
+          }
+          let existedBefore = false
+          try {
+            const info = await stat(requested)
+            existedBefore = info.isDirectory()
+            if (!existedBefore) throw new Error('path exists and is not a directory')
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          }
+          if (!existedBefore) await mkdir(requested, { recursive: true, mode: 0o700 })
+          const canonical = await realpath(requested)
+          const registeredBefore = registry.list().some((workspace: any) => workspace.path === canonical)
+          const workspace = await registry.create(canonical)
+          const listed = registry.list().find((candidate: any) => candidate.id === workspace.id)
+          if (listed === undefined || listed.path !== canonical) {
+            return json({ ok: false, error: 'workspace registration was not confirmed', workspaceId: workspace.id }, 500)
+          }
+          try {
+            ctx?.logger?.('dsh-mobile')?.info?.(
+              'workspaces/create %s: path=%s existed=%s registeredBefore=%s',
+              workspace.id, canonical, String(existedBefore), String(registeredBefore),
+            )
+          } catch {}
+          return json({
+            ok: true,
+            workspace: {
+              workspaceId: listed.id,
+              path: listed.path,
+              title: listed.title,
+              sessionIds: listed.sessionIds,
+              createdAt: listed.createdAt,
+              updatedAt: listed.updatedAt,
+            },
+            created: !registeredBefore,
+            directoryCreated: !existedBefore,
+            existedBefore,
+            verified: true,
+          })
+        },
+      },
+      {
+        method: 'POST', path: 'workspaces/delete',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const workspaceId = text(body.workspaceId, 'workspaceId', 200)
+          const registry = optionalService(ctx, 'workspaceRegistry')
+          if (registry === undefined || typeof registry.list !== 'function' || typeof registry.delete !== 'function') {
+            return json({ ok: false, error: 'workspace-registry-unavailable' }, 503)
+          }
+          const before = registry.list().find((candidate: any) => candidate.id === workspaceId)
+          if (before === undefined) return json({ ok: false, error: 'workspace not found', workspaceId }, 404)
+          const deleted = await registry.delete(workspaceId)
+          const remaining = registry.list().some((candidate: any) => candidate.id === workspaceId)
+          if (deleted !== true || remaining) {
+            return json({ ok: false, error: 'workspace deletion was not confirmed', workspaceId }, 500)
+          }
+          try { ctx?.logger?.('dsh-mobile')?.info?.('workspaces/delete %s: path=%s', workspaceId, before.path) } catch {}
+          return json({ ok: true, deleted: true, workspaceId, path: before.path, filesRetained: true, verified: true })
+        },
+      },
+      {
+        method: 'GET', path: 'fs/roots',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const roots = await hostRoots()
+          return json({ ok: true, platform: platform(), home: homedir(), roots })
+        },
+      },
+      {
+        method: 'GET', path: 'fs/list',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const path = request.query.get('path') ?? undefined
+          const query = (request.query.get('q') ?? '').trim()
+          const limitRaw = Number(request.query.get('limit') ?? '300')
+          const limit = Number.isSafeInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 300
+          const roots = path === undefined ? await hostRoots() : []
+          const listing = path === undefined ? undefined : await listDirectory(path, query, limit)
+          return json({
+            ok: true,
+            platform: platform(),
+            home: homedir(),
+            roots,
+            path: listing?.path ?? '',
+            parent: listing?.parent,
+            entries: listing?.entries ?? [],
+          })
+        },
+      },
+      {
+        method: 'GET', path: 'fs/search',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const root = request.query.get('root') ?? undefined
+          const query = (request.query.get('q') ?? '').trim()
+          const limitRaw = Number(request.query.get('limit') ?? '200')
+          const limit = Number.isSafeInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 400) : 200
+          const found = await searchDirectories(root, query, limit)
+          return json({ ok: true, platform: platform(), home: homedir(), ...found })
+        },
+      },
+      {
+        method: 'POST', path: 'fs/mkdir',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const parent = text(body.parent, 'parent', 4096)
+          const name = text(body.name, 'name', 120).trim()
+          if (!isAbsolute(parent)) throw new Error('parent must be absolute')
+          if (name.length === 0 || name.includes('/') || name.includes('\\') || name.includes('..')) throw new Error('name is invalid')
+          const target = join(resolve(parent), name)
+          await mkdir(target, { recursive: true, mode: 0o700 })
+          const canonical = await realpath(target)
+          const info = await stat(canonical)
+          if (!info.isDirectory()) throw new Error('created path is not a directory')
+          try { ctx?.logger?.('dsh-mobile')?.info?.('fs/mkdir %s', canonical) } catch {}
+          return json({ ok: true, path: canonical, created: true, verified: true })
+        },
+      },
+      {
+        method: 'GET', path: 'host/metrics',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const snapshot = await hostMetrics.sample()
+          return json({ ok: true, ...snapshot })
+        },
+      },
+      {
+        method: 'GET', path: 'changes/summary',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const sessionId = text(request.query.get('sessionId'), 'sessionId', 200)
+          const seq = Number(request.query.get('seq'))
+          if (!Number.isSafeInteger(seq) || seq < 0) throw new Error('seq is invalid')
+          const changes = resolveWorkspaceChanges(ctx)
+          if (changes === undefined || typeof changes.summary !== 'function') {
+            return json({ ok: true, available: false, reason: 'workspace-changes-unavailable' })
+          }
+          try {
+            const summary = changes.summary(sessionId, seq)
+            if (summary === undefined) return json({ ok: true, available: false, reason: 'summary-expired' })
+            return json({ ok: true, available: true, summary })
+          } catch {
+            return json({ ok: true, available: false, reason: 'summary-unavailable' })
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'changes/diff',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const sessionId = text(request.query.get('sessionId'), 'sessionId', 200)
+          const seq = Number(request.query.get('seq'))
+          const index = Number(request.query.get('index'))
+          if (!Number.isSafeInteger(seq) || seq < 0) throw new Error('seq is invalid')
+          if (!Number.isSafeInteger(index) || index < 0) throw new Error('index is invalid')
+          const changes = resolveWorkspaceChanges(ctx)
+          if (changes === undefined || typeof changes.summary !== 'function' || typeof changes.diff !== 'function') {
+            return json({ ok: true, available: false, reason: 'workspace-changes-unavailable' })
+          }
+          try {
+            const summary = changes.summary(sessionId, seq)
+            if (summary === undefined) return json({ ok: true, available: false, reason: 'summary-expired' })
+            const diff = await changes.diff(sessionId, seq, index, new AbortController().signal)
+            return json({ ok: true, available: true, diff })
+          } catch {
+            return json({ ok: true, available: false, reason: 'diff-unavailable' })
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'file/read',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const workspace = request.query.get('workspace') ?? ''
+          const path = request.query.get('path') ?? ''
+          if (workspace.length === 0 || path.length === 0) throw new Error('missing query')
+          const root = await realpath(workspace)
+          const rawTarget = isAbsolute(path) ? path : resolve(root, path)
+          const target = await realpath(rawTarget)
+          if (!inside(root, target)) throw new Error('path is outside workspace')
+          const info = await stat(target)
+          if (!info.isFile()) throw new Error('not a file')
+          if (info.size > 16 * 1024 * 1024) throw new Error('file is too large')
+          const mime: Record<string, string> = {
+            '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+            '.webp': 'image/webp', '.pdf': 'application/pdf', '.json': 'application/json',
+            '.md': 'text/markdown', '.txt': 'text/plain', '.swift': 'text/plain', '.ts': 'text/plain',
+            '.js': 'text/plain', '.py': 'text/plain', '.sh': 'text/plain', '.css': 'text/plain',
+            '.html': 'text/plain',
+          }
+          const contentType = mime[extname(target).toLowerCase()] ?? 'application/octet-stream'
+          return { status: 200, contentType, body: await readFile(target) }
+        },
+      },
+      {
+        method: 'POST', path: 'sessions/unarchive',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const sessionId = text(body.sessionId, 'sessionId', 200)
+          try {
+            const via = await unarchiveSession(ctx, sessionId)
+            return json({ ok: true, unarchived: true, sessionId, via })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('sessions/unarchive failed for %s: %s', sessionId, message) } catch {}
+            return json({ ok: false, error: message, sessionId }, 500)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'sessions/delete',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const sessionId = text(body.sessionId, 'sessionId', 200)
+          try {
+            const dirsBefore = await findSessionDirectories(sessionId)
+            const live = optionalService(ctx, 'sessions')?.get?.(sessionId) !== undefined
+            if (!live && dirsBefore.length === 0) {
+              return json({ ok: false, error: 'session not found', sessionId }, 404)
+            }
+            const agentDisposed = await disposeIdleSessionAgent(ctx, sessionId)
+            const detached = detachLiveSession(ctx, sessionId)
+            const workspaces = await detachWorkspaceRecords(ctx, sessionId)
+            const registry = await removeRegistryReferences(ctx, sessionId)
+            const files = await deleteSessionFiles(sessionId)
+            // 目录删除完成后再清 projection cache，并等待 Host 的收尾写回，
+            // 否则 cache 会在同一个删除时刻被重建，形成“假删干净”。
+            const cache = await removeProjectionCacheStable(sessionId)
+            const remaining = await findSessionDirectories(sessionId)
+            if (remaining.length > 0) {
+              return json({ ok: false, error: 'session directory still exists', sessionId, remaining }, 500)
+            }
+            try {
+              ctx?.logger?.('dsh-mobile')?.info?.(
+                'sessions/delete %s: agentDisposed=%s detached=%s workspaces=%d files=%d cache=%d archived=%s pinned=%s',
+                sessionId, String(agentDisposed), String(detached), workspaces, files.length, cache,
+                String(registry.archived), String(registry.pinned),
+              )
+            } catch {}
+            return json({
+              ok: true, deleted: true, sessionId,
+              files, workspaces, cache, detached, agentDisposed,
+              removedArchive: registry.archived, removedPin: registry.pinned,
+            })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            const status = message.includes('running') ? 409 : 500
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('sessions/delete failed for %s: %s', sessionId, message) } catch {}
+            return json({ ok: false, error: message, sessionId }, status)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'sessions/cleanup',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const result = await cleanupStaleSessionReferences(ctx)
+            if (result.archived.length > 0 || result.pinned.length > 0) {
+              try {
+                ctx?.logger?.('dsh-mobile')?.info?.(
+                  'sessions/cleanup removed archived=%d pinned=%d cache=%d',
+                  result.archived.length, result.pinned.length, result.cache,
+                )
+              } catch {}
+            }
+            return json({ ok: true, ...result })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            return json({ ok: false, error: message }, 500)
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'approvals',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const now = Date.now()
+          return json({
+            approvals: [...pending.values()].map(item => ({
+              id: item.id, sessionId: item.sessionId, toolName: item.toolName,
+              reason: item.reason, createdAt: item.createdAt, ageMs: now - item.createdAt,
+              toolCallId: item.toolCallId,
+            })),
+          })
+        },
+      },
+      {
+        method: 'POST', path: 'approvals/decide',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const id = text(body.id, 'id', 64)
+          const outcome = text(body.outcome, 'outcome', 32)
+          if (outcome !== 'allowed-once' && outcome !== 'rejected') throw new Error('outcome is invalid')
+          const item = pending.get(id)
+          if (item === undefined) return json({ ok: false, error: 'unknown approval' }, 404)
+          item.settle(outcome)
+          return json({ ok: true, outcome })
+        },
+      },
+      {
+        method: 'POST', path: 'rewind/snapshot',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const workspace = text(body.workspace, 'workspace', 4096)
+          const sessionId = text(body.sessionId, 'sessionId', 200)
+          const turn = integer(body.turn, 'turn')
+          const seq = integer(body.seq, 'seq', 0)
+          const snapshot = await rewind.snapshot(workspace, sessionId, turn, seq)
+          return json({ ok: true, ...snapshot })
+        },
+      },
+      {
+        method: 'GET', path: 'rewind/timeline',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const workspace = request.query.get('workspace') ?? ''
+          const sessionId = request.query.get('sessionId') ?? ''
+          if (workspace.length === 0 || sessionId.length === 0) throw new Error('missing query')
+          return json({ ok: true, snapshots: await rewind.timeline(workspace, sessionId) })
+        },
+      },
+      {
+        method: 'GET', path: 'rewind/diff',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const workspace = request.query.get('workspace') ?? ''
+          const commit = request.query.get('commit') ?? ''
+          const path = request.query.get('path') ?? ''
+          if (workspace.length === 0 || commit.length === 0 || path.length === 0) throw new Error('missing query')
+          return json({ ok: true, patch: await rewind.diff(workspace, commit, path) })
+        },
+      },
+      {
+        method: 'POST', path: 'rewind/restore',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const body = bodyObject(request.body)
+          const workspace = text(body.workspace, 'workspace', 4096)
+          const sessionId = text(body.sessionId, 'sessionId', 200)
+          const commit = text(body.commit, 'commit', 64)
+          const rawPaths = body.paths
+          if (rawPaths !== undefined && (!Array.isArray(rawPaths) || rawPaths.some(item => typeof item !== 'string'))) throw new Error('paths is invalid')
+          const result = await rewind.restore(workspace, sessionId, commit, rawPaths as string[] | undefined)
+          return json({ ok: true, ...result })
+        },
+      },
+      {
+        method: 'GET', path: 'providers/harness',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            return json(listHarnessProviders(ctx))
+          } catch (error) {
+            return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 503)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'providers/harness/chat',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          let body: Record<string, unknown> = {}
+          try {
+            body = bodyObject(request.body)
+            const provider = typeof body.provider === 'string' ? body.provider : ''
+            const model = typeof body.model === 'string' ? body.model : ''
+            try { ctx?.logger?.('dsh-mobile')?.info?.('providers/harness/chat hit provider=%s model=%s', provider, model) } catch {}
+            return json(await chatWithHarnessModel(ctx, body))
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('providers/harness/chat failed: %s', message) } catch {}
+            return json({ ok: false, error: message })
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'providers/harness/sync',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            const result = await upsertHarnessProvider(ctx, body)
+            return json({ ok: true, providerId: body.providerId, route: result.route, modelCount: (result.profile as any)?.models?.length ?? 0 })
+          } catch (error) {
+            return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'providers/harness/sync-all',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            const result = await syncAllHarnessProviders(ctx, body.providers)
+            return json(result)
+          } catch (error) {
+            return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'providers/harness/remove',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            const result = await removeHarnessProvider(ctx, text(body.providerId, 'providerId', 64))
+            return json({ ok: true, ...result })
+          } catch (error) {
+            return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+          }
+        },
+      },
+    ],
+  }
+
+  const unregister = mobileAccess.registerExtension(definition)
+  return () => {
+    if (typeof off === 'function') off()
+    unregister()
+    for (const item of pending.values()) item.settle('cancelled')
+  }
+}
+
+function approvalToolCallId(request: any): string | null {
+  const candidates: unknown[] = [
+    request?.toolCallId,
+    request?.callId,
+    request?.toolCall?.id,
+    request?.toolCall?.callId,
+    request?.tool?.callId,
+    request?.tool?.id,
+    request?.call?.id,
+    request?.source?.callId,
+  ]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.length > 0 && candidate.length <= 256) return candidate
+  }
+  return null
+}
+
+/**
+ * Host 的服务上下文有两种形态：直接属性（ctx.workspaceChanges）和按名解析。
+ * 当服务尚未注册时，属性读取可能抛异常；这里必须降级成 undefined，
+ * 让路由始终返回 200 + available:false，而不是把 500 漏给 App。
+ */
+function resolveWorkspaceChanges(ctx: any): any {
+  try {
+    const direct = ctx?.workspaceChanges
+    if (direct !== undefined) return direct
+  } catch {}
+  try {
+    if (typeof ctx?.get === 'function') return ctx.get('workspaceChanges')
+  } catch {}
+  return undefined
+}
+
+function ensurePaired(deviceId: string): void {
+  if (typeof deviceId !== 'string' || deviceId.length === 0) throw new Error('not paired')
+}
