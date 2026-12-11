@@ -2,6 +2,8 @@
 
 本包把 `dsh-mobile-apple`（驭元主机）安装进 DeepSeek Harness 的插件 profile，适用于 Windows、macOS、Linux。
 
+公开下载（免登录）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4>
+
 ## 一键安装
 
 | 平台 | 操作 |

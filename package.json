@@ -68,12 +68,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/su-jiner/dsh-mobile-apple.git"
+    "url": "git+https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin.git"
   },
   "bugs": {
-    "url": "https://github.com/su-jiner/dsh-mobile-apple/issues"
+    "url": "https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/issues"
   },
-  "homepage": "https://github.com/su-jiner/dsh-mobile-apple#readme",
+  "homepage": "https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin#readme",
   "publishConfig": {
     "access": "public"
   },
