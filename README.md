@@ -15,7 +15,7 @@
 本仓库是 Metasteer 项目的 Host 插件库，源码托管在自建 GitX：
 
 - 源码仓库（私有）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
-- 公开下载（免登录）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4>
+- 公开下载（免登录）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>（首页 README 与下方 Release 资产直链）
 
 ## 当前状态
 
@@ -51,7 +51,7 @@
 
 ### 方式一：发布包一键安装（推荐）
 
-从 [公开下载页](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4) 下载，**无需登录**。四个文件均已匿名下载并通过包内 `SHA256SUMS` 校验；若 Release 页面边缘节点偶发 5xx，使用下表的 GitLab 上传直链：
+直接用下表的 Release 资产直链下载，**无需登录**。四个文件均已匿名下载并通过包内 `SHA256SUMS` 校验；Release 页面本身在 GitLab 边缘节点偶发超时，不影响资产直链。
 
 | 平台 | 包（Release 正式下载） | 操作 |
 |---|---|---|
@@ -60,7 +60,7 @@
 | Windows | [`dsh-mobile-apple-0.0.4-windows.zip`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-windows.zip) | 解压后双击 `install.cmd` |
 | 任意 | [`dsh-mobile-apple-0.0.4-universal.zip`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-universal.zip) | 内含三平台脚本与插件包 |
 
-四个链接均为 Release 资产，已验证匿名 `200`；若 Release 页面边缘节点偶发 5xx，使用 [Release 页面](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4) 内的同名附件。
+四个链接均为 Release 资产，已验证匿名 `200`；若某个直链临时超时，重试即可；也可打开公开仓库首页 README 的同一张表。
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
