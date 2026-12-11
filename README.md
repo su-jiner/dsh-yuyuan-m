@@ -26,8 +26,11 @@
 | 发布标签 | `v0.0.4` |
 | 安装包 | macOS / Linux / Windows 三平台 + 通用包 |
 | 实测 DSH | `0.2.1-rc.5`（macOS） |
+| 配套服务端 | Metasteer Server `0.2.0`（单地址） |
 | Node 要求 | `^22.19.0` 或 `>=24` |
 | 许可 | Apache-2.0 |
+
+服务端 `0.2.0` 起，API、控制台、P2P 信令和回退中继共用同一个 HTTPS 域名；插件只保存一个服务端地址，不再需要单独的 `wss` 地址或端口。打包时用 `MST_BUNDLED_SERVER_URLS=https://<你的域名>` 写入入口，运行时也可用 `MST_SERVER_URL` 覆盖。域名可以更换，换完后重新打包或设置运行时变量即可。
 
 ## 能做什么
 
@@ -46,14 +49,14 @@
 
 ### 方式一：发布包一键安装（推荐）
 
-从 [公开下载页](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4) 下载，**无需登录**；链接已逐个匿名实测返回 200：
+从 [公开下载页](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4) 下载，**无需登录**。四个文件均已匿名下载并通过包内 `SHA256SUMS` 校验；若 Release 页面边缘节点偶发 5xx，使用下表的 GitLab 上传直链：
 
 | 平台 | 包 | 操作 |
 |---|---|---|
-| macOS | [`dsh-mobile-apple-0.0.4-macos.tar.gz`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-macos.tar.gz) | 解压后 `./install.sh` |
-| Linux | [`dsh-mobile-apple-0.0.4-linux.tar.gz`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-linux.tar.gz) | 解压后 `./install.sh` |
-| Windows | [`dsh-mobile-apple-0.0.4-windows.zip`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-windows.zip) | 解压后双击 `install.cmd` |
-| 任意 | [`dsh-mobile-apple-0.0.4-universal.zip`](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.4/downloads/dsh-mobile-apple-0.0.4-universal.zip) | 内含三平台脚本与插件包 |
+| macOS | [`dsh-mobile-apple-0.0.4-macos.tar.gz`](https://gitx.cn.xyaax.com/-/project/72/uploads/3f9ccf172f8dea39ccee3f8f807fb3cb/dsh-mobile-apple-0.0.4-macos.tar.gz) | 解压后 `./install.sh` |
+| Linux | [`dsh-mobile-apple-0.0.4-linux.tar.gz`](https://gitx.cn.xyaax.com/-/project/72/uploads/5acedf69a97743706078b11944eaaed1/dsh-mobile-apple-0.0.4-linux.tar.gz) | 解压后 `./install.sh` |
+| Windows | [`dsh-mobile-apple-0.0.4-windows.zip`](https://gitx.cn.xyaax.com/-/project/72/uploads/f2171f934ae9d29cae337fc8816ea542/dsh-mobile-apple-0.0.4-windows.zip) | 解压后双击 `install.cmd` |
+| 任意 | [`dsh-mobile-apple-0.0.4-universal.zip`](https://gitx.cn.xyaax.com/-/project/72/uploads/574e0716a1d0a87a3ed501ae7a0f4455/dsh-mobile-apple-0.0.4-universal.zip) | 内含三平台脚本与插件包 |
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
