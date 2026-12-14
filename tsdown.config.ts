@@ -7,7 +7,7 @@ import { Scanner } from '@tailwindcss/oxide'
 import { transform } from 'lightningcss'
 import { defineConfig, type UserConfig } from 'tsdown'
 
-const PLUGIN_ID = 'dsh-mobile-apple'
+const PLUGIN_ID = 'yuyuan-host'
 
 // --- CSS channels (adapted from dsh-context tsdown.config.ts) ---
 

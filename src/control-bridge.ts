@@ -1,5 +1,5 @@
 /**
- * Mobile control bridge shipped inside dsh-mobile-apple (0.8.7).
+ * Mobile control bridge shipped inside yuyuan-host (0.8.7).
  *
  * Two capabilities that the plain HTTP RPC surface cannot express:
  *  - approval decisions: Host `approval/request` waterfall, parked until the
@@ -21,13 +21,19 @@ const APPROVAL_TIMEOUT_MS = 10 * 60_000
 const GIT_TIMEOUT_MS = 30_000
 const MAX_BUFFER = 32 * 1024 * 1024
 const MAX_PATHS = 500
-const CONTROL_BRIDGE_VERSION = '0.8.8'
+const CONTROL_BRIDGE_VERSION = '0.8.9'
 const CONTROL_BRIDGE_FEATURES = [
   'approvals', 'rewind', 'file-read', 'computer-images', 'agent-teams', 'dsh-context',
-  'host-metrics', 'approval-tool-calls', 'workspace-changes', 'workspace-state', 'workspace-create', 'workspace-delete',
+  'host-metrics', 'remote-status', 'approval-tool-calls', 'workspace-changes', 'workspace-state', 'workspace-create', 'workspace-delete',
   'session-delete', 'session-delete-full', 'session-unarchive', 'session-cleanup', 'providers-sync',
   'fs-browse', 'fs-search', 'fs-mkdir', 'workspace-create-outside-home', 'harness-chat',
 ] as const
+
+/** What the host can truthfully say about its current remote entry. */
+export interface ControlBridgeRemoteStatus {
+  readonly frp?: { readonly enabled: boolean; readonly state: string; readonly origin?: string }
+  readonly p2p?: unknown
+}
 
 interface PendingApproval {
   readonly id: string
@@ -363,6 +369,26 @@ async function hostRoots(): Promise<Array<{ name: string; path: string; kind: st
       push('挂载点', '/mnt', 'mounts')
       push('媒体', '/media', 'media')
       push('用户列表', '/home', 'home')
+      // Linux 桌面把磁盘挂在 /media/<user>/<disk> 或 /run/media/<user>/<disk>，
+      // 直接列出来，手机端不用自己猜路径。
+      for (const base of ['/media', '/run/media']) {
+        let users: import('node:fs').Dirent[] = []
+        try {
+          users = await readdir(base, { withFileTypes: true })
+        } catch {
+          continue
+        }
+        for (const user of users) {
+          if (!user.isDirectory()) continue
+          const userDir = join(base, user.name)
+          try {
+            const volumes = await readdir(userDir, { withFileTypes: true })
+            for (const volume of volumes) {
+              if (volume.isDirectory() || volume.isSymbolicLink()) push(volume.name, join(userDir, volume.name), 'volume')
+            }
+          } catch {}
+        }
+      }
     }
   }
   return roots
@@ -371,17 +397,48 @@ async function hostRoots(): Promise<Array<{ name: string; path: string; kind: st
 async function listDirectory(input: string | undefined, query: string, limit: number) {
   const target = input === undefined ? homedir() : resolve(input)
   if (!isAbsolute(target)) throw new Error('path must be absolute')
-  const dirs = await readdir(target, { withFileTypes: true })
+  let dirs
+  try {
+    dirs = await readdir(target, { withFileTypes: true })
+  } catch (error) {
+    // 目录读不到时给出可诊断的真实原因，让手机端能提示「授予完全磁盘访问权限」。
+    // 注意：网关会把任何抛出的 Error 统一压成 500 internal_error，
+    // 所以这里不抛，改为把原因放在返回值里，由路由原样回给手机端。
+    const code = (error as NodeJS.ErrnoException).code
+    const reason = code === 'EACCES' || code === 'EPERM'
+      ? `permission-denied:${target}`
+      : code === 'ENOENT'
+        ? `not-found:${target}`
+        : `unreadable:${target}`
+    return {
+      path: target,
+      parent: parentPath(target),
+      entries: [] as Array<{ name: string; path: string; kind: string }>,
+      files: [] as Array<{ name: string; path: string }>,
+      fileCount: 0,
+      error: reason,
+    }
+  }
   const entries = dirs
     .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
     .map((entry) => entry.name)
     .filter((name) => query.length === 0 || name.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
     .slice(0, limit)
+  // 目录里的文件也要能看见：文件夹用于选择工作区，文件用于确认真实内容存在。
+  const files = dirs
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .filter((name) => query.length === 0 || name.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    .slice(0, Math.min(limit, 200))
   return {
     path: target,
     parent: parentPath(target),
     entries: entries.map((name) => directoryEntry(target, name)),
+    files: files.map((name) => ({ name, path: join(target, name) })),
+    fileCount: files.length,
+    error: undefined as string | undefined,
   }
 }
 
@@ -620,7 +677,12 @@ async function unarchiveSession(ctx: any, sessionId: string): Promise<'ui' | 're
   return 'registry'
 }
 
-export function installControlBridge(ctx: any, stateDirectory: string, mobileAccess: MobileAccessService): () => void {
+export function installControlBridge(
+  ctx: any,
+  stateDirectory: string,
+  mobileAccess: MobileAccessService,
+  remoteStatus?: () => ControlBridgeRemoteStatus | undefined | Promise<ControlBridgeRemoteStatus | undefined>,
+): () => void {
   const rewind = new RewindStore(join(stateDirectory, 'control-rewind'))
   const pending = new Map<string, PendingApproval>()
   const hostMetrics = new HostMetricsSampler()
@@ -1085,6 +1147,22 @@ export function installControlBridge(ctx: any, stateDirectory: string, mobileAcc
           const limit = Number.isSafeInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 300
           const roots = path === undefined ? await hostRoots() : []
           const listing = path === undefined ? undefined : await listDirectory(path, query, limit)
+          if (listing?.error !== undefined) {
+            // 读不到就如实说原因（权限/不存在/不可读），HTTP 仍走 200，
+            // 让手机端能按 error 文本给出「去开完全磁盘访问权限」这类可操作提示。
+            return json({
+              ok: false,
+              error: listing.error,
+              platform: platform(),
+              home: homedir(),
+              roots: [],
+              path: listing.path,
+              parent: listing.parent,
+              entries: [],
+              files: [],
+              fileCount: 0,
+            })
+          }
           return json({
             ok: true,
             platform: platform(),
@@ -1093,6 +1171,10 @@ export function installControlBridge(ctx: any, stateDirectory: string, mobileAcc
             path: listing?.path ?? '',
             parent: listing?.parent,
             entries: listing?.entries ?? [],
+            // 目录里的文件必须一起回传：App 用它证明「这块盘的文件内容真的读得到」，
+            // 也是工作区选择时判断目录是否可用的依据。
+            files: listing?.files ?? [],
+            fileCount: listing?.fileCount ?? 0,
           })
         },
       },
@@ -1118,12 +1200,23 @@ export function installControlBridge(ctx: any, stateDirectory: string, mobileAcc
           if (!isAbsolute(parent)) throw new Error('parent must be absolute')
           if (name.length === 0 || name.includes('/') || name.includes('\\') || name.includes('..')) throw new Error('name is invalid')
           const target = join(resolve(parent), name)
-          await mkdir(target, { recursive: true, mode: 0o700 })
-          const canonical = await realpath(target)
-          const info = await stat(canonical)
-          if (!info.isDirectory()) throw new Error('created path is not a directory')
-          try { ctx?.logger?.('dsh-mobile')?.info?.('fs/mkdir %s', canonical) } catch {}
-          return json({ ok: true, path: canonical, created: true, verified: true })
+          try {
+            await mkdir(target, { recursive: true, mode: 0o700 })
+            const canonical = await realpath(target)
+            const info = await stat(canonical)
+            if (!info.isDirectory()) return json({ ok: false, error: 'not-a-directory:' + target }, 200)
+            try { ctx?.logger?.('dsh-mobile')?.info?.('fs/mkdir %s', canonical) } catch {}
+            return json({ ok: true, path: canonical, created: true, verified: true })
+          } catch (error) {
+            // 统一压成可读原因，别让网关把它变成 internal_error。
+            const code = (error as NodeJS.ErrnoException).code
+            const reason = code === 'EACCES' || code === 'EPERM'
+              ? `permission-denied:${target}`
+              : code === 'ENOENT'
+                ? `not-found:${target}`
+                : `unreadable:${target}`
+            return json({ ok: false, error: reason }, 200)
+          }
         },
       },
       {
@@ -1132,6 +1225,32 @@ export function installControlBridge(ctx: any, stateDirectory: string, mobileAcc
           ensurePaired(request.deviceId)
           const snapshot = await hostMetrics.sample()
           return json({ ok: true, ...snapshot })
+        },
+      },
+      {
+        /**
+         * Real remote-reachability state for the app's "continue outside" consent.
+         * The app must never offer that switch based on a local guess: only a
+         * ready FRP/Tailscale/cpolar channel or an account-provided P2P path counts.
+         */
+        method: 'GET', path: 'remote/status',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const status = await (remoteStatus?.() ?? Promise.resolve(undefined))
+          const frp = status?.frp
+          const p2p = status?.p2p
+          const frpReady = frp !== undefined && frp.enabled === true && frp.state === 'ready'
+          const p2pSupported = p2p !== undefined && p2p !== null
+          const p2pAvailable = p2pSupported && typeof p2p === 'object' && (p2p as Record<string, unknown>).available === true
+          return json({
+            ok: true,
+            remoteReady: frpReady || p2pAvailable,
+            frp: frp === undefined
+              ? { enabled: false, state: 'off' }
+              : { enabled: frp.enabled === true, state: frp.state, ...(frp.origin === undefined ? {} : { origin: frp.origin }) },
+            p2p: { supported: p2pSupported, available: p2pAvailable },
+            checkedAt: Date.now(),
+          })
         },
       },
       {

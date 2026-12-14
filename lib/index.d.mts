@@ -14,8 +14,17 @@ interface StoredDevice {
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly lastSeenAt: number;
+  /** Human-readable hardware model reported at pairing time; older records omit it. */
+  readonly model?: string;
+  /** Client platform reported at pairing time (`ios`, `ipados`, `android`, `web`); older records omit it. */
+  readonly platform?: string;
   /** Native pairing identity bound to this credential; older records omit it. */
   readonly nativeInstanceId?: string;
+  /**
+   * Stable identity of the physical client install. Re-pairing the same app
+   * install updates this row instead of appending a duplicate device.
+   */
+  readonly clientInstance?: string;
   /** Legacy tombstone accepted on load; AccessController removes it during initialization. */
   readonly revokedAt?: number;
 }
@@ -113,6 +122,8 @@ interface DeviceSummary {
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly lastSeenAt: number;
+  readonly model?: string;
+  readonly platform?: string;
   readonly revokedAt?: number;
 }
 /** Fixed-window limiter whose attacker-controlled key table is itself bounded. */
@@ -163,9 +174,19 @@ export declare class AccessController {
   /** Limit invalid guesses by peer without letting them consume a valid one-time secret's admission. */
   private rejectPairingAttempt;
   /** Consume the pairing window exactly once and persist only the device-token digest. */
-  pair(sourceKey: string, token: string, label?: string): Promise<PairingResult>;
-  /** Exchange a valid persistent device credential for a new short Session. */
-  renew(deviceToken: string): Promise<RenewalResult>;
+  pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string): Promise<PairingResult>;
+  /**
+   * Exchange a valid persistent device credential for a new short Session.
+   *
+   * Metadata reported by newer clients is merged here so paired devices created
+   * before hardware reporting existed pick up their real name and model on the
+   * next reconnect, without a re-pair.
+   */
+  renew(deviceToken: string, metadata?: {
+    readonly label?: string;
+    readonly model?: string;
+    readonly platform?: string;
+  }): Promise<RenewalResult>;
   /** Validate a persistent device credential without consuming a Session slot. */
   probe(deviceToken: string): Promise<DeviceProbeResult>;
   /** Validate a device credential without writing state or opening a Session. */
@@ -542,7 +563,7 @@ interface AuthFailureEntry {
 //#endregion
 //#region src/http-failure-log.d.ts
 /** Fixed parser details safe to record without Node's raw packet, message or request headers. */
-type HttpParserCode = 'ERR_HTTP_REQUEST_TIMEOUT' | 'HPE_HEADER_OVERFLOW' | 'HPE_INVALID_CHUNK_SIZE' | 'HPE_INVALID_CONTENT_LENGTH' | 'HPE_INVALID_EOF_STATE' | 'HPE_INVALID_HEADER_TOKEN' | 'HPE_INVALID_TRANSFER_ENCODING' | 'HPE_UNEXPECTED_CONTENT_LENGTH' | 'other';
+type HttpParserCode = 'ERR_HTTP_REQUEST_TIMEOUT' | 'HPE_HEADER_OVERFLOW' | 'HPE_INVALID_CHUNK_SIZE' | 'HPE_INVALID_CONTENT_LENGTH' | 'HPE_INVALID_EOF_STATE' | 'HPE_INVALID_HEADER_TOKEN' | 'HPE_INVALID_TRANSFER_ENCODING' | 'HPE_UNEXPECTED_CONTENT_LENGTH' | 'HPE_INVALID_METHOD' | 'HPE_INVALID_URL' | 'HPE_INVALID_VERSION' | 'HPE_INVALID_CONSTANT' | 'ECONNRESET' | 'EPIPE' | 'other';
 /** A rejected inbound HTTP message's public response and bounded diagnostic category. */
 interface HttpParserFailure {
   readonly status: 400 | 408 | 431;
@@ -2520,7 +2541,7 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export declare const name = "dsh-mobile-apple";
+export declare const name = "yuyuan-host";
 /** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
 export declare const inject: string[];
 /** Reuse remote HTTPS policy while binding a separately validated private HTTP origin. */

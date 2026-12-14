@@ -206,7 +206,7 @@ function mobileCsrfFetchBootstrap(cookieName: string): string {
 // Paired pages use the gateway's authenticated HTTP carrier; streams retain DSH's WebSocket transport.
 // DSH's default file-upload Worker bypasses this gateway's CSRF fetch wrapper. Resolve
 // window.fetch when called because the wrapper is installed after the transport hook.
-const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('DSH Mobile cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
+const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('Yuyuan Host cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
 /** Use this page's gateway health, rather than OS internet validation, for DSH reconnects. */
 const MOBILE_GATEWAY_REACHABILITY_BOOTSTRAP = `(()=>{
   const view=globalThis;
@@ -1466,7 +1466,7 @@ export class MobileAccessGateway {
     try {
       this.onDiscoveryDegraded?.(source, code)
     } catch (error) {
-      process.emitWarning(`DSH Mobile could not log ${source} discovery error: ${String(error)}`, {
+      process.emitWarning(`Yuyuan Host could not log ${source} discovery error: ${String(error)}`, {
         code: 'DSH_MOBILE_DISCOVERY_LOG_FAILED',
       })
     }
@@ -1632,10 +1632,20 @@ export class MobileAccessGateway {
 
   private async handlePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
-    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')) {
+    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
+      || (body.model !== undefined && typeof body.model !== 'string')
+      || (body.platform !== undefined && typeof body.platform !== 'string')
+      || (body.clientInstance !== undefined && typeof body.clientInstance !== 'string')) {
       throw new HttpError(400, 'bad_request')
     }
-    const result = await this.access.pair(request.socket.remoteAddress ?? 'unknown', body.token, body.label as string | undefined)
+    const result = await this.access.pair(
+      request.socket.remoteAddress ?? 'unknown',
+      body.token,
+      body.label as string | undefined,
+      body.model as string | undefined,
+      body.platform as string | undefined,
+      body.clientInstance as string | undefined,
+    )
     const now = Date.now()
     this.setSessionCookies(response, result, now)
     const sessionCookies = response.getHeader('Set-Cookie') as string[]
@@ -1695,13 +1705,19 @@ export class MobileAccessGateway {
 
   private async handleNativePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
-    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')) {
+    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
+      || (body.model !== undefined && typeof body.model !== 'string')
+      || (body.platform !== undefined && typeof body.platform !== 'string')
+      || (body.clientInstance !== undefined && typeof body.clientInstance !== 'string')) {
       throw new HttpError(400, 'bad_request')
     }
     const result = await this.access.pair(
       request.socket.remoteAddress ?? 'unknown',
       body.token,
       body.label as string | undefined,
+      body.model as string | undefined,
+      body.platform as string | undefined,
+      body.clientInstance as string | undefined,
     )
     sendJson(response, 201, {
       instanceId: this.nativeResponseInstanceId(result),
@@ -1720,10 +1736,23 @@ export class MobileAccessGateway {
       async () => {
         const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
         if (typeof body.deviceToken !== 'string') throw new HttpError(400, 'bad_request')
-        return { deviceId: this.access.authorizeDevice(body.deviceToken).deviceId, token: body.deviceToken }
+        for (const field of ['label', 'model', 'platform'] as const) {
+          if (body[field] !== undefined && typeof body[field] !== 'string') throw new HttpError(400, 'bad_request')
+        }
+        return {
+          deviceId: this.access.authorizeDevice(body.deviceToken).deviceId,
+          token: body.deviceToken,
+          label: body.label as string | undefined,
+          model: body.model as string | undefined,
+          platform: body.platform as string | undefined,
+        }
       },
       async selected => {
-        const result = await this.access.renew(selected.token)
+        const result = await this.access.renew(selected.token, {
+          ...(selected.label === undefined ? {} : { label: selected.label }),
+          ...(selected.model === undefined ? {} : { model: selected.model }),
+          ...(selected.platform === undefined ? {} : { platform: selected.platform }),
+        })
         sendJson(response, 200, {
           instanceId: this.nativeResponseInstanceId(result),
           deviceId: result.deviceId,

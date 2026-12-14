@@ -6,6 +6,7 @@ import { preferredLanInterfaceNames, selectLanNetwork } from './managed-setup.js
 import { prepareManagedLanSetup, removeWindowsFirewall } from './lan-setup.js'
 import { assertExtensionId } from './extensions.js'
 import { restrictPrivateFile } from './private-file.js'
+import { LEGACY_STATE_DIRECTORY } from './state-migration.js'
 
 interface SetupOptions {
   readonly address?: string
@@ -57,7 +58,7 @@ async function setup(args: readonly string[]): Promise<void> {
   const preferredInterfaces = options.address === undefined ? await preferredLanInterfaceNames() : []
   const network = selectLanNetwork(options.address, undefined, undefined, preferredInterfaces)
   const home = dshHome()
-  const directory = join(home, 'mobile-access-apple')
+  const directory = join(home, 'yuyuan-host')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const customCss = join(directory, 'mobile.css')
   try {
@@ -65,7 +66,7 @@ async function setup(args: readonly string[]): Promise<void> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     await writeFile(customCss, [
-      '/* Safe mobile overrides. DSH Mobile applies saved changes on the phone automatically. */',
+      '/* Safe mobile overrides. Yuyuan Host applies saved changes on the phone automatically. */',
       ':root {',
       '  --dsh-mobile-accent: #2563eb;',
       '  --dsh-mobile-font-scale: 1;',
@@ -106,7 +107,7 @@ async function setup(args: readonly string[]): Promise<void> {
     configureFirewall: options.configureFirewall,
   })
 
-  console.log(`DSH Mobile follows ${network.name} and is currently configured for ${result.origin}`)
+  console.log(`Yuyuan Host follows ${network.name} and is currently configured for ${result.origin}`)
   console.log(`Install this CA certificate on Apple once: ${result.androidCertificate}`)
   console.log(`Ask DSH to customize the mobile Web UI and features in: ${customCss} and ${customScript}`)
   console.log(`Additional extensions live in: ${extensions}`)
@@ -149,32 +150,40 @@ async function extensionCommand(args: readonly string[]): Promise<void> {
     throw new Error(`unknown extension option: ${rest[index] ?? ''}`)
   }
   if (name.length === 0 || name.length > 120 || /[\u0000-\u001f\u007f]/u.test(name)) throw new Error('--name is invalid')
-  await createExtensionScaffold(join(dshHome(), 'mobile-access-apple', 'extensions'), id, name)
+  await createExtensionScaffold(join(dshHome(), 'yuyuan-host', 'extensions'), id, name)
 }
 
 async function purge(args: readonly string[]): Promise<void> {
   if (args.length !== 1 || args[0] !== '--yes') throw new Error('purge requires --yes')
   const home = dshHome()
-  await rm(join(home, 'mobile-access-apple'), { recursive: true, force: true })
+  // Remove the pre-0.1 directory as well: leaving it behind would make the next
+  // launch migrate revoked devices and certificates straight back in.
+  await rm(join(home, LEGACY_STATE_DIRECTORY), { recursive: true, force: true })
+  await rm(join(home, 'yuyuan-host'), { recursive: true, force: true })
   await removeWindowsFirewall()
-  console.log('Removed DSH Mobile certificates, devices, preferences, and custom Web files.')
+  console.log('Removed Yuyuan Host certificates, devices, preferences, and custom Web files.')
 }
 
 function help(): void {
   console.log([
-    'dsh-mobile-apple setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
-    'dsh-mobile-apple extension create <id> [--name <name>]',
-    'dsh-mobile-apple purge --yes',
+    'yuyuan-host setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
+    'yuyuan-host extension create <id> [--name <name>]',
+    'yuyuan-host purge --yes',
     '',
     'Run through the DSH profile:',
-    '  dsh plugin --profile web exec dsh-mobile-apple setup',
+    '  dsh plugin --profile web exec yuyuan-host setup',
   ].join('\n'))
 }
 
 async function main(): Promise<void> {
   const [command = 'help', ...args] = process.argv.slice(2)
-  if (command === 'setup') await setup(args)
-  else if (command === 'extension') await extensionCommand(args)
+  if (command === 'setup') {
+    if (args.includes('--help') || args.includes('-h')) {
+      help()
+      return
+    }
+    await setup(args)
+  } else if (command === 'extension') await extensionCommand(args)
   else if (command === 'purge') await purge(args)
   else if (command === 'help' || command === '--help' || command === '-h') help()
   else throw new Error(`unknown command: ${command}`)

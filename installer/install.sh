@@ -1,5 +1,5 @@
 #!/bin/sh
-# Metasteer Host 插件 —— DeepSeek Harness 一键安装程序（macOS / Linux）
+# 驭元主机（Yuyuan Host）插件 —— DeepSeek Harness 一键安装程序（macOS / Linux）
 # 用法:
 #   ./install.sh                    # 装到 desktop profile（不存在则 web）
 #   ./install.sh --profile web      # 指定 profile
@@ -8,7 +8,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-PKG_NAME="dsh-mobile-apple"
+PKG_NAME="yuyuan-host"
 PROFILE=""
 WITH_SETUP=0
 PKG=""
@@ -76,6 +76,13 @@ say "profile  : $PROFILE"
 say "安装包   : $(basename "$PKG")"
 
 # ---------- 4. 安装 ----------
+# 0.1 起包名由 dsh-mobile-apple 改为 yuyuan-host。两个包注册的是同一套网关，
+# 同时存在会重复监听端口；先摘掉旧包（不存在时 pnpm 报错可忽略）。
+if "$DSH" plugin --profile "$PROFILE" why dsh-mobile-apple >/dev/null 2>&1; then
+  say "检测到旧版 dsh-mobile-apple，正在卸载……"
+  "$DSH" plugin --profile "$PROFILE" remove dsh-mobile-apple >/dev/null 2>&1 \
+    || say "旧版卸载未完成，请稍后手动执行: dsh plugin --profile $PROFILE remove dsh-mobile-apple"
+fi
 if ! "$DSH" plugin --profile "$PROFILE" add "file:$PKG"; then
   die "插件安装命令执行失败，请检查网络或用 DeepSeek Harness 的插件页面手动安装。"
 fi

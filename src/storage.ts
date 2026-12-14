@@ -11,8 +11,17 @@ export interface StoredDevice {
   readonly createdAt: number
   readonly expiresAt: number
   readonly lastSeenAt: number
+  /** Human-readable hardware model reported at pairing time; older records omit it. */
+  readonly model?: string
+  /** Client platform reported at pairing time (`ios`, `ipados`, `android`, `web`); older records omit it. */
+  readonly platform?: string
   /** Native pairing identity bound to this credential; older records omit it. */
   readonly nativeInstanceId?: string
+  /**
+   * Stable identity of the physical client install. Re-pairing the same app
+   * install updates this row instead of appending a duplicate device.
+   */
+  readonly clientInstance?: string
   /** Legacy tombstone accepted on load; AccessController removes it during initialization. */
   readonly revokedAt?: number
 }
@@ -51,6 +60,17 @@ function parseDevice(value: unknown): StoredDevice {
     && (typeof record.nativeInstanceId !== 'string' || !/^[a-f\d]{64}$/u.test(record.nativeInstanceId))) {
     throw new Error('device state contains an invalid native instance id')
   }
+  if (record.clientInstance !== undefined
+    && (typeof record.clientInstance !== 'string' || !/^[a-f\d]{32}$/u.test(record.clientInstance))) {
+    throw new Error('device state contains an invalid client instance id')
+  }
+  for (const [field, limit] of [['model', 64], ['platform', 16]] as const) {
+    const candidate = record[field]
+    if (candidate !== undefined
+      && (typeof candidate !== 'string' || candidate.length < 1 || candidate.length > limit || /[\u0000-\u001f\u007f]/u.test(candidate))) {
+      throw new Error(`device state contains an invalid ${field}`)
+    }
+  }
   assertInteger(record.createdAt, 'createdAt')
   assertInteger(record.expiresAt, 'expiresAt')
   assertInteger(record.lastSeenAt, 'lastSeenAt')
@@ -65,7 +85,10 @@ function parseDevice(value: unknown): StoredDevice {
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
     lastSeenAt: record.lastSeenAt,
+    ...(record.model === undefined ? {} : { model: record.model as string }),
+    ...(record.platform === undefined ? {} : { platform: record.platform as string }),
     ...(record.nativeInstanceId === undefined ? {} : { nativeInstanceId: record.nativeInstanceId }),
+    ...(record.clientInstance === undefined ? {} : { clientInstance: record.clientInstance }),
     ...(record.revokedAt === undefined ? {} : { revokedAt: record.revokedAt }),
   })
 }

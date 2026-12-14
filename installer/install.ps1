@@ -1,4 +1,4 @@
-# Metasteer Host 插件 —— DeepSeek Harness 一键安装程序（Windows）
+# 驭元主机（Yuyuan Host）插件 —— DeepSeek Harness 一键安装程序（Windows）
 # 用法（PowerShell）:
 #   .\install.ps1
 #   .\install.ps1 -Profile web
@@ -12,7 +12,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$PkgName = "dsh-mobile-apple"
+$PkgName = "yuyuan-host"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Say($msg) { Write-Host "[Metasteer] $msg" -ForegroundColor Cyan }
@@ -98,6 +98,13 @@ Say "profile  : $Profile"
 Say "安装包   : $(Split-Path -Leaf $Package)"
 
 # ---------- 5. 安装 ----------
+# 0.1 起包名改为 yuyuan-host；旧包注册同一套网关，先卸载避免重复监听端口。
+try {
+  Invoke-Dsh @("plugin", "--profile", $Profile, "why", "dsh-mobile-apple") | Out-Null
+  Say "检测到旧版 dsh-mobile-apple，正在卸载……"
+  try { Invoke-Dsh @("plugin", "--profile", $Profile, "remove", "dsh-mobile-apple") }
+  catch { Say "旧版卸载未完成，请稍后手动执行: dsh plugin --profile $Profile remove dsh-mobile-apple" }
+} catch { }
 try {
   Invoke-Dsh @("plugin", "--profile", $Profile, "add", "file:$Package")
 } catch {

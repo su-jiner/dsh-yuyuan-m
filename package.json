@@ -1,11 +1,11 @@
 {
-  "name": "dsh-mobile-apple",
-  "version": "0.0.4",
+  "name": "yuyuan-host",
+  "version": "0.1.0",
   "private": false,
   "description": "驭元主机（Yuyuan Host）：DeepSeek Harness 本机设备控制插件，支持账号扫码、设备直连与 P2P 通道。",
   "type": "module",
   "bin": {
-    "dsh-mobile-apple": "lib/cli.js"
+    "yuyuan-host": "lib/cli.js"
   },
   "main": "./lib/index.mjs",
   "types": "./lib/index.d.mts",

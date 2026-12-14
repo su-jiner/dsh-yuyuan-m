@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process'
 import { readFile, statfs } from 'node:fs/promises'
 import { networkInterfaces, cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime, arch } from 'node:os'
+import { basename } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -27,6 +28,16 @@ interface RawNetworkCounters {
   readonly connected: boolean
   readonly rxBytes: number
   readonly txBytes: number
+}
+
+export interface HostDiskUsage {
+  readonly mount: string
+  readonly name: string
+  readonly device: string
+  readonly totalBytes: number
+  readonly freeBytes: number
+  readonly usedBytes: number
+  readonly usageRatio: number
 }
 
 export interface HostMetricsSnapshot {
@@ -63,7 +74,11 @@ export interface HostMetricsSnapshot {
     readonly freeBytes: number
     readonly usedBytes: number
     readonly usageRatio: number
+    /** 参与合计的真实磁盘数量；1 表示只有一块盘。 */
+    readonly count: number
   } | null
+  /** 每一块真实磁盘的独立读数；App 只用合计值展示，这里保留明细可核验。 */
+  readonly disks: ReadonlyArray<HostDiskUsage>
   readonly network: {
     readonly connected: boolean
     readonly interfaceName: string
@@ -285,23 +300,137 @@ async function readNetwork(): Promise<RawNetworkCounters | null> {
   }
 }
 
-async function readDisk(): Promise<HostMetricsSnapshot['disk']> {
-  try {
-    const info = await statfs('/')
-    const blockSize = Number(info.bsize)
-    const total = Number(info.blocks) * blockSize
-    const free = Number(info.bavail) * blockSize
-    const used = Math.max(0, Number(info.blocks - info.bfree) * blockSize)
-    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(free)) return null
-    return {
-      mount: '/',
-      totalBytes: total,
-      freeBytes: Math.max(0, free),
-      usedBytes: used,
-      usageRatio: Math.max(0, Math.min(1, used / total)),
+/** 伪文件系统 / 容器设备：不是用户理解的“磁盘”，参与合计会严重虚高。 */
+const PSEUDO_FILESYSTEM = /^(devfs|map|autofs|tmpfs|devtmpfs|udev|proc|sysfs|cgroup|cgroup2|shm|ramfs|squashfs|nsfs|none|overlay|unknown)$/u
+/** 系统内部卷：与根卷共享同一 APFS 容器，重复计入会把容量翻倍；模拟器镜像是 App 的运行时，不算用户的盘。 */
+const INTERNAL_MOUNT_PREFIXES = [
+  '/System/Volumes/',
+  '/private/var/vm',
+  '/private/var/run/com.apple.security.cryptexd/',
+  '/Library/Developer/CoreSimulator/',
+  '/usr/libexec/',
+]
+/** 与根卷同容量的系统恢复卷：不是独立磁盘，计入会把容量翻倍。 */
+const INTERNAL_MOUNTS = new Set(['/Volumes/Recovery', '/Volumes/Preboot', '/Volumes/Update', '/Volumes/VM', '/Volumes/xarts', '/Volumes/iSCPreboot', '/Volumes/Hardware'])
+
+function shouldSkipMount(mount: string): boolean {
+  if (mount.length === 0) return true
+  // .timemachine、.fseventsd 这类隐藏挂载点不是用户磁盘
+  if (mount.split('/').some(part => part.startsWith('.'))) return true
+  if (INTERNAL_MOUNTS.has(mount)) return true
+  return INTERNAL_MOUNT_PREFIXES.some(prefix => mount.startsWith(prefix))
+}
+
+function diskDisplayName(mount: string): string {
+  if (platform() === 'win32') {
+    const letter = mount.slice(0, 2).toUpperCase()
+    return `${letter} 盘`
+  }
+  if (mount === '/') return '系统盘'
+  return basename(mount) || mount
+}
+
+/** 真实挂载表：Windows 枚举盘符，macOS / Linux 用 `df` 读本地挂载点。 */
+async function localMounts(): Promise<Array<{ device: string; mount: string }>> {
+  if (platform() === 'win32') {
+    const rows: Array<{ device: string; mount: string }> = []
+    for (let i = 0; i < 26; i += 1) {
+      const mount = `${String.fromCharCode(65 + i)}:\\`
+      try {
+        const info = await statfs(mount)
+        if (Number(info.blocks) > 0) rows.push({ device: mount, mount })
+      } catch {}
     }
+    return rows
+  }
+  const result = await run('df', ['-kP', '-l'], {
+    timeout: COMMAND_TIMEOUT_MS,
+    maxBuffer: COMMAND_MAX_BUFFER,
+  }).catch(() => undefined)
+  if (result === undefined) return []
+  const rows: Array<{ device: string; mount: string }> = []
+  for (const line of result.stdout.split('\n').slice(1)) {
+    // POSIX 格式：设备 1024块 已用 可用 容量% 挂载点（挂载点可能带空格）
+    const match = line.match(/^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+(.+)$/u)
+    if (match === null) continue
+    rows.push({ device: match[1] ?? '', mount: (match[6] ?? '').trim() })
+  }
+  return rows
+}
+
+/**
+ * 读取这块电脑上的每一块真实磁盘。
+ * 之前只 statfs('/')，外接硬盘 / 数据盘 / Windows 的 D: 盘全部看不见，
+ * 手机端就只显示一块盘。现在枚举全部本地挂载点、逐块真实 statfs，
+ * 并把结果原样交给 App；读不到的盘直接跳过，不猜、不补。
+ */
+async function readDisks(): Promise<HostDiskUsage[]> {
+  let mounts: Array<{ device: string; mount: string }> = []
+  try {
+    mounts = await localMounts()
   } catch {
-    return null
+    mounts = []
+  }
+  if (mounts.length === 0) mounts = [{ device: 'root', mount: platform() === 'win32' ? 'C:\\' : '/' }]
+  // 根卷排最前，保证“系统盘”在明细里稳定可见
+  mounts.sort((a, b) => (a.mount === '/' || a.mount === 'C:\\' ? -1 : b.mount === '/' || b.mount === 'C:\\' ? 1 : a.mount.localeCompare(b.mount)))
+  const disks: HostDiskUsage[] = []
+  const seenDevices = new Set<string>()
+  // 同一 APFS 容器会以多个挂载点出现（/ 与 /Volumes/Recovery 容量完全一致），
+  // 用「总量 + 可用量」指纹去重，避免把同一块盘加两遍。
+  const seenCapacity = new Set<string>()
+  for (const item of mounts) {
+    if (shouldSkipMount(item.mount)) continue
+    const bareDevice = item.device.replace(/^\/dev\//u, '')
+    if (PSEUDO_FILESYSTEM.test(bareDevice)) continue
+    // 同一个设备被 bind mount 到多处时只算一次，避免容量重复相加
+    if (seenDevices.has(item.device)) continue
+    try {
+      const info = await statfs(item.mount)
+      const blockSize = Number(info.bsize)
+      const total = Number(info.blocks) * blockSize
+      const free = Number(info.bavail) * blockSize
+      const used = Math.max(0, Number(info.blocks - info.bfree) * blockSize)
+      if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(free)) continue
+      const capacityKey = `${Math.round(total / 1_000_000)}:${Math.round(free / 1_000_000)}`
+      if (seenCapacity.has(capacityKey)) continue
+      seenCapacity.add(capacityKey)
+      seenDevices.add(item.device)
+      disks.push({
+        mount: item.mount,
+        name: diskDisplayName(item.mount),
+        device: item.device,
+        totalBytes: total,
+        freeBytes: Math.max(0, free),
+        usedBytes: used,
+        usageRatio: Math.max(0, Math.min(1, used / total)),
+      })
+    } catch {
+      // 单块盘读不到（权限/已卸载）不影响其它盘，直接跳过这一块
+      continue
+    }
+  }
+  return disks
+}
+
+function aggregateDisk(disks: HostDiskUsage[]): HostMetricsSnapshot['disk'] {
+  if (disks.length === 0) return null
+  let total = 0
+  let free = 0
+  let used = 0
+  for (const disk of disks) {
+    total += disk.totalBytes
+    free += disk.freeBytes
+    used += disk.usedBytes
+  }
+  if (!Number.isFinite(total) || total <= 0) return null
+  return {
+    mount: disks.length === 1 ? disks[0]?.mount ?? '/' : 'all',
+    totalBytes: total,
+    freeBytes: free,
+    usedBytes: used,
+    usageRatio: Math.max(0, Math.min(1, used / total)),
+    count: disks.length,
   }
 }
 
@@ -332,7 +461,8 @@ export class HostMetricsSampler {
     const usagePercent = cpuUsage(this.previousCpu, currentCpu)
     this.previousCpu = currentCpu
 
-    const [disk, network] = await Promise.all([readDisk(), readNetwork()])
+    const [disks, network] = await Promise.all([readDisks(), readNetwork()])
+    const disk = aggregateDisk(disks)
     let rxBytesPerSec: number | null = null
     let txBytesPerSec: number | null = null
     if (network !== null && this.previousNetwork !== null && this.previousNetwork.interfaceName === network.interfaceName) {
@@ -382,6 +512,7 @@ export class HostMetricsSampler {
         usageRatio: Math.max(0, Math.min(1, memoryRatio)),
       },
       disk,
+      disks,
       network: network === null
         ? null
         : {

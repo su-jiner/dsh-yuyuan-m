@@ -87,6 +87,7 @@ import { OriginController } from './origin-proxy.js'
 import { PluginReleaseManager, releaseProfileDirectory } from './release-update.js'
 import { installMobileFileLogger } from './file-logger.js'
 import { loadOrCreateInstallationId } from './installation-id.js'
+import { migrateLegacyStateDirectory } from './state-migration.js'
 import { withInstallationIdentity } from './gateway-identity.js'
 import {
   configuredRemoteProvider,
@@ -113,7 +114,7 @@ import {
 import { prepareManagedLanSetup, type ManagedLanSetupResult } from './lan-setup.js'
 
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export const name = 'dsh-mobile-apple'
+export const name = 'yuyuan-host'
 
 /** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
 export const inject = ['webServer', 'commands', 'connection', 'tools', 'llm', 'subagents', 'systemPrompt', 'agents', 'sessionProjections', 'workspaceRegistry']
@@ -480,6 +481,17 @@ function remoteControlPayload(
 
 /** Mount the resident control route and its optional authenticated LAN gateway. */
 async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
+  // 0.1 renamed the package and moved its state to `~/.dsh/yuyuan-host`.
+  // Copy the pre-0.1 directory before anything reads setup/devices from it,
+  // otherwise every already-paired phone would silently disappear. The path is
+  // optional in embedders, so skip rather than crash when it is absent.
+  const configuredStateFile = typeof config.stateFile === 'string' && config.stateFile !== '' ? config.stateFile : undefined
+  const stateMigration = configuredStateFile === undefined
+    ? { migrated: false as const }
+    : await migrateLegacyStateDirectory(dirname(configuredStateFile)).catch(error => {
+      ctx.logger('dsh-mobile').error('state directory migration failed: %o', error)
+      return { migrated: false as const }
+    })
   const dshVersion = installedDshVersion()
   const loaded = await loadSetup(config)
   const mobileAccess: MobileAccessService = createMobileAccessService(ctx)
@@ -490,6 +502,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const logFile = await installMobileFileLogger(ctx, stateDirectory)
   const logger = ctx.logger('dsh-mobile')
   logger.info('logging initialized file=%s', logFile)
+  if (stateMigration.migrated) logger.info('state migrated from %s', stateMigration.from)
   // 内置 dsh-context + dsh-agent-teams 插件（完整融入，功能和效果与独立安装一致）
   const installedIntegrations = await installIntegrations(ctx, logger)
   if (installedIntegrations.length > 0) {
@@ -551,7 +564,22 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   await caddyConfig.initialize()
   const cloudflaredTunnel = new CloudflaredTunnelStore(join(remoteDirectory, 'cloudflared'), stateDirectory)
   await cloudflaredTunnel.initialize()
-  const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess)
+  const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess, async () => {
+    // 手机端的「外出继续连接」必须先问电脑：FRP/远程通道是否真的 ready，
+    // 账号是否下发了可用的 P2P 能力。没就绪就不弹，不再凭本地状态假设。
+    const account = await metasteerAccount.status().catch(() => undefined)
+    const frp = remoteControllers.frp.status()
+    return {
+      ...(frp === undefined ? {} : {
+        frp: {
+          enabled: (frp as { enabled?: boolean }).enabled === true,
+          state: String((frp as { state?: string }).state ?? 'off'),
+          ...((frp as { origin?: string }).origin === undefined ? {} : { origin: (frp as { origin?: string }).origin }),
+        },
+      }),
+      ...((account as { p2p?: unknown } | undefined)?.p2p === undefined ? {} : { p2p: (account as { p2p?: unknown }).p2p }),
+    }
+  })
   const unregisterBuiltin = mobileAccess.registerExtension({
     schemaVersion: 1,
     id: 'computer-images',
@@ -1307,7 +1335,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/configure`) {
           const body = await readJsonObject(request, 4096) as Record<string, unknown>
           await remoteProviders.mutate(async () => {
-            // Apple edition: the UI posts only serverAddress/serverPort/token/
+            // This build: the UI posts only serverAddress/serverPort/token/
             // remotePort with __simple=true; derive attach + self-signed TLS.
             await frpConfig.configure(body.__simple === true ? buildSimpleFrpSettings(body) : body)
             if (remoteControllers.frp.status().enabled) await remoteControllers.frp.reconnect()

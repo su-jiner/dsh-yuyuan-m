@@ -1079,6 +1079,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   lanAccessRow.append(lanAccessLabel, lanAccessLink, lanAccessCopy)
   access.append(localAccess, lanAccessRow)
   const qrBox = element('div', 'dsh-mobile-control__qr'); qrBox.hidden = true
+  const qrRefresh = element('button', 'dsh-mobile-control__secondary'); qrRefresh.type = 'button'; qrRefresh.textContent = t('refreshPairingQr'); qrRefresh.hidden = true
+  qrRefresh.style.cssText = 'display:block;margin:-4px auto 10px;min-height:30px;padding:0 12px;font-size:12px'
+  const qrHint = element('p', 'dsh-mobile-control__intro'); qrHint.textContent = t('pairingQrSingleUse'); qrHint.hidden = true; qrHint.style.cssText = 'margin:-2px 0 10px;text-align:center;font-size:12px'
   const status = element('p', 'dsh-mobile-control__status'); status.textContent = t('loadingStatus')
   const extensionStatus = element('p', 'dsh-mobile-control__extensions'); extensionStatus.hidden = true
   const actions = element('div', 'dsh-mobile-control__actions')
@@ -1121,13 +1124,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const cloudflaredChoiceBadge = element('span', 'dsh-mobile-control__provider-badge'); cloudflaredChoiceBadge.textContent = t('cloudflaredBadge')
   const cloudflaredChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); cloudflaredChoiceDescription.textContent = t('cloudflaredDescription')
   cloudflaredChoiceTop.append(cloudflaredChoiceName, cloudflaredChoiceBadge); cloudflaredChoice.append(cloudflaredChoiceTop, cloudflaredChoiceDescription)
-  // Apple edition: only self-hosted FRP is offered. The public tunnel cards
-  // (cpolar / cloudflared / Tailscale Funnel) stay constructed for state wiring
-  // but are not mounted, so they never appear in the remote view.
-  providerChoices.append()
-  providerHeading.hidden = true
-  providerInfo.hidden = true
-  providerChoices.hidden = true
+  // All remote channels are offered on every desktop platform; the backend
+  // reports per-platform component support and the cards surface that state.
+  // Tailscale needs no component, cpolar / cloudflared install their own, and
+  // the self-hosted group carries FRP plus the own-reverse-proxy entry.
+  providerChoices.append(tailscaleChoice, cpolarChoice, cloudflaredChoice)
+  providerHeading.hidden = false
+  providerInfo.hidden = false
+  providerChoices.hidden = false
   // ARIA radios normally move focus and selection together, but choosing a provider switches
   // the remote channel behind a confirmation. The arrow keys therefore move focus only, Enter
   // or Space performs the guarded selection, and the group keeps a single tab stop.
@@ -1232,9 +1236,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const originChoiceName = element('strong'); originChoiceName.textContent = t('originName')
   const originChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); originChoiceDescription.textContent = t('originDescription')
   originChoiceTop.append(originChoiceName); originChoice.append(originChoiceTop, originChoiceDescription)
-  // Apple edition: inside the self-hosted group, only the FRP card is shown;
-  // the own-reverse-proxy (origin) card is constructed for state wiring but not mounted.
-  selfHostedBody.append(frpChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
+  // Self-hosted group: FRP and the own-reverse-proxy / Caddy entry sit side by
+  // side so a Mac, Windows or Linux host can pick either path.
+  selfHostedBody.append(frpChoice, originChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
   providerSection.append(providerHeading, providerInfo, providerChoices, selfHosted)
   const frpSetup = element('section', 'dsh-mobile-control__frp-setup'); frpSetup.hidden = true
   const frpSetupTitle = element('h3', 'dsh-mobile-control__section-title'); frpSetupTitle.textContent = t('prepareFrp')
@@ -1263,7 +1267,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const option = element('option'); option.value = value; option.textContent = label; frpEntryTls.append(option)
   }
   frpEntryTlsLabel.append(frpEntryTls)
-  // Apple edition: the backend always runs attach + self-signed TCP passthrough.
+  // This build: the backend always runs attach + self-signed TCP passthrough.
   // Force the hidden selectors to those values so the public-port field shows
   // and the vhost field hides, matching what the server actually does.
   frpMode.value = 'attach'
@@ -1278,7 +1282,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpPublicPortHint = element('p', 'dsh-mobile-control__frp-hint'); frpPublicPortHint.textContent = t('frpPublicPortHint')
   frpPublicPortLabel.append(frpPublicPort, frpPublicPortHint)
   frpServerLabel.append(frpServer); frpPortLabel.append(frpPort); frpTokenLabel.append(frpToken); frpOriginLabel.append(frpOrigin)
-  // Apple edition: only server address / control port / token / public port are
+  // This build: only server address / control port / token / public port are
   // shown. The public-origin, mode, entry-TLS and vhost fields stay constructed
   // for state wiring but are hidden; the backend derives attach + self-signed TLS.
   frpFields.append(frpServerLabel, frpPortLabel, frpTokenLabel, frpPublicPortLabel)
@@ -1325,10 +1329,10 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpAppRequirement = element('p', 'dsh-mobile-control__frp-requirement'); frpAppRequirement.textContent = t('frpAppRequirement')
   const frpConfigurationStatus = element('p', 'dsh-mobile-control__component-status'); frpConfigurationStatus.textContent = t('frpConfigurationMissing')
   const frpConfigure = element('button', 'dsh-mobile-control__primary dsh-mobile-control__frp-action'); frpConfigure.type = 'button'; frpConfigure.textContent = t('frpSaveConfig')
-  // Apple edition: a real-time frpc log terminal below the action buttons.
+  // This build: a real-time frpc log terminal below the action buttons.
   const frpLogTitle = element('strong', 'dsh-mobile-control__frp-log-title'); frpLogTitle.textContent = t('frpLogTitle')
   const frpLog = element('pre', 'dsh-mobile-control__frp-log'); frpLog.setAttribute('aria-live', 'off'); frpLog.textContent = ''
-  // Apple edition: component install lives inline in the status section (no
+  // This build: component install lives inline in the status section (no
   // separate step), so the user always sees "install frpc" when it is missing.
   frpStep4.append(frpStep4Title, frpStep4Text, frpAppRequirement, frpComponentStatus, frpInstall, frpConfigurationStatus, frpConfigure, frpLogTitle, frpLog)
   const frpDetails = element('details', 'dsh-mobile-control__details')
@@ -1357,7 +1361,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpVerifyGroup = element('details', 'dsh-mobile-control__frp-group'); frpVerifyGroup.open = true
   const frpVerifySummary = element('summary'); frpVerifySummary.textContent = t('frpStep4Title')
   frpVerifyGroup.append(frpVerifySummary, frpStep4)
-  // Apple edition: VPS deploy (step2) and local frpc component install (step3)
+  // This build: VPS deploy (step2) and local frpc component install (step3)
   // are not offered — the user supplies their own already-running frps.
   frpSetup.append(frpSetupTitle, frpOverview, frpConnectionGroup, frpVerifyGroup, frpDetails)
   const originSetup = element('section', 'dsh-mobile-control__origin-setup'); originSetup.hidden = true
@@ -1706,11 +1710,13 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const diagnosticsReport = element('pre', 'dsh-mobile-control__diagnostic-report')
   diagnosticsDetails.append(diagnosticsDetailsSummary, diagnosticsReport)
   header.append(title, headerActions); actions.append(toggle, pair, linkPair)
-  lanView.append(lanSetup, lanIntro, access, qrBox, status, extensionStatus, actions, manageRow, devicePanel, trustedNetworks)
+  lanView.append(lanSetup, lanIntro, access, qrBox, qrRefresh, qrHint, status, extensionStatus, actions, manageRow, devicePanel, trustedNetworks)
   remoteView.append(remoteIntro, httpFrameWarning, providerSection, remoteWorkspace)
   diagnosticsView.append(diagnosticsIntro, diagnosticsSummary, diagnosticsToolbar, diagnosticsFeedback, diagnosticsChecks, wsPathsSection, diagnosticsDetails)
   panel.append(header, releaseNotice, updateCard, extensionRecovery.section, overview, switcher, lanView, remoteView, accountView, diagnosticsView); root.append(panel); document.body.append(root)
   let running = false
+  var panelOpen = false
+  var pairingExpiresAt = 0
   let localOrigin = ''
   let lanOrigin = ''
   let lanConfigured = true
@@ -1867,8 +1873,20 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   overviewAccount.addEventListener('click', openAccountView)
   const setOpen = (open: boolean): void => {
     panel.hidden = !open
+    panelOpen = open
     if (open) syncPanelTheme()
     if (open) void extensionRecovery.refresh()
+    if (open) void ensureFreshPairingQr()
+    if (open) {
+      pollPairingOutcome()
+      if (qrDevicePollTimer === undefined) {
+        const once = window.setInterval(pollPairingOutcome, 8_000)
+        qrDevicePollTimer = once
+      }
+    } else if (qrDevicePollTimer !== undefined) {
+      window.clearInterval(qrDevicePollTimer)
+      qrDevicePollTimer = undefined
+    }
     for (const trigger of document.querySelectorAll('.dsh-mobile-control__trigger')) trigger.setAttribute('aria-expanded', String(open))
   }
   const render = (data: Record<string, unknown>): void => {
@@ -1915,7 +1933,12 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       extensionStatus.hidden = false
       extensionStatus.textContent = failed === 0 ? t('extensionsLoaded', { loaded }) : t('extensionsFailed', { loaded, failed })
     } else extensionStatus.hidden = true
-    if (!running) qrBox.hidden = true
+    if (!running) {
+      qrBox.hidden = true
+      qrRefresh.hidden = true
+      qrHint.hidden = true
+    }
+    if (running && panelOpen) void ensureFreshPairingQr()
     toggle.textContent = running ? t('disableLan') : t('enableLan')
     actions.hidden = !lanConfigured || lanRestartRequired
     manageRow.hidden = !lanConfigured || lanRestartRequired
@@ -1976,7 +1999,13 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   })
   const showQr = (svg: string, target: HTMLDivElement = qrBox): void => {
     target.replaceChildren()
-    if (svg === '') { target.hidden = true; return }
+    if (svg === '') {
+      target.hidden = true
+      qrRefresh.hidden = true
+      qrHint.hidden = true
+      updateQrCountdown()
+      return
+    }
     const image = element('img')
     image.alt = t('pairingQr')
     image.width = 176
@@ -1984,12 +2013,76 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     image.src = `data:image/svg+xml;base64,${btoa(svg)}`
     target.hidden = false
     target.append(image)
+    qrRefresh.hidden = false
+    qrHint.hidden = false
+    startQrCountdown()
+  }
+  const ensureFreshPairingQr = async (): Promise<void> => {
+    if (!running) return
+    if (!qrBox.hidden && pairingExpiresAt > Date.now() + 5_000) return
+    await refreshPairingQr()
+  }
+  const refreshPairingQr = async (): Promise<void> => {
+    if (!running) return
+    qrRefresh.disabled = true
+    try {
+      const data = await controlRequestJson('/api/mobile-access/lan/pairing/open', { method: 'POST', body: '{}' })
+      const svg = typeof data.qrSvg === 'string' ? data.qrSvg : ''
+      const expiresAt = typeof data.expiresAt === 'number' ? data.expiresAt : 0
+      if (svg === '') {
+        status.textContent = t('keyGenerationFailed')
+        return
+      }
+      pairingExpiresAt = expiresAt
+      showQr(svg)
+      status.textContent = t('pairingQrRefreshed')
+    } catch (error) {
+      status.textContent = t('pairingQrRefreshFailed')
+    } finally {
+      qrRefresh.disabled = false
+    }
+  }
+  qrRefresh.addEventListener('click', () => { void refreshPairingQr() })
+  // Keep the on-screen QR usable: show a live countdown, refresh the secret the
+  // moment it expires, and swap the code as soon as a device pairs so the next
+  // device is not left scanning a consumed one-time secret.
+  let qrCountdownTimer: number | undefined
+  let qrDevicePollTimer: number | undefined
+  let knownDeviceIds = ''
+  const updateQrCountdown = (): void => {
+    if (qrHint.hidden) { if (qrCountdownTimer !== undefined) { window.clearInterval(qrCountdownTimer); qrCountdownTimer = undefined } return }
+    const remaining = pairingExpiresAt > 0 ? Math.max(0, Math.ceil((pairingExpiresAt - Date.now()) / 1000)) : 0
+    if (pairingExpiresAt > 0) qrHint.textContent = t('pairingQrCountdown', { seconds: remaining })
+    if (pairingExpiresAt > 0 && remaining === 0 && panelOpen && running && !qrRefresh.disabled) {
+      pairingExpiresAt = 0
+      void refreshPairingQr()
+    }
+  }
+  const startQrCountdown = (): void => {
+    if (qrCountdownTimer !== undefined) return
+    updateQrCountdown()
+    qrCountdownTimer = window.setInterval(updateQrCountdown, 1_000)
+  }
+  const pollPairingOutcome = (): void => {
+    if (!panelOpen || !running) return
+    void controlRequestJson('/api/mobile-access/lan/devices').then(data => {
+      const devices = Array.isArray(data.devices) ? data.devices as Record<string, unknown>[] : []
+      const ids = devices.map(entry => typeof entry.deviceId === 'string' ? entry.deviceId : typeof entry.id === 'string' ? entry.id : '').join(',')
+      if (knownDeviceIds !== '' && ids !== '' && ids !== knownDeviceIds && !knownDeviceIds.split(',').every(id => ids.split(',').includes(id))) {
+        knownDeviceIds = ids
+        qrRefresh.disabled = false
+        void refreshPairingQr().then(() => { status.textContent = t('pairingQrRepaired') })
+        return
+      }
+      if (ids !== '') knownDeviceIds = ids
+    }, () => {})
   }
   const openPairing = (target: 'key' | 'link'): void => {
     void controlRequestJson('/api/mobile-access/lan/pairing/open', { method: 'POST', body: '{}' }).then(async data => {
       const value = target === 'key'
         ? (typeof data.appKey === 'string' ? data.appKey : '')
         : (typeof data.pairUrl === 'string' ? data.pairUrl : '')
+      pairingExpiresAt = typeof data.expiresAt === 'number' ? data.expiresAt : 0
       showQr(typeof data.qrSvg === 'string' ? data.qrSvg : '')
       if (value === '') { status.textContent = t('keyGenerationFailed'); return }
       try {
@@ -2008,6 +2101,23 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   }
   toggle.addEventListener('click', () => { toggle.disabled = true; void controlRequestJson('/api/mobile-access/lan/control', { method: 'POST', body: JSON.stringify({ running: !running }) }).then(render, error => { status.textContent = t('requestFailed', { error: String(error) }) }).finally(() => { toggle.disabled = false }) })
   const formatTime = (ms: unknown): string => typeof ms === 'number' ? new Date(ms).toLocaleString(localeTag) : ''
+  const formatMoment = (ms: unknown): string => typeof ms === 'number'
+    ? new Date(ms).toLocaleString(localeTag, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    : ''
+  /** Hardware line for a paired device: model (or platform) · first paired · expires. */
+  const deviceMetaText = (device: Record<string, unknown>): string => {
+    const model = typeof device.model === 'string' ? device.model.trim() : ''
+    const platform = typeof device.platform === 'string' ? device.platform.trim() : ''
+    const platformNames: Record<string, string> = { ios: 'iPhone', ipados: 'iPad', android: 'Android', harmony: 'HarmonyOS', harmonyos: 'HarmonyOS', openharmony: 'HarmonyOS', web: t('platformWeb'), macos: 'Mac', windows: 'Windows', linux: 'Linux' }
+    const hardware = model !== '' ? model : platformNames[platform] ?? ''
+    const identity = hardware !== '' ? hardware : t('deviceModelUnknown')
+    const parts = [identity]
+    const createdAt = formatMoment(device.createdAt)
+    if (createdAt !== '') parts.push(t('deviceFirstSeen', { time: createdAt }))
+    const expiresAt = formatMoment(device.expiresAt)
+    if (expiresAt !== '') parts.push(t('expires', { time: expiresAt }))
+    return parts.join(' · ')
+  }
   const formatMegabytes = (bytes: number): string => new Intl.NumberFormat(localeTag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)
   const copyText = async (value: string): Promise<boolean> => {
     if (value === '') return false
@@ -2052,16 +2162,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }
     for (const device of devices) {
       const row = element('div', 'dsh-mobile-control__device')
+      const info = element('div', 'dsh-mobile-control__device-info')
       const label = element('span', 'dsh-mobile-control__device-label')
       label.textContent = typeof device.label === 'string' ? device.label : t('device')
-      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = t('expires', { time: formatTime(device.expiresAt) })
+      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = deviceMetaText(device)
+      info.append(label, meta)
       const revoke = element('button', 'dsh-mobile-control__device-revoke'); revoke.type = 'button'; revoke.textContent = t('revoke')
       const id = typeof device.id === 'string' ? device.id : ''
       revoke.addEventListener('click', () => {
         void controlRequestJson('/api/mobile-access/lan/devices/revoke', { method: 'POST', body: JSON.stringify({ deviceId: id }) })
           .then(loadDevices, error => { status.textContent = t('requestFailed', { error: String(error) }) })
       })
-      row.append(label, meta, revoke)
+      row.append(info, revoke)
       devicePanel.append(row)
     }
   }
@@ -2127,7 +2239,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const cpolarSupported = component.supported !== false
     const componentVersion = typeof component.version === 'string' ? component.version : ''
     const componentDownloadBytes = typeof component.downloadBytes === 'number' ? component.downloadBytes : 0
-    const componentStorage = typeof component.storagePath === 'string' ? component.storagePath : `DSH Mobile ${t('pluginPrivateDirectory')}`
+    const componentStorage = typeof component.storagePath === 'string' ? component.storagePath : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     cpolarStorage.textContent = componentStorage
     cpolarStorage.title = componentStorage
     cpolarInstall.hidden = cpolarInstalled || !cpolarSupported
@@ -2157,7 +2269,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     if (cloudflaredDownloadBytes > 0) cloudflaredDownloadSize = formatMegabytes(cloudflaredDownloadBytes)
     const cloudflaredStoragePath = typeof cloudflaredComponent.storagePath === 'string'
       ? cloudflaredComponent.storagePath
-      : `DSH Mobile ${t('pluginPrivateDirectory')}`
+      : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     cloudflaredStorage.textContent = cloudflaredStoragePath
     cloudflaredStorage.title = cloudflaredStoragePath
     cloudflaredChoiceBadge.textContent = cloudflaredInstalled ? t('ready') : t('cloudflaredBadge')
@@ -2230,7 +2342,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const frpVersion = typeof frpComponent.version === 'string' ? frpComponent.version : ''
     const frpDownloadBytes = typeof frpComponent.downloadBytes === 'number' ? frpComponent.downloadBytes : 0
     if (frpDownloadBytes > 0) frpDownloadSize = formatMegabytes(frpDownloadBytes)
-    const frpStoragePath = typeof frpComponent.storagePath === 'string' ? frpComponent.storagePath : `DSH Mobile ${t('pluginPrivateDirectory')}`
+    const frpStoragePath = typeof frpComponent.storagePath === 'string' ? frpComponent.storagePath : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     configuredFrpServer = typeof frpConfiguration.serverAddress === 'string' ? frpConfiguration.serverAddress : ''
     configuredFrpPort = typeof frpConfiguration.serverPort === 'number' ? frpConfiguration.serverPort : 7000
     configuredFrpOrigin = typeof frpConfiguration.publicOrigin === 'string' ? frpConfiguration.publicOrigin : ''
@@ -2298,7 +2410,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? t('installWithSize', { size: formatMegabytes(frpDownloadBytes) })
       : t('installFrpc')
     frpInstall.disabled = remoteProviderBusy
-    // Apple edition: saving config never requires the frpc binary; install and
+    // This build: saving config never requires the frpc binary; install and
     // start are separate explicit steps.
     frpConfigure.disabled = remoteProviderBusy
     vpsDeploy.disabled = remoteProviderBusy || !validVpsDeploymentForm()
@@ -2522,7 +2634,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       })
       .finally(() => { remoteLoadInFlight = false })
   }
-  // Apple edition: poll frpc stdout/stderr lines into the log terminal.
+  // This build: poll frpc stdout/stderr lines into the log terminal.
   let frpLogTimer: ReturnType<typeof setInterval> | undefined
   const loadFrpLogs = (): void => {
     void controlRequestJson('/api/mobile-access/remote/frp/logs')
@@ -3152,7 +3264,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       && (form.vhostHttpPort ?? configuredFrpVhostPort) === configuredFrpVhostPort
       && (form.publicPort ?? configuredFrpPublicPort) === configuredFrpPublicPort
     if (!unchanged) {
-      // Apple edition: simple TCP form (server/port/token/public port only).
+      // This build: simple TCP form (server/port/token/public port only).
       // The host derives attach + self-signed TLS and runs the strict parser.
       if (!validFrpServer(form.serverAddress) || form.serverPort < 1
         || (form.token === '' && !frpConfigured)) {
@@ -3175,7 +3287,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const configure = unchanged
       ? Promise.resolve<Record<string, unknown>>({})
       : controlRequestJson('/api/mobile-access/remote/frp/configure', { method: 'POST', body: JSON.stringify(simpleBody) })
-    // Apple edition: saving only persists the config. Start/stop is the global
+    // This build: saving only persists the config. Start/stop is the global
     // remote toggle, so the user gets an explicit saved confirmation instead of
     // the tunnel silently (and possibly failing) launching on save.
     void configure.then(() => {
@@ -3444,15 +3556,17 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }
     for (const device of devices) {
       const row = element('div', 'dsh-mobile-control__device')
+      const info = element('div', 'dsh-mobile-control__device-info')
       const label = element('span', 'dsh-mobile-control__device-label'); label.textContent = typeof device.label === 'string' ? device.label : t('device')
-      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = t('expires', { time: formatTime(device.expiresAt) })
+      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = deviceMetaText(device)
+      info.append(label, meta)
       const revoke = element('button', 'dsh-mobile-control__device-revoke'); revoke.type = 'button'; revoke.textContent = t('revoke')
       const id = typeof device.id === 'string' ? device.id : ''
       revoke.addEventListener('click', () => {
         void controlRequestJson('/api/mobile-access/remote/devices/revoke', { method: 'POST', body: JSON.stringify({ deviceId: id }) })
           .then(loadRemoteDevices, error => { remoteFailureText = remoteFailureTextFor(error, 'requestFailed'); remoteStatus.textContent = remoteFailureText })
       })
-      row.append(label, meta, revoke); remoteDevicePanel.append(row)
+      row.append(info, revoke); remoteDevicePanel.append(row)
     }
   }
   const loadRemoteDevices = (): void => {
@@ -4962,7 +5076,7 @@ export const CONTROL_STYLES = `
 .dsh-mobile-control button:focus-visible,.dsh-mobile-control a:focus-visible,.dsh-mobile-control input:focus-visible,.dsh-mobile-control select:focus-visible,.dsh-mobile-control summary:focus-visible{outline:3px solid rgb(37 99 235 / 28%);outline-offset:2px}
 /* 42px matches the DSH sidebar footer row; it is not one of the panel target tiers. */
 .dsh-mobile-control__trigger{box-sizing:border-box;flex:1 1 auto;display:flex;align-items:center;gap:8px;width:100%;height:42px;margin:4px 0;padding:0 10px 0 8px;border:0;border-radius:12px;background:transparent;color:var(--dsw-alias-label-primary,#16181d);font-family:inherit;font-size:14px;line-height:22px;cursor:pointer;overflow:hidden}.dsh-mobile-control__trigger:hover{background:var(--dsw-alias-interactive-bg-hover,#f1f3f6)}.dsh-mobile-control__trigger:active,.dsh-mobile-control__trigger[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-active,#e8ebf0)}.dsh-mobile-control__trigger:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px}.dsh-mobile-control__trigger.is-rail{flex:0 0 auto;width:36px;height:36px;margin:8px 0 10px;padding:0;justify-content:center;gap:0;border-radius:50%}.dsh-mobile-control__trigger-icon{display:block;flex:none}.dsh-mobile-control__trigger-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dsh-mobile-control__manage-row{display:flex;justify-content:space-between;gap:8px;margin-top:10px}.dsh-mobile-control__manage{flex:1 1 0;min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:transparent;color:inherit;font:12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__devices{margin-top:10px;border:1px solid var(--dsw-alias-border-l2,#e1e5eb);border-radius:10px;padding:8px;max-height:220px;overflow-y:auto}.dsh-mobile-control__device-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px;margin:0}.dsh-mobile-control__device{display:flex;align-items:center;gap:8px;padding:6px 2px}.dsh-mobile-control__device + .dsh-mobile-control__device{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__device-label{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.dsh-mobile-control__device-meta{flex:none;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;white-space:nowrap}.dsh-mobile-control__device-revoke{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-state-error-primary,#dc2626);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#dc2626);font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__ws-paths{margin:10px 0 0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__ws-paths-list{margin:0 0 8px;padding:0;list-style:none}.dsh-mobile-control__ws-paths-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px}.dsh-mobile-control__ws-paths-item{display:flex;align-items:center;gap:8px;padding:6px 0}.dsh-mobile-control__ws-paths-item + .dsh-mobile-control__ws-paths-item{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-item code{flex:1 1 0;min-width:0;overflow:hidden;font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__ws-paths-remove{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:8px;background:transparent;color:inherit;font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__trigger,.dsh-mobile-control__diagnostic-entry{position:relative}.dsh-mobile-control__ws-dot{position:absolute;top:2px;right:2px;z-index:1;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--dsw-alias-state-error-primary,#dc2626);color:#fff;font:650 11px/16px system-ui;text-align:center;cursor:pointer}.dsh-mobile-control__ws-dot::after{content:'';position:absolute;inset:-5px}.dsh-mobile-control__ws-sr-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.dsh-mobile-control__ws-paths-row{display:flex;gap:8px}.dsh-mobile-control__ws-paths-row .dsh-mobile-control__primary{width:auto;flex:none;padding:9px 14px;border-radius:10px}.dsh-mobile-control__ws-paths-group{padding:6px 0}.dsh-mobile-control__ws-paths-group + .dsh-mobile-control__ws-paths-group{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-group-head{display:flex;align-items:center;gap:8px}.dsh-mobile-control__ws-count{flex:none;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-state-business-tertiary,#e8f0ff);color:var(--dsw-alias-label-primary,#1d4ed8);font:650 11px/1.6 system-ui}.dsh-mobile-control__ws-paths-item.is-child{padding-left:12px}.dsh-mobile-control__ws-paths-group-head .dsh-mobile-control__primary,.dsh-mobile-control__ws-paths-item .dsh-mobile-control__primary{width:auto;flex:none;min-height:36px;padding:6px 12px;border-radius:10px}.dsh-mobile-control__ws-paths-row input{flex:1 1 0;min-width:0;box-sizing:border-box;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__ws-paths-row button{flex:none}.dsh-mobile-control__ws-paths-detected-title{margin:0 0 2px;font:600 12px/1.4 system-ui}.dsh-mobile-control__ws-paths-advanced{margin-top:8px}.dsh-mobile-control__ws-paths-advanced summary{cursor:pointer;color:var(--dsw-alias-label-secondary,#606873);font:12px/1.4 system-ui;user-select:none}.dsh-mobile-control__ws-paths-advanced summary:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px;border-radius:4px}.dsh-mobile-control__ws-paths-advanced[open] summary{margin-bottom:6px}.dsh-mobile-control__ws-paths-advanced .dsh-mobile-control__status{margin:6px 0 0}
+.dsh-mobile-control__manage-row{display:flex;justify-content:space-between;gap:8px;margin-top:10px}.dsh-mobile-control__manage{flex:1 1 0;min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:transparent;color:inherit;font:12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__devices{margin-top:10px;border:1px solid var(--dsw-alias-border-l2,#e1e5eb);border-radius:10px;padding:8px;max-height:220px;overflow-y:auto}.dsh-mobile-control__device-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px;margin:0}.dsh-mobile-control__device{display:flex;align-items:flex-start;gap:8px;padding:7px 2px}.dsh-mobile-control__device + .dsh-mobile-control__device{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__device-info{display:flex;flex:1 1 0;min-width:0;flex-direction:column;gap:2px}.dsh-mobile-control__device-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.dsh-mobile-control__device-meta{min-width:0;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}.dsh-mobile-control__device-revoke{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-state-error-primary,#dc2626);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#dc2626);font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__ws-paths{margin:10px 0 0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__ws-paths-list{margin:0 0 8px;padding:0;list-style:none}.dsh-mobile-control__ws-paths-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px}.dsh-mobile-control__ws-paths-item{display:flex;align-items:center;gap:8px;padding:6px 0}.dsh-mobile-control__ws-paths-item + .dsh-mobile-control__ws-paths-item{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-item code{flex:1 1 0;min-width:0;overflow:hidden;font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__ws-paths-remove{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:8px;background:transparent;color:inherit;font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__trigger,.dsh-mobile-control__diagnostic-entry{position:relative}.dsh-mobile-control__ws-dot{position:absolute;top:2px;right:2px;z-index:1;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--dsw-alias-state-error-primary,#dc2626);color:#fff;font:650 11px/16px system-ui;text-align:center;cursor:pointer}.dsh-mobile-control__ws-dot::after{content:'';position:absolute;inset:-5px}.dsh-mobile-control__ws-sr-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.dsh-mobile-control__ws-paths-row{display:flex;gap:8px}.dsh-mobile-control__ws-paths-row .dsh-mobile-control__primary{width:auto;flex:none;padding:9px 14px;border-radius:10px}.dsh-mobile-control__ws-paths-group{padding:6px 0}.dsh-mobile-control__ws-paths-group + .dsh-mobile-control__ws-paths-group{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-group-head{display:flex;align-items:center;gap:8px}.dsh-mobile-control__ws-count{flex:none;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-state-business-tertiary,#e8f0ff);color:var(--dsw-alias-label-primary,#1d4ed8);font:650 11px/1.6 system-ui}.dsh-mobile-control__ws-paths-item.is-child{padding-left:12px}.dsh-mobile-control__ws-paths-group-head .dsh-mobile-control__primary,.dsh-mobile-control__ws-paths-item .dsh-mobile-control__primary{width:auto;flex:none;min-height:36px;padding:6px 12px;border-radius:10px}.dsh-mobile-control__ws-paths-row input{flex:1 1 0;min-width:0;box-sizing:border-box;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__ws-paths-row button{flex:none}.dsh-mobile-control__ws-paths-detected-title{margin:0 0 2px;font:600 12px/1.4 system-ui}.dsh-mobile-control__ws-paths-advanced{margin-top:8px}.dsh-mobile-control__ws-paths-advanced summary{cursor:pointer;color:var(--dsw-alias-label-secondary,#606873);font:12px/1.4 system-ui;user-select:none}.dsh-mobile-control__ws-paths-advanced summary:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px;border-radius:4px}.dsh-mobile-control__ws-paths-advanced[open] summary{margin-bottom:6px}.dsh-mobile-control__ws-paths-advanced .dsh-mobile-control__status{margin:6px 0 0}
 @media (max-width:359px){.dsh-mobile-control__provider{min-height:68px}}@media (prefers-reduced-motion:reduce){.dsh-mobile-control__provider,.dsh-mobile-control__cpolar-connect{transition:none}.dsh-mobile-control__diagnostic-summary.is-running .dsh-mobile-control__diagnostic-summary-icon::before,.dsh-mobile-control__diagnostic-checks{animation:none}}
 
 .dsh-mobile-control__origin-setup{margin:0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__origin-setup[hidden],.dsh-mobile-control__origin-setup [hidden]{display:none}
@@ -5500,7 +5614,7 @@ export function apply(ctx: ClientContext): void {
     let removeModuleSettings: () => void = () => undefined
     if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
       removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-      name: 'settings.general.item', id: 'dsh-mobile-apple-client-modules', order: 120,
+      name: 'settings.general.item', id: 'yuyuan-host-client-modules', order: 120,
     }, () => createElement(ClientModuleSettingsRow, { scope: desktopAdmin ? 'computer' : 'device', locale: selectedMobileControlLocale() })))
     }
     if (!desktopAdmin) {
@@ -5510,16 +5624,16 @@ export function apply(ctx: ClientContext): void {
           name: 'settings.general.item', id: 'font-size', order: 11, priority: -1,
         }, () => createElement(MobileFontSizeRow, { preference: localFont.preference, locale: selectedMobileControlLocale() }))
         const removeDisplayScale = ctx.slots.register({
-          name: 'settings.general.item', id: 'dsh-mobile-apple-display-scale', order: 12,
+          name: 'settings.general.item', id: 'yuyuan-host-display-scale', order: 12,
         }, () => createElement(MobileDisplayScaleRow, { locale: selectedMobileControlLocale() }))
         const removeSwitchComputer = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-apple-switch-computer',
+          id: 'yuyuan-host-switch-computer',
           order: 100,
         }, MobileSwitchComputerRow)
         const removeTaskNotifications = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-apple-task-notifications',
+          id: 'yuyuan-host-task-notifications',
           order: 110,
         }, MobileTaskNotificationRow)
         return () => { removeTaskNotifications(); removeSwitchComputer(); removeDisplayScale(); removeFontSize() }
@@ -5534,7 +5648,7 @@ export function apply(ctx: ClientContext): void {
       const control = installControl()
       const triggerLocale = selectedMobileControlLocale()
       const t = controlTranslator(triggerLocale)
-      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'dsh-mobile-apple' }, ({ wide }) => createElement('button', {
+      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'yuyuan-host' }, ({ wide }) => createElement('button', {
         'aria-expanded': control.isOpen(),
         'aria-controls': CONTROL_PANEL_ID,
         'aria-label': t('mobileAccess'),

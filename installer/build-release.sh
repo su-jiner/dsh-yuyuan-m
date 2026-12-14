@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 VERSION=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
-NAME=dsh-mobile-apple
+NAME=yuyuan-host
 DIST="$ROOT/dist"
 STAGE="$DIST/stage"
 OUT="$DIST/release"
