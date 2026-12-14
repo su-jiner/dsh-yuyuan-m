@@ -24,6 +24,9 @@ import { collectConnectionDiagnostics, hasCompetingRemoteChannelBoot } from './d
 import { buildMobileGuide, type MobileGuideState } from './mobile-guide.js'
 import { createVpsUninstallScript, deployVps, fetchVpsHostKeys, parseVpsDeploymentInput, uninstallVps } from './vps-deploy.js'
 import { TaskEventHub, watchTaskCompletions } from './task-events.js'
+import { MetasteerAccountError, MetasteerAccountManager } from './metasteer-account.js'
+import { DSH_MOBILE_VERSION } from './version.js'
+import * as QRCode from 'qrcode'
 import {
   FollowingMobileAccessRuntime,
   JsonMobileAccessControlStore,
@@ -34,6 +37,7 @@ import { MobileAccessGateway, ClientModuleConflictError } from './gateway.js'
 import { ClientModulePreferenceStore } from './client-module-preferences.js'
 import { createMobileAccessService, MobileExtensionError, type MobileAccessService } from './extensions.js'
 import { installControlBridge } from './control-bridge.js'
+import { installIntegrations } from './integration-bridge.js'
 import { listComputerImages, readComputerImage } from './computer-images.js'
 import {
   HttpError,
@@ -83,6 +87,7 @@ import { OriginController } from './origin-proxy.js'
 import { PluginReleaseManager, releaseProfileDirectory } from './release-update.js'
 import { installMobileFileLogger } from './file-logger.js'
 import { loadOrCreateInstallationId } from './installation-id.js'
+import { migrateLegacyStateDirectory } from './state-migration.js'
 import { withInstallationIdentity } from './gateway-identity.js'
 import {
   configuredRemoteProvider,
@@ -109,10 +114,10 @@ import {
 import { prepareManagedLanSetup, type ManagedLanSetupResult } from './lan-setup.js'
 
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export const name = 'dsh-mobile-apple'
+export const name = 'yuyuan-host'
 
-/** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. */
-export const inject = ['webServer', 'commands', 'connection']
+/** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
+export const inject = ['webServer', 'commands', 'connection', 'tools', 'llm', 'subagents', 'systemPrompt', 'agents', 'sessionProjections', 'workspaceRegistry']
 
 /** Run cleanup steps in ownership order and report every failure after all steps settle. */
 export async function settleCleanupSteps(steps: readonly (() => void | Promise<void>)[]): Promise<void> {
@@ -476,6 +481,17 @@ function remoteControlPayload(
 
 /** Mount the resident control route and its optional authenticated LAN gateway. */
 async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
+  // 0.1 renamed the package and moved its state to `~/.dsh/yuyuan-host`.
+  // Copy the pre-0.1 directory before anything reads setup/devices from it,
+  // otherwise every already-paired phone would silently disappear. The path is
+  // optional in embedders, so skip rather than crash when it is absent.
+  const configuredStateFile = typeof config.stateFile === 'string' && config.stateFile !== '' ? config.stateFile : undefined
+  const stateMigration = configuredStateFile === undefined
+    ? { migrated: false as const }
+    : await migrateLegacyStateDirectory(dirname(configuredStateFile)).catch(error => {
+      ctx.logger('dsh-mobile').error('state directory migration failed: %o', error)
+      return { migrated: false as const }
+    })
   const dshVersion = installedDshVersion()
   const loaded = await loadSetup(config)
   const mobileAccess: MobileAccessService = createMobileAccessService(ctx)
@@ -486,6 +502,12 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const logFile = await installMobileFileLogger(ctx, stateDirectory)
   const logger = ctx.logger('dsh-mobile')
   logger.info('logging initialized file=%s', logFile)
+  if (stateMigration.migrated) logger.info('state migrated from %s', stateMigration.from)
+  // 内置 dsh-context + dsh-agent-teams 插件（完整融入，功能和效果与独立安装一致）
+  const installedIntegrations = await installIntegrations(ctx, logger)
+  if (installedIntegrations.length > 0) {
+    logger.info('built-in integrations active: %o', installedIntegrations)
+  }
   // Completed root turns fan out to every live mobile gateway, whose phones
   // render the notification text locally. One subscription serves all paths.
   const taskEventHub = new TaskEventHub()
@@ -515,6 +537,20 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   // FRP registration and unpinned public pairing share the persisted installation
   // identity; CA-backed entries keep their certificate fingerprint.
   const frpIdentity = await loadOrCreateInstallationId(join(stateDirectory, 'installation-id'))
+  const p2pLocalOrigin = `http://127.0.0.1:${String(ctx.webServer.port)}`
+  const p2pUpstreamAuthUrl = upstreamAuthenticatedUrl(ctx, new URL(p2pLocalOrigin))
+  const metasteerAccount = new MetasteerAccountManager({
+    stateFile: join(stateDirectory, 'metasteer-account.json'),
+    instanceId: frpIdentity,
+    version: DSH_MOBILE_VERSION,
+    localOrigin: p2pLocalOrigin,
+    ...(p2pUpstreamAuthUrl === undefined ? {} : { upstreamAuthenticatedUrl: p2pUpstreamAuthUrl }),
+  })
+  try {
+    await metasteerAccount.initialize()
+  } catch (error) {
+    logger.warn('Metasteer account state could not be restored: %s', error instanceof Error ? error.message : String(error))
+  }
   // Public entries serve no pairing CA, so their new pairings can use this
   // installation's random identity while legacy credentials retain their ID.
   const remoteInstanceId = loaded.kind === 'managed' ? frpIdentity : loaded.config.instanceId ?? frpIdentity
@@ -528,7 +564,22 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   await caddyConfig.initialize()
   const cloudflaredTunnel = new CloudflaredTunnelStore(join(remoteDirectory, 'cloudflared'), stateDirectory)
   await cloudflaredTunnel.initialize()
-  const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess)
+  const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess, async () => {
+    // 手机端的「外出继续连接」必须先问电脑：FRP/远程通道是否真的 ready，
+    // 账号是否下发了可用的 P2P 能力。没就绪就不弹，不再凭本地状态假设。
+    const account = await metasteerAccount.status().catch(() => undefined)
+    const frp = remoteControllers.frp.status()
+    return {
+      ...(frp === undefined ? {} : {
+        frp: {
+          enabled: (frp as { enabled?: boolean }).enabled === true,
+          state: String((frp as { state?: string }).state ?? 'off'),
+          ...((frp as { origin?: string }).origin === undefined ? {} : { origin: (frp as { origin?: string }).origin }),
+        },
+      }),
+      ...((account as { p2p?: unknown } | undefined)?.p2p === undefined ? {} : { p2p: (account as { p2p?: unknown }).p2p }),
+    }
+  })
   const unregisterBuiltin = mobileAccess.registerExtension({
     schemaVersion: 1,
     id: 'computer-images',
@@ -802,16 +853,38 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     originConfig.status(),
     caddyComponent.status(),
   ), originMode: originController.mode(), caddyConfiguration: caddyConfig.status(), caddyState: caddyController.status() })
-  const lanPayload = (): Record<string, unknown> => ({
-    ...(loaded.kind === 'unconfigured' ? {
-      configured: preparedLanSetup !== undefined,
-      restartRequired: preparedLanSetup !== undefined,
-    } : {}),
-    running: lanController.isRunning(),
-    origin: lanGateway?.address().origin,
-    ...(preparedLanSetup === undefined ? {} : { pendingOrigin: preparedLanSetup.origin }),
-    ...(lanGateway === undefined ? {} : { extensions: lanGateway.extensionStatus() }),
-  })
+  const lanPayload = (): Record<string, unknown> => {
+    const gatewayAddress = lanGateway?.address()
+    const port = gatewayAddress?.port
+    const primaryOrigin = gatewayAddress?.origin
+    const localOrigin = port === undefined ? undefined : `https://127.0.0.1:${String(port)}`
+    let lanOrigin: string | undefined
+    if (primaryOrigin !== undefined) {
+      try {
+        const host = new URL(primaryOrigin).hostname
+        if (host !== '127.0.0.1' && host !== 'localhost' && host !== '0.0.0.0' && host !== '[::1]') {
+          lanOrigin = primaryOrigin
+        } else if (loaded.kind === 'managed' && port !== undefined) {
+          const network = selectLanNetwork(undefined, loaded.setup.networkInterface)
+          lanOrigin = `https://${network.address}:${String(port)}`
+        }
+      } catch {
+        // A malformed/absent origin must never break the status card.
+      }
+    }
+    return {
+      ...(loaded.kind === 'unconfigured' ? {
+        configured: preparedLanSetup !== undefined,
+        restartRequired: preparedLanSetup !== undefined,
+      } : {}),
+      running: lanController.isRunning(),
+      ...(primaryOrigin === undefined ? {} : { origin: primaryOrigin }),
+      ...(localOrigin === undefined ? {} : { localOrigin }),
+      ...(lanOrigin === undefined ? {} : { lanOrigin }),
+      ...(preparedLanSetup === undefined ? {} : { pendingOrigin: preparedLanSetup.origin }),
+      ...(lanGateway === undefined ? {} : { extensions: lanGateway.extensionStatus() }),
+    }
+  }
   const lanSetupPayload = async (): Promise<Record<string, unknown>> => {
     if (loaded.kind !== 'unconfigured' || preparedLanSetup !== undefined) return lanPayload()
     const networks = availableLanNetworks()
@@ -872,6 +945,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           }
         }
       : undefined
+    const accountView = await metasteerAccount.status().catch(() => undefined)
     return collectConnectionDiagnostics({
       dshVersion,
       competingRemoteChannelBoot: hasCompetingRemoteChannelBoot(ctx.webServer.collectIndexInjections?.() ?? []),
@@ -890,6 +964,14 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         ...(remote.origin === undefined ? {} : { origin: remote.origin }),
         ...(remote.errorCode === undefined ? {} : { errorCode: remote.errorCode }),
       },
+      ...(accountView === undefined ? {} : {
+        account: {
+          status: accountView.status,
+          hostOnline: accountView.hostOnline,
+          sessions: accountView.connection?.sessions ?? 0,
+          relaySessions: accountView.connection?.relaySessions ?? 0,
+        },
+      }),
     }, pinnedFrpProbe === undefined ? {} : { remote: pinnedFrpProbe }) as unknown as Record<string, unknown>
   }
 
@@ -1024,6 +1106,47 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
             throw new HttpError(409, 'lan_setup_failed')
           }
           sendJson(response, 200, await lanSetupPayload(), false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/status` && request.method === 'GET') {
+          const account = await metasteerAccount.status()
+          const qrSvg = account.status === 'pending' && typeof account.qrPayload === 'string'
+            ? await QRCode.toString(account.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' })
+            : undefined
+          sendJson(response, 200, qrSvg === undefined ? account : { ...account, qrSvg }, false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/start` && request.method === 'POST') {
+          // Endpoint resolution is sealed inside the plugin package. The request
+          // body no longer carries a user-editable account-server address.
+          await readJsonObject(request, 4096)
+          try {
+            const started = await metasteerAccount.start()
+            const qrSvg = await QRCode.toString(started.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' })
+            sendJson(response, 200, { ...started, qrSvg }, false)
+          } catch (error) {
+            if (error instanceof MetasteerAccountError) throw new HttpError(error.status >= 400 && error.status <= 599 ? error.status : 400, error.code)
+            throw error
+          }
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/poll` && request.method === 'POST') {
+          try {
+            sendJson(response, 200, await metasteerAccount.poll(), false)
+          } catch (error) {
+            if (error instanceof MetasteerAccountError) throw new HttpError(error.status >= 400 && error.status <= 599 ? error.status : 400, error.code)
+            throw error
+          }
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/cancel` && request.method === 'POST') {
+          await readJsonObject(request, 1024)
+          sendJson(response, 200, await metasteerAccount.cancel(), false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/logout` && request.method === 'POST') {
+          await readJsonObject(request, 1024)
+          sendJson(response, 200, await metasteerAccount.logout(), false)
           return
         }
         if (request.method === 'GET' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/control`) {
@@ -1212,7 +1335,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/frp/configure`) {
           const body = await readJsonObject(request, 4096) as Record<string, unknown>
           await remoteProviders.mutate(async () => {
-            // Apple edition: the UI posts only serverAddress/serverPort/token/
+            // This build: the UI posts only serverAddress/serverPort/token/
             // remotePort with __simple=true; derive attach + self-signed TLS.
             await frpConfig.configure(body.__simple === true ? buildSimpleFrpSettings(body) : body)
             if (remoteControllers.frp.status().enabled) await remoteControllers.frp.reconnect()
@@ -1506,6 +1629,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
             if (failures.length > 0) throw new AggregateError(failures, 'remote provider cleanup failed')
           },
           () => lanController.close(),
+          () => metasteerAccount.close(),
           () => mobileAccess.stopLocal(),
           unregisterBuiltin,
         ])
@@ -1527,6 +1651,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           if (failures.length > 0) throw new AggregateError(failures, 'remote provider cleanup failed')
         },
         () => lanController.close(),
+        () => metasteerAccount.close(),
         () => mobileAccess.stopLocal(),
         unregisterBuiltin,
       ])

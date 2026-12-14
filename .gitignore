@@ -26,3 +26,5 @@ apps/mobile/store/ios/
 tmp-dsh-web.log
 tmp-dsh-web.err.log
 /Temp/
+
+dist/

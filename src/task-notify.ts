@@ -231,18 +231,20 @@ export function readSessionLabel(title: unknown): string {
 
 /** Whether the document currently shows a card that waits for user input. */
 export function hasPendingInputQuestion(root: ParentNode): boolean {  if (typeof root.querySelector !== 'function') return false
-  return root.querySelector('[data-question-key],[data-plan-review-key]') !== null
+  return root.querySelector('[data-question-key],[data-plan-review-key],[data-approval-key]') !== null
 }
 
 /** Stable key of the waiting input card, when the DOM exposes one. */
 export function pendingInputQuestionKey(root: ParentNode): string | undefined {
   if (typeof root.querySelector !== 'function') return undefined
-  const card = root.querySelector('[data-question-key],[data-plan-review-key]') as {
+  const card = root.querySelector('[data-question-key],[data-plan-review-key],[data-approval-key]') as {
     getAttribute?: (name: string) => string | null
   } | null
   const getAttribute = card?.getAttribute
   if (typeof getAttribute !== 'function') return undefined
-  const key = getAttribute.call(card, 'data-question-key') ?? getAttribute.call(card, 'data-plan-review-key')
+  const key = getAttribute.call(card, 'data-question-key')
+    ?? getAttribute.call(card, 'data-plan-review-key')
+    ?? getAttribute.call(card, 'data-approval-key')
   if (key === null || key === '') return undefined
   return key
 }

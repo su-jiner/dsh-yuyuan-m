@@ -478,9 +478,17 @@ export async function issueServerCertificate(
 
 /** Sign and atomically install a server leaf for the interface's current address. */
 export async function refreshManagedServerCertificate(setup: ManagedSetup, address: string): Promise<void> {
+  // The managed listener binds 0.0.0.0, so the same certificate must cover the
+  // LAN address used by other devices and the loopback address used by this
+  // machine's browser. Without 127.0.0.1 the desktop browser would see a
+  // hostname mismatch even though the listener is reachable.
   await issueServerCertificate(
     { caCertFile: setup.tls.caCertFile, caKeyFile: setup.tls.caKeyFile },
-    { commonName: 'DeepSeek Harness Mobile', ipAddresses: [address] },
+    {
+      commonName: 'DeepSeek Harness Mobile',
+      ipAddresses: [address, '127.0.0.1'],
+      dnsNames: ['localhost'],
+    },
     { certFile: setup.tls.certFile, keyFile: setup.tls.keyFile },
   )
 }
@@ -494,11 +502,18 @@ export async function materializeManagedSetup(
   await refreshManagedServerCertificate(setup, network.address)
   const ca = new X509Certificate(await readFile(setup.tls.caCertFile, 'utf8'))
   return {
-    publicOrigin: `https://${network.address}:${String(setup.listenPort)}`,
+    // Accept both the LAN authority and the loopback authority. The listener
+    // binds every interface, so the desktop browser and other devices reach the
+    // same gateway; the first authority is the primary LAN origin.
+    publicAuthorities: [
+      `${network.address}:${String(setup.listenPort)}`,
+      `127.0.0.1:${String(setup.listenPort)}`,
+    ],
     // Bind every interface (0.0.0.0) so both the LAN address and 127.0.0.1 work;
     // the advertised origin above still names the real LAN address.
     listenHost: '0.0.0.0',
-    allowedCidrs: parseAdditionalTrustedNetworks([network.cidr, ...(setup.extraAllowedCidrs ?? [])]),
+    listenPort: setup.listenPort,
+    allowedCidrs: parseAdditionalTrustedNetworks(['127.0.0.0/8', network.cidr, ...(setup.extraAllowedCidrs ?? [])]),
     instanceId: ca.fingerprint256.replaceAll(':', '').toLowerCase(),
     pairingCaFile: setup.tls.caCertFile,
     tls: {

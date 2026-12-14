@@ -585,9 +585,11 @@ body:has(.dshm-shell) :is(input,textarea,[contenteditable=true],[contenteditable
 .dshm-shell [class*="_body"]{max-width:100%;overflow-wrap:anywhere}
 @media(max-width:420px){.dshm-shell [data-context-fields]>*{display:grid;grid-template-columns:1fr!important;gap:4px}.dshm-shell [class*="_ioSection"]{grid-template-columns:1fr!important}}
 @media(max-width:600px){
-.dshm-shell [data-question-key],.dshm-shell [data-plan-review-key]{box-sizing:border-box;width:100%;height:auto!important;min-width:0;flex:none!important;align-self:flex-end;padding:6px max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-right))!important}
-.dshm-shell [data-question-key]>section,.dshm-shell [data-plan-review-key]>section{width:100%;height:auto!important;min-height:0!important;max-width:none!important;max-height:min(68dvh,520px)!important;border-radius:16px!important}
-.dshm-shell [data-question-scroll],.dshm-shell [data-plan-review-scroll]{flex:0 1 auto!important;min-height:0!important;max-height:min(42dvh,360px)!important;overscroll-behavior:contain;scroll-padding-bottom:12px}
+.dshm-shell [data-question-key],.dshm-shell [data-plan-review-key],.dshm-shell [data-approval-key]{box-sizing:border-box;width:100%;height:auto!important;min-width:0;flex:none!important;align-self:flex-end;padding:6px max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-right))!important}
+.dshm-shell [data-question-key]>section,.dshm-shell [data-plan-review-key]>section,.dshm-shell [data-approval-key]>div{width:100%;height:auto!important;min-height:0!important;max-width:none!important;max-height:min(68dvh,520px)!important;border-radius:16px!important}
+.dshm-shell [data-question-scroll],.dshm-shell [data-plan-review-scroll],.dshm-shell [data-approval-scroll]{flex:0 1 auto!important;min-height:0!important;max-height:min(42dvh,360px)!important;overscroll-behavior:contain;scroll-padding-bottom:12px}
+.dshm-shell [data-approval-key] [class*="_actionRow"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;padding:6px 12px 10px!important}
+.dshm-shell [data-approval-key] [class*="_actionRow"] button{width:100%;min-height:44px}
 .dshm-shell [data-question-key]>section>header{display:flex!important;visibility:visible!important;flex:none!important;gap:8px!important;padding:12px 8px 4px 14px!important}
 .dshm-shell [data-question-key]>section>header h2{min-width:0;overflow-wrap:anywhere;font-size:16px!important;line-height:22px!important}
 .dshm-shell [data-question-key]>section>header button{min-width:40px;min-height:40px}
@@ -599,6 +601,15 @@ body:has(.dshm-shell) :is(input,textarea,[contenteditable=true],[contenteditable
 .dshm-shell [data-plan-review-key]>section>div:last-child>div:last-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px!important}
 .dshm-shell [data-plan-review-key]>section>div:last-child>div:last-child>button:first-child{grid-column:1/-1}
 .dshm-shell [data-plan-review-key]>section>div:last-child button{width:100%;min-height:44px}
+/* GoalBar 与待办面板：目标文案允许换行，操作按钮保持 44px 触控；待办列表限高独立滚动。 */
+.dshm-shell [data-goal-bar]{box-sizing:border-box;width:100%;min-width:0;max-width:100%;flex:none;align-self:stretch}
+.dshm-shell [data-goal-bar]>div{box-sizing:border-box;width:100%;height:auto!important;min-width:0;min-height:40px;flex-wrap:wrap;padding:6px max(8px,env(safe-area-inset-left)) 6px max(8px,env(safe-area-inset-right))!important}
+.dshm-shell [data-goal-bar] [class*="_objective"]{flex:1 1 100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:20px}
+.dshm-shell [data-goal-bar] [class*="_actions"]{flex:none;gap:6px!important;margin-left:auto}
+.dshm-shell [data-goal-bar] button{min-width:44px;min-height:44px;touch-action:manipulation}
+.dshm-shell [data-testid="todo-panel"]{box-sizing:border-box;width:100%;max-width:100%;max-height:min(38dvh,300px);overflow:hidden}
+.dshm-shell [data-testid="todo-panel"] [class*="_body"],[data-testid="todo-panel"] [class*="_list"]{min-height:0;max-height:calc(min(38dvh,300px) - 44px);overflow-y:auto;overscroll-behavior:contain}
+.dshm-shell [data-testid="todo-panel"] button{min-height:40px}
 }
 @media(min-width:900px){
 .dshm-shell{grid-template-columns:auto minmax(0,1fr)}

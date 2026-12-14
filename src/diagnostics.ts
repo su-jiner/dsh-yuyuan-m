@@ -18,6 +18,7 @@ export type DiagnosticReason =
   | 'remote-off' | 'remote-ready' | 'remote-origin-ready' | 'remote-rate-limited' | 'remote-fake-ip' | 'remote-unreachable'
   | 'remote-needs-login' | 'remote-connecting' | 'remote-controller-error'
   | 'competing-remote-channel'
+  | 'account-linked' | 'account-offline' | 'account-disconnected' | 'account-pending'
   | 'phone-network-unknown'
 
 export interface DiagnosticFacts {
@@ -26,6 +27,7 @@ export interface DiagnosticFacts {
   readonly interfaceName?: string
   readonly endpointSuffix?: string
   readonly controllerCode?: string
+  readonly sessions?: number
   /** The reachability answer came from the machine's configured relay egress. */
   readonly viaProxy?: boolean
 }
@@ -61,6 +63,12 @@ export interface DiagnosticSnapshot {
     readonly state: string
     readonly origin?: string
     readonly errorCode?: string
+  }
+  readonly account?: {
+    readonly status: 'disconnected' | 'pending' | 'connected' | 'expired'
+    readonly hostOnline: boolean
+    readonly sessions: number
+    readonly relaySessions: number
   }
 }
 
@@ -145,7 +153,7 @@ const REMOTE_ERROR_GUIDANCE: Readonly<Record<string, string>> = Object.freeze({
   frp_remote_port_in_use: '公网入口端口被其他代理占用：改用其他入口端口后重新连接。',
   frp_proxy_start_failed: '查看 frps 日志与 allowPorts，确认它能接受该代理名和入口端口。',
   frp_discovery_mismatch: '公开域名连接到了另一台电脑，请核对 Caddy 与 frps 配置。',
-  frp_discovery_invalid: '公开域名返回了非 DSH Mobile 响应。',
+  frp_discovery_invalid: '公开域名返回了非驭元主机响应。',
   frp_stopped: '点击“重新连接”。',
   frp_exited: '检查 VPS 配置后重新连接；仍失败时复制诊断报告。',
   gateway_start_failed: '确认 DSH 正在运行后重新连接。',
@@ -514,14 +522,14 @@ export async function collectConnectionDiagnostics(
     'ok',
     'versions-current',
     '版本兼容',
-    `插件 ${DSH_MOBILE_VERSION}，DSH ${snapshot.dshVersion}，Android App 最低 ${MINIMUM_ANDROID_APP_VERSION}。`,
+    `插件 ${DSH_MOBILE_VERSION}，DSH ${snapshot.dshVersion}，客户端 App 最低 ${MINIMUM_ANDROID_APP_VERSION}。`,
   ))
 
   if (snapshot.competingRemoteChannelBoot === true) {
     checks.push(check(
       'remote-plugin-conflict', 'warning', 'competing-remote-channel', '第三方远程插件',
       '检测到另一套远程请求通道脚本；手机页面可能进入该插件自己的配对流程。',
-      '在电脑端关闭 dsh-remote-web-ui 的远程访问后刷新，再使用 DSH Mobile 当前二维码配对；不要混用两种配对码。',
+      '在电脑端关闭 dsh-remote-web-ui 的远程访问后刷新，再使用驭元主机当前二维码配对；不要混用两种配对码。',
     ))
   }
 
@@ -557,6 +565,26 @@ export async function collectConnectionDiagnostics(
     checks.push(check('firewall', 'warning', 'firewall-missing', 'Windows 防火墙', '未找到完整的局域网放行规则。', '以管理员身份重新运行 dsh-mobile setup。'))
   } else if (firewall.state === 'unknown') {
     checks.push(check('firewall', 'info', 'firewall-unknown', 'Windows 防火墙', '系统未允许插件读取防火墙状态。', '若手机找不到电脑，以管理员身份重新运行 setup。'))
+  }
+
+  if (snapshot.account !== undefined && snapshot.account.status === 'connected') {
+    if (snapshot.account.hostOnline) {
+      checks.push(check('account', 'ok', 'account-linked', '账号直连',
+        `Host 已绑定账号，P2P 在线 · ${String(snapshot.account.sessions)} 个活动会话。`, undefined,
+        { sessions: snapshot.account.sessions }))
+    } else {
+      checks.push(check('account', 'warning', 'account-offline', '账号直连',
+        'Host 已绑定账号，但 P2P 信令尚未连接。',
+        '打开账号页刷新状态，并检查服务端地址与网络。', { sessions: snapshot.account.sessions }))
+    }
+  } else if (snapshot.account !== undefined && snapshot.account.status === 'pending') {
+    checks.push(check('account', 'info', 'account-pending', '账号直连',
+      '正在等待手机确认一次性设备授权码。',
+      '用同一账号的手机扫码，或打开确认页输入授权码。'))
+  } else {
+    checks.push(check('account', 'info', 'account-disconnected', '账号直连',
+      '这台 Host 尚未登录账号。',
+      '打开账号页生成二维码，用同一账号的手机扫码后即可直连。'))
   }
 
   if (!snapshot.remote.running || snapshot.remote.state === 'off') {
@@ -645,7 +673,7 @@ export async function collectConnectionDiagnostics(
     : checks.some(entry => entry.status === 'warning') ? 'attention' : 'ok'
   const summary = overall === 'ok' ? '连接基础检查正常。' : overall === 'attention' ? '发现需要留意的项目。' : '发现会影响连接的问题。'
   const report = [
-    'DSH Mobile 诊断报告',
+    '驭元主机诊断报告',
     `生成时间: ${new Date().toISOString()}`,
     `版本: plugin=${DSH_MOBILE_VERSION}; dsh=${snapshot.dshVersion}; min-app=${MINIMUM_ANDROID_APP_VERSION}`,
     `LAN: ${snapshot.lan.running ? 'on' : 'off'}; endpoint=${maskLanOrigin(snapshot.lan.origin)}`,

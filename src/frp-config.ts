@@ -385,7 +385,7 @@ export function createFrpcToml(
  * Minimal Apple-edition FRP input: the user only supplies their already-running
  * frps control endpoint and the public port they want. Everything else (the
  * attach mode, the gateway-terminated self-signed TLS ingress, and the public
- * HTTPS origin) is derived automatically, because the Apple edition never
+ * HTTPS origin) is derived automatically, because this build never
  * deploys a frps / Caddy / public-CA cert on the VPS.
  *
  * `remotePort` may be left blank/0 to let the resolved default entry port be

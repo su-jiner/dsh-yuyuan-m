@@ -5,7 +5,8 @@ import { DESKTOP_ADMIN_HEADER, DESKTOP_ADMIN_MARKER, isLocalAdminHostname } from
 export const DEVICE_COOKIE = 'dsh_ma_device'
 export const SESSION_COOKIE = 'dsh_ma_session'
 export const CSRF_COOKIE = 'dsh_ma_csrf'
-export const CSRF_HEADER = 'x-dsh-mobile-csrf'
+export const CSRF_HEADER = 'x-yuyuan-mobile-csrf'
+export const LEGACY_CSRF_HEADER = 'x-dsh-mobile-csrf'
 export const LOCAL_ADMIN_PREFIX = '/api/mobile-access'
 export const AUTH_PREFIX = '/mobile-access'
 export const WS_PATHS = new Set([

@@ -178,6 +178,19 @@ export type {
   RemoteProviderStatus,
 } from './remote.js'
 export {
+  MetasteerAccountError,
+  MetasteerAccountManager,
+  MetasteerHostLink,
+} from './metasteer-account.js'
+export type {
+  MetasteerAccountConnection,
+  MetasteerAccountHost,
+  MetasteerAccountStart,
+  MetasteerAccountState,
+  MetasteerAccountUser,
+  MetasteerAccountView,
+} from './metasteer-account.js'
+export {
   TASK_EVENT_DEBOUNCE_MS,
   TaskEventHub,
   watchTaskCompletions,

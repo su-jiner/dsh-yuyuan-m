@@ -71,7 +71,7 @@ export function renderClientModuleRecoveryScript(locale: AuthPageLocale): string
       const csrf = candidates[0].slice(candidates[0].indexOf('=') + 1)
       const response = await fetch('/mobile-access/client-modules', {
         method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
-        headers: { 'content-type': 'application/json', 'x-dsh-mobile-csrf': csrf },
+        headers: { 'content-type': 'application/json', 'x-yuyuan-mobile-csrf': csrf },
         body: JSON.stringify({ excludedClientModules: [] }),
       })
       if (!response.ok) throw new Error('recovery_failed')

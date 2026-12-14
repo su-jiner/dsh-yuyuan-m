@@ -8,6 +8,12 @@ export type HttpParserCode =
   | 'HPE_INVALID_HEADER_TOKEN'
   | 'HPE_INVALID_TRANSFER_ENCODING'
   | 'HPE_UNEXPECTED_CONTENT_LENGTH'
+  | 'HPE_INVALID_METHOD'
+  | 'HPE_INVALID_URL'
+  | 'HPE_INVALID_VERSION'
+  | 'HPE_INVALID_CONSTANT'
+  | 'ECONNRESET'
+  | 'EPIPE'
   | 'other'
 
 /** A rejected inbound HTTP message's public response and bounded diagnostic category. */
@@ -34,6 +40,12 @@ function safeParserCode(code: string | undefined): HttpParserCode {
     case 'HPE_INVALID_HEADER_TOKEN':
     case 'HPE_INVALID_TRANSFER_ENCODING':
     case 'HPE_UNEXPECTED_CONTENT_LENGTH':
+    case 'HPE_INVALID_METHOD':
+    case 'HPE_INVALID_URL':
+    case 'HPE_INVALID_VERSION':
+    case 'HPE_INVALID_CONSTANT':
+    case 'ECONNRESET':
+    case 'EPIPE':
       return code
     default:
       return 'other'

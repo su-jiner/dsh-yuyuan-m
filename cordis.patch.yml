@@ -17,18 +17,14 @@
       name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
       disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
 
-    - id: dsh-mobile-apple
-      name: dsh-mobile-apple
+    - id: yuyuan-host
+      name: yuyuan-host
       inject: [webServer, commands, connection]
       config:
-        stateFile: !!js dshHomePath('mobile-access-apple/devices.json')
-        controlFile: !!js dshHomePath('mobile-access-apple/control.json')
-        customCssFile: !!js dshHomePath('mobile-access-apple/mobile.css')
-        customScriptFile: !!js dshHomePath('mobile-access-apple/mobile.js')
+        stateFile: !!js dshHomePath('yuyuan-host/devices.json')
+        setupFile: !!js dshHomePath('yuyuan-host/setup.json')
+        controlFile: !!js dshHomePath('yuyuan-host/control.json')
+        customCssFile: !!js dshHomePath('yuyuan-host/mobile.css')
+        customScriptFile: !!js dshHomePath('yuyuan-host/mobile.js')
         initiallyEnabled: true
-        listenHost: 127.0.0.1
-        listenPort: 3453
-        allowedCidrs: [127.0.0.0/8]
-        tls:
-          mode: disabled
 

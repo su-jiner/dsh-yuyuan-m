@@ -14,8 +14,17 @@ interface StoredDevice {
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly lastSeenAt: number;
+  /** Human-readable hardware model reported at pairing time; older records omit it. */
+  readonly model?: string;
+  /** Client platform reported at pairing time (`ios`, `ipados`, `android`, `web`); older records omit it. */
+  readonly platform?: string;
   /** Native pairing identity bound to this credential; older records omit it. */
   readonly nativeInstanceId?: string;
+  /**
+   * Stable identity of the physical client install. Re-pairing the same app
+   * install updates this row instead of appending a duplicate device.
+   */
+  readonly clientInstance?: string;
   /** Legacy tombstone accepted on load; AccessController removes it during initialization. */
   readonly revokedAt?: number;
 }
@@ -113,6 +122,8 @@ interface DeviceSummary {
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly lastSeenAt: number;
+  readonly model?: string;
+  readonly platform?: string;
   readonly revokedAt?: number;
 }
 /** Fixed-window limiter whose attacker-controlled key table is itself bounded. */
@@ -163,9 +174,19 @@ export declare class AccessController {
   /** Limit invalid guesses by peer without letting them consume a valid one-time secret's admission. */
   private rejectPairingAttempt;
   /** Consume the pairing window exactly once and persist only the device-token digest. */
-  pair(sourceKey: string, token: string, label?: string): Promise<PairingResult>;
-  /** Exchange a valid persistent device credential for a new short Session. */
-  renew(deviceToken: string): Promise<RenewalResult>;
+  pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string): Promise<PairingResult>;
+  /**
+   * Exchange a valid persistent device credential for a new short Session.
+   *
+   * Metadata reported by newer clients is merged here so paired devices created
+   * before hardware reporting existed pick up their real name and model on the
+   * next reconnect, without a re-pair.
+   */
+  renew(deviceToken: string, metadata?: {
+    readonly label?: string;
+    readonly model?: string;
+    readonly platform?: string;
+  }): Promise<RenewalResult>;
   /** Validate a persistent device credential without consuming a Session slot. */
   probe(deviceToken: string): Promise<DeviceProbeResult>;
   /** Validate a device credential without writing state or opening a Session. */
@@ -542,7 +563,7 @@ interface AuthFailureEntry {
 //#endregion
 //#region src/http-failure-log.d.ts
 /** Fixed parser details safe to record without Node's raw packet, message or request headers. */
-type HttpParserCode = 'ERR_HTTP_REQUEST_TIMEOUT' | 'HPE_HEADER_OVERFLOW' | 'HPE_INVALID_CHUNK_SIZE' | 'HPE_INVALID_CONTENT_LENGTH' | 'HPE_INVALID_EOF_STATE' | 'HPE_INVALID_HEADER_TOKEN' | 'HPE_INVALID_TRANSFER_ENCODING' | 'HPE_UNEXPECTED_CONTENT_LENGTH' | 'other';
+type HttpParserCode = 'ERR_HTTP_REQUEST_TIMEOUT' | 'HPE_HEADER_OVERFLOW' | 'HPE_INVALID_CHUNK_SIZE' | 'HPE_INVALID_CONTENT_LENGTH' | 'HPE_INVALID_EOF_STATE' | 'HPE_INVALID_HEADER_TOKEN' | 'HPE_INVALID_TRANSFER_ENCODING' | 'HPE_UNEXPECTED_CONTENT_LENGTH' | 'HPE_INVALID_METHOD' | 'HPE_INVALID_URL' | 'HPE_INVALID_VERSION' | 'HPE_INVALID_CONSTANT' | 'ECONNRESET' | 'EPIPE' | 'other';
 /** A rejected inbound HTTP message's public response and bounded diagnostic category. */
 interface HttpParserFailure {
   readonly status: 400 | 408 | 431;
@@ -571,7 +592,7 @@ type HttpFailureEntry = ({
 export declare const DEVICE_COOKIE = "dsh_ma_device";
 export declare const SESSION_COOKIE = "dsh_ma_session";
 export declare const CSRF_COOKIE = "dsh_ma_csrf";
-export declare const CSRF_HEADER = "x-dsh-mobile-csrf";
+export declare const CSRF_HEADER = "x-yuyuan-mobile-csrf";
 export declare const LOCAL_ADMIN_PREFIX = "/api/mobile-access";
 export declare const AUTH_PREFIX = "/mobile-access";
 export declare const WS_PATHS: Set<string>;
@@ -1025,6 +1046,7 @@ export declare class MobileAccessGateway {
   private readonly probeDeviceLimiter;
   private readonly probeInFlight;
   private readonly clientModulePreferences;
+  private readonly e2e;
   private readonly clientModuleOperations;
   private readonly clientModuleTasks;
   private readonly clientModuleRevocations;
@@ -2297,6 +2319,154 @@ export declare class CloudflaredController implements RemoteProviderController {
   private stopProcessAndGateway;
 }
 //#endregion
+//#region src/metasteer-account.d.ts
+interface MetasteerAccountUser {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role?: string;
+  readonly planId?: string;
+}
+interface MetasteerAccountHost {
+  readonly id: string;
+  readonly instanceId?: string;
+  readonly name: string;
+  readonly status?: string;
+  readonly online?: boolean;
+  readonly platform?: string;
+  readonly version?: string;
+  readonly tokenMasked?: string;
+}
+interface MetasteerAccountState {
+  readonly version: 1;
+  readonly serverUrl: string;
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly accessExpiresAt: number;
+  readonly user: MetasteerAccountUser;
+  readonly host?: MetasteerAccountHost;
+  readonly hostToken?: string;
+  readonly wsUrl?: string;
+  readonly protocol?: string;
+  readonly iceServers?: readonly unknown[];
+  readonly p2p?: unknown;
+  readonly savedAt: number;
+}
+interface MetasteerAccountStart {
+  readonly serverUrl: string;
+  readonly userCode: string;
+  readonly verificationUri: string;
+  readonly verificationUriComplete: string;
+  readonly qrPayload: string;
+  readonly expiresAt: number;
+  readonly interval: number;
+}
+interface MetasteerAccountConnection {
+  readonly online: boolean;
+  readonly sessions: number;
+  readonly relaySessions: number;
+}
+interface MetasteerAccountView {
+  readonly status: 'disconnected' | 'pending' | 'connected' | 'expired';
+  readonly serverUrl?: string;
+  readonly user?: MetasteerAccountUser;
+  readonly host?: MetasteerAccountHost;
+  readonly hostOnline: boolean;
+  readonly p2p?: unknown;
+  readonly connection?: MetasteerAccountConnection;
+  readonly userCode?: string;
+  readonly verificationUri?: string;
+  readonly verificationUriComplete?: string;
+  readonly qrPayload?: string;
+  readonly expiresAt?: number;
+  readonly error?: string;
+}
+export declare class MetasteerAccountError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, message: string, status: number);
+}
+/** One-time QR login plus durable account/Host credentials. */
+export declare class MetasteerAccountManager {
+  private state;
+  private pending;
+  private link;
+  private refreshing;
+  private readonly stateFile;
+  private readonly instanceId;
+  private readonly displayHostName;
+  private readonly accountServerUrls;
+  constructor(options: {
+    readonly stateFile: string;
+    readonly instanceId: string;
+    readonly hostName?: string;
+    readonly platform?: string;
+    readonly version?: string;
+    readonly localOrigin?: string;
+    readonly upstreamAuthenticatedUrl?: string;
+    readonly serverUrl?: string;
+    readonly serverUrls?: readonly string[];
+  });
+  private readonly platform;
+  private readonly version;
+  private readonly localOrigin;
+  private readonly upstreamAuthenticatedUrl;
+  initialize(): Promise<void>;
+  close(): Promise<void>;
+  /** Begin a QR login. The endpoint comes only from the encrypted package. */
+  start(): Promise<MetasteerAccountStart>;
+  /** Poll after the phone approves. Returns pending until the code is approved. */
+  poll(): Promise<MetasteerAccountView>;
+  status(): Promise<MetasteerAccountView>;
+  logout(): Promise<MetasteerAccountView>;
+  /** Abandon a QR login locally. The one-time code still expires on the server. */
+  /** Abort the current QR grant locally and invalidate it on the server. */
+  cancel(): Promise<MetasteerAccountView>;
+  private view;
+  private startLink;
+  private refreshIfExpiring;
+  private save;
+}
+interface HostLinkOptions {
+  readonly wsUrl: string;
+  readonly hostId: string;
+  readonly hostToken: string;
+  readonly iceServers?: readonly unknown[];
+  readonly localOrigin?: string;
+  readonly upstreamAuthenticatedUrl?: string;
+}
+/** Minimal Host WebSocket link: presence, reconnect and WebRTC per-session bridge. */
+export declare class MetasteerHostLink {
+  private readonly options;
+  private socket;
+  private heartbeat;
+  private reconnectTimer;
+  private closed;
+  private isOnline;
+  private readonly peers;
+  private upstreamCookie;
+  private upstreamCookieAt;
+  constructor(options: HostLinkOptions);
+  online(): boolean;
+  /** Live presence plus per-session transport, without exposing peer identifiers. */
+  stats(): MetasteerAccountConnection;
+  start(): void;
+  close(): void;
+  private connect;
+  private onSignal;
+  private handleOffer;
+  private attachDataChannel;
+  private handleFrame;
+  private handleHttpFrame;
+  private fetchLocal;
+  private getUpstreamCookie;
+  private handleWsOpen;
+  private sendLocalWsFrame;
+  private sendData;
+  private closePeer;
+  private send;
+}
+//#endregion
 //#region src/task-events.d.ts
 /**
  * Host-side task-completion fan-out for phone notifications.
@@ -2371,13 +2541,13 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export declare const name = "dsh-mobile-apple";
-/** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. */
+export declare const name = "yuyuan-host";
+/** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
 export declare const inject: string[];
 /** Reuse remote HTTPS policy while binding a separately validated private HTTP origin. */
 export declare function originGatewayConfig(template: ResolvedGatewayConfig, settings: OriginSettings, stateFile: string, instanceId: string, listenPort?: number, legacyInstanceId?: string): ResolvedGatewayConfig;
 /** Diagnostic wrapper: surface any activation-time failure with a stack trace. */
 export declare function apply(ctx: Context, config: PluginConfig): Promise<void>;
 //#endregion
-export { type AccessControllerOptions, type AuthoritySpec, type BlockedUpgradePathEntry, type CaddySiteOptions, type CertRenewalStatus, type ClientModuleEntry, type ClientModulePreferenceSelection, type ClientModulePreferenceView, type CloudflaredComponentStatus, type CloudflaredControllerOptions, type CloudflaredState, type CloudflaredStatus, type CloudflaredTunnelMode, type CloudflaredTunnelSettings, type CloudflaredTunnelStatus, FRP_VHOST_HTTP_PORT as DEFAULT_VHOST_HTTP_PORT, type DeviceProbeResult, type DeviceSnapshot, type DeviceStore, type DeviceSummary, type DisabledTlsConfig, type FrpAttachOptions, type FrpAttachPlan, type FrpAttachPlanLocal, type FrpAttachPlanStep, type FrpAttachStepId, type FrpAttachTemplate, type FrpAttachVpsParts, type FrpComponentStatus, type FrpConfigurationStatus, type FrpControllerOptions, type FrpEntryTls, type FrpIngressCertificate, type FrpIngressPaths, type FrpIngressSelfCheck, type FrpSettings, type FrpState, type FrpStatus, type HostExecutionConfig, type LocalExtensionManifest, type MobileAccessControlState, type MobileAccessControlStore, type MobileAccessService as MobileAccessRegistry, type MobileAccessRuntime, type MobileActionContext, type MobileExtensionClientEntry, type MobileExtensionDefinition, type MobileExtensionManifest, type MobileExtensionStatus, type MobileHostAction, type MobileHostRoute, type MobileRouteRequest, type MobileRouteResponse, type MobileWorkerHostApi, type OriginConfigurationStatus, type OriginControllerOptions, type OriginSettings, type OriginState, type OriginStatus, type PairingResult, type ParsedCidr, type PluginConfig, type ProvidedTlsConfig, type RemoteProvider, type RemoteProviderController, type RemoteProviderState, type RemoteProviderStatus, type RenewalResult, type ResolvedGatewayConfig, type ResolvedHostExecutionConfig, type ServerCertificateAuthority, type ServerCertificateFiles, type ServerCertificateTarget, type SessionAuthorization, type SessionEndReason, type StoredDevice, type TaskCompletionEvent, type TaskEventContext, type TaskEventSession, type TaskEventSink, type TaskEventWatcherOptions, type TaskTurnEvent, type TlsConfig };
+export { type AccessControllerOptions, type AuthoritySpec, type BlockedUpgradePathEntry, type CaddySiteOptions, type CertRenewalStatus, type ClientModuleEntry, type ClientModulePreferenceSelection, type ClientModulePreferenceView, type CloudflaredComponentStatus, type CloudflaredControllerOptions, type CloudflaredState, type CloudflaredStatus, type CloudflaredTunnelMode, type CloudflaredTunnelSettings, type CloudflaredTunnelStatus, FRP_VHOST_HTTP_PORT as DEFAULT_VHOST_HTTP_PORT, type DeviceProbeResult, type DeviceSnapshot, type DeviceStore, type DeviceSummary, type DisabledTlsConfig, type FrpAttachOptions, type FrpAttachPlan, type FrpAttachPlanLocal, type FrpAttachPlanStep, type FrpAttachStepId, type FrpAttachTemplate, type FrpAttachVpsParts, type FrpComponentStatus, type FrpConfigurationStatus, type FrpControllerOptions, type FrpEntryTls, type FrpIngressCertificate, type FrpIngressPaths, type FrpIngressSelfCheck, type FrpSettings, type FrpState, type FrpStatus, type HostExecutionConfig, type LocalExtensionManifest, type MetasteerAccountConnection, type MetasteerAccountHost, type MetasteerAccountStart, type MetasteerAccountState, type MetasteerAccountUser, type MetasteerAccountView, type MobileAccessControlState, type MobileAccessControlStore, type MobileAccessService as MobileAccessRegistry, type MobileAccessRuntime, type MobileActionContext, type MobileExtensionClientEntry, type MobileExtensionDefinition, type MobileExtensionManifest, type MobileExtensionStatus, type MobileHostAction, type MobileHostRoute, type MobileRouteRequest, type MobileRouteResponse, type MobileWorkerHostApi, type OriginConfigurationStatus, type OriginControllerOptions, type OriginSettings, type OriginState, type OriginStatus, type PairingResult, type ParsedCidr, type PluginConfig, type ProvidedTlsConfig, type RemoteProvider, type RemoteProviderController, type RemoteProviderState, type RemoteProviderStatus, type RenewalResult, type ResolvedGatewayConfig, type ResolvedHostExecutionConfig, type ServerCertificateAuthority, type ServerCertificateFiles, type ServerCertificateTarget, type SessionAuthorization, type SessionEndReason, type StoredDevice, type TaskCompletionEvent, type TaskEventContext, type TaskEventSession, type TaskEventSink, type TaskEventWatcherOptions, type TaskTurnEvent, type TlsConfig };
 //# sourceMappingURL=index.d.mts.map

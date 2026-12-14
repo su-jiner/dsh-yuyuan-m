@@ -1,4 +1,5 @@
 import { createHash, X509Certificate } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
 import { createSocket, type Socket as DatagramSocket } from 'node:dgram'
 import { lstat, readFile, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
@@ -37,6 +38,7 @@ export type { AuthFailureEntry } from './auth-failure-log.js'
 import { HttpFailureRecorder, type HttpFailureEntry } from './http-failure-log.js'
 export type { HttpFailureEntry } from './http-failure-log.js'
 import { ClientModulePreferenceStore, parseExcludedClientModules, type ClientModuleEntry, type ClientModulePreferenceView } from './client-module-preferences.js'
+import { E2eRegistry, E2E_HEADER_SESSION, E2E_HEADER_SEALED, sealedBody, isSealedBody, type E2eEnvelope } from './e2e.js'
 import { renderClientModuleRecoveryPage } from './client-module-recovery.js'
 import { ensureMobileCompatibility, ensureMobileGatewayMarker, MOBILE_COMPAT_PATH } from './mobile-compat-bootstrap.js'
 import { LEGACY_CUSTOM_ASSET_LIMIT } from './extension-limits.js'
@@ -48,6 +50,7 @@ import {
   cookie,
   CSRF_COOKIE,
   CSRF_HEADER,
+  LEGACY_CSRF_HEADER,
   DEVICE_COOKIE,
   HttpError,
   LOCAL_ADMIN_PREFIX,
@@ -203,7 +206,7 @@ function mobileCsrfFetchBootstrap(cookieName: string): string {
 // Paired pages use the gateway's authenticated HTTP carrier; streams retain DSH's WebSocket transport.
 // DSH's default file-upload Worker bypasses this gateway's CSRF fetch wrapper. Resolve
 // window.fetch when called because the wrapper is installed after the transport hook.
-const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('DSH Mobile cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
+const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('Yuyuan Host cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
 /** Use this page's gateway health, rather than OS internet validation, for DSH reconnects. */
 const MOBILE_GATEWAY_REACHABILITY_BOOTSTRAP = `(()=>{
   const view=globalThis;
@@ -802,7 +805,7 @@ async function tlsOptions(config: ResolvedGatewayConfig): Promise<ServerOptions>
     cert: chain.map(entry => entry.pem).join(''),
     key,
     requestCert: false,
-    minVersion: 'TLSv1.2',
+    minVersion: 'TLSv1.3',
     maxHeaderSize: MAX_HEADER_BYTES,
   }
 }
@@ -957,6 +960,7 @@ function addVaryAcceptEncoding(headers: OutgoingHttpHeaders): void {
 
 function mapError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
+  try { appendFileSync('/tmp/dsh-gateway-errors.log', `${new Date().toISOString()} ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`) } catch {}
   if (error instanceof AccessError) return new HttpError(error.status, error.code)
   if (error instanceof MobileExtensionError) return new HttpError(error.status, error.code)
   return new HttpError(500, 'internal_error')
@@ -1187,6 +1191,7 @@ export class MobileAccessGateway {
   private readonly probeDeviceLimiter: BoundedRateLimiter
   private readonly probeInFlight = new Set<string>()
   private readonly clientModulePreferences: ClientModulePreferenceStore
+  private readonly e2e = new E2eRegistry()
   private readonly clientModuleOperations = new Set<AbortController>()
   private readonly clientModuleTasks = new Set<Promise<ClientModulePreferenceView>>()
   private readonly clientModuleRevocations = new Set<Promise<void>>()
@@ -1461,7 +1466,7 @@ export class MobileAccessGateway {
     try {
       this.onDiscoveryDegraded?.(source, code)
     } catch (error) {
-      process.emitWarning(`DSH Mobile could not log ${source} discovery error: ${String(error)}`, {
+      process.emitWarning(`Yuyuan Host could not log ${source} discovery error: ${String(error)}`, {
         code: 'DSH_MOBILE_DISCOVERY_LOG_FAILED',
       })
     }
@@ -1563,7 +1568,7 @@ export class MobileAccessGateway {
   }
 
   private requireCsrf(request: IncomingMessage, authorization: SessionAuthorization): void {
-    const value = headerValue(request.headers, CSRF_HEADER)
+    const value = headerValue(request.headers, CSRF_HEADER) ?? headerValue(request.headers, LEGACY_CSRF_HEADER)
     this.access.assertCsrf(authorization, value)
   }
 
@@ -1627,10 +1632,20 @@ export class MobileAccessGateway {
 
   private async handlePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
-    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')) {
+    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
+      || (body.model !== undefined && typeof body.model !== 'string')
+      || (body.platform !== undefined && typeof body.platform !== 'string')
+      || (body.clientInstance !== undefined && typeof body.clientInstance !== 'string')) {
       throw new HttpError(400, 'bad_request')
     }
-    const result = await this.access.pair(request.socket.remoteAddress ?? 'unknown', body.token, body.label as string | undefined)
+    const result = await this.access.pair(
+      request.socket.remoteAddress ?? 'unknown',
+      body.token,
+      body.label as string | undefined,
+      body.model as string | undefined,
+      body.platform as string | undefined,
+      body.clientInstance as string | undefined,
+    )
     const now = Date.now()
     this.setSessionCookies(response, result, now)
     const sessionCookies = response.getHeader('Set-Cookie') as string[]
@@ -1690,13 +1705,19 @@ export class MobileAccessGateway {
 
   private async handleNativePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
-    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')) {
+    if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
+      || (body.model !== undefined && typeof body.model !== 'string')
+      || (body.platform !== undefined && typeof body.platform !== 'string')
+      || (body.clientInstance !== undefined && typeof body.clientInstance !== 'string')) {
       throw new HttpError(400, 'bad_request')
     }
     const result = await this.access.pair(
       request.socket.remoteAddress ?? 'unknown',
       body.token,
       body.label as string | undefined,
+      body.model as string | undefined,
+      body.platform as string | undefined,
+      body.clientInstance as string | undefined,
     )
     sendJson(response, 201, {
       instanceId: this.nativeResponseInstanceId(result),
@@ -1715,10 +1736,23 @@ export class MobileAccessGateway {
       async () => {
         const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
         if (typeof body.deviceToken !== 'string') throw new HttpError(400, 'bad_request')
-        return { deviceId: this.access.authorizeDevice(body.deviceToken).deviceId, token: body.deviceToken }
+        for (const field of ['label', 'model', 'platform'] as const) {
+          if (body[field] !== undefined && typeof body[field] !== 'string') throw new HttpError(400, 'bad_request')
+        }
+        return {
+          deviceId: this.access.authorizeDevice(body.deviceToken).deviceId,
+          token: body.deviceToken,
+          label: body.label as string | undefined,
+          model: body.model as string | undefined,
+          platform: body.platform as string | undefined,
+        }
       },
       async selected => {
-        const result = await this.access.renew(selected.token)
+        const result = await this.access.renew(selected.token, {
+          ...(selected.label === undefined ? {} : { label: selected.label }),
+          ...(selected.model === undefined ? {} : { model: selected.model }),
+          ...(selected.platform === undefined ? {} : { platform: selected.platform }),
+        })
         sendJson(response, 200, {
           instanceId: this.nativeResponseInstanceId(result),
           deviceId: result.deviceId,
@@ -1884,6 +1918,8 @@ export class MobileAccessGateway {
     const computerImages = request.method === 'GET' && target.decodedPathname === `${AUTH_PREFIX}/computer-images`
     const computerImage = request.method === 'GET' && target.decodedPathname === `${AUTH_PREFIX}/computer-image`
     const clientModules = target.decodedPathname === `${AUTH_PREFIX}/client-modules`
+    const e2eRequest = target.decodedPathname === `${AUTH_PREFIX}/e2e/hello`
+      || target.decodedPathname === `${AUTH_PREFIX}/e2e/status`
     const requestedExtension = extensionTarget(target.decodedPathname)
     const requestedMobileBootBatch = mobileBootBatchKey(target.decodedPathname)
     const customAsset = (request.method === 'GET' || request.method === 'HEAD')
@@ -1913,7 +1949,7 @@ export class MobileAccessGateway {
                 }
               : undefined
       : undefined
-    if (customAsset === undefined && requestedMobileBootBatch === undefined && !computerImages && !computerImage && !clientModules
+    if (customAsset === undefined && requestedMobileBootBatch === undefined && !computerImages && !computerImage && !clientModules && !e2eRequest
       && extensionTarget(target.decodedPathname) === undefined
       && (target.decodedPathname === AUTH_PREFIX || target.decodedPathname.startsWith(`${AUTH_PREFIX}/`))) {
       throw new HttpError(404, 'not_found')
@@ -1954,6 +1990,22 @@ export class MobileAccessGateway {
         this.authFailures.record('csrf', mapError(error).status, request, target.decodedPathname, policy.canonicalOrigin(request.headers.origin), authorization)
         throw error
       }
+    }
+    if (target.search === '' && request.method === 'POST' && target.decodedPathname === `${AUTH_PREFIX}/e2e/hello`) {
+      const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
+      if (typeof body.clientPublicKey !== 'string') throw new HttpError(400, 'bad_request')
+      let hello
+      try {
+        hello = this.e2e.hello(authorization.deviceId, body.clientPublicKey)
+      } catch {
+        throw new HttpError(400, 'e2e_handshake_failed')
+      }
+      sendJson(response, 200, { ok: true, ...hello }, this.tlsEnabled)
+      return
+    }
+    if (target.search === '' && request.method === 'GET' && target.decodedPathname === `${AUTH_PREFIX}/e2e/status`) {
+      sendJson(response, 200, { ok: true, ...this.e2e.status() }, this.tlsEnabled)
+      return
     }
     if (clientModules) {
       if (target.search !== '') throw new HttpError(400, 'bad_request')
@@ -2204,13 +2256,47 @@ export class MobileAccessGateway {
       const onGenerationAbort = (): void => { abort.abort(); if (!response.destroyed) response.destroy() }
       generationSignal?.addEventListener('abort', onGenerationAbort, { once: true })
       try {
-        const body = hasBody ? await readBoundedBody(request, this.config.maxBodyBytes) : Buffer.alloc(0)
+        const e2eSession = headerValue(request.headers, E2E_HEADER_SESSION)
+        let body = hasBody ? await readBoundedBody(request, this.config.maxBodyBytes) : Buffer.alloc(0)
+        let sealResponse: ((plaintext: Buffer) => E2eEnvelope) | undefined
+        if (e2eSession !== undefined) {
+          if (hasBody) {
+            let parsedEnvelope: unknown
+            try { parsedEnvelope = JSON.parse(body.toString('utf8')) } catch { throw new HttpError(400, 'e2e_envelope_invalid') }
+            let opened
+            try {
+              const envelope = isSealedBody(parsedEnvelope) ? parsedEnvelope.dsh_e2e : parsedEnvelope
+              opened = this.e2e.openRequest(authorization.deviceId, e2eSession, envelope)
+            } catch {
+              throw new HttpError(400, 'e2e_open_failed')
+            }
+            body = opened.plaintext
+            sealResponse = opened.seal
+          } else {
+            try {
+              sealResponse = this.e2e.openResponseOnly(authorization.deviceId, e2eSession).seal
+            } catch {
+              throw new HttpError(400, 'e2e_open_failed')
+            }
+          }
+        }
         const parsed = new URL(target.raw, this.address().origin)
         const routeRequest: MobileRouteRequest = {
           method, pathname: targetInfo.path, query: parsed.searchParams,
           headers: extensionRequestHeaders(request.headers), body, signal: abort.signal, deviceId: authorization.deviceId,
         }
-        const result = await extensions.route(targetInfo.id, method, targetInfo.path, routeRequest, generation)
+        let result = await extensions.route(targetInfo.id, method, targetInfo.path, routeRequest, generation)
+        if (sealResponse !== undefined && (result.contentType ?? '').startsWith('application/json')
+          && (typeof result.body === 'string' || result.body instanceof Uint8Array)) {
+          const plaintext = typeof result.body === 'string' ? Buffer.from(result.body) : Buffer.from(result.body)
+          if (plaintext.byteLength > 4 * 1024 * 1024) throw new MobileExtensionError('extension_result_too_large', 'extension response is too large', 500)
+          const envelope = sealResponse(plaintext)
+          result = {
+            ...result,
+            headers: { ...(result.headers ?? {}), [E2E_HEADER_SEALED]: '1' },
+            body: JSON.stringify(sealedBody(envelope)),
+          }
+        }
         await this.sendExtensionResponse(response, result, request.method === 'HEAD')
       } finally {
         generationSignal?.removeEventListener('abort', onGenerationAbort)
@@ -3352,7 +3438,7 @@ export class MobileAccessGateway {
             // A self-signed remote entry must never fall back to public-CA trust.
             // dsh2 is not understood by old Android apps, so they fail closed.
             const requiresRemoteCa = this.config.pairingCaFile !== undefined && !this.config.discovery
-            const appKey = `dsh${requiresRemoteCa ? '2' : '1'}.${this.config.instanceId}.${opened.token}`
+            const appKey = `yuyuan${requiresRemoteCa ? '2' : '1'}.${this.config.instanceId}.${opened.token}`
             // Browser opens pairUrl and pair.js reads ?token= to auto-fill the 43-char form.
             // App scans the QR and reads ?key= for the full dsh1./dsh2. key. Ship both.
             const fragment = requiresRemoteCa

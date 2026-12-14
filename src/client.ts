@@ -21,6 +21,8 @@ import { invokeBoundNativeCapability } from './native-capability.js'
 import { pickBrowserFiles } from './browser-file-picker.js'
 import { createMobileAssetLoadReporter, ownsMobileCustomization, readMobileAssetText, type MobileAssetLoadFailure } from './mobile-custom-assets.js'
 import { EXTENSION_LIMITS, LEGACY_CUSTOM_ASSET_LIMIT } from './extension-limits.js'
+import { HOST_BRAND_DATA_URI } from './brand-asset.js'
+import { HOST_AVATAR_DATA_URIS } from './account-avatars.js'
 
 export { DIAGNOSTIC_REASON_MESSAGES, LOCALIZED_DIAGNOSTIC_COPY, MOBILE_CONTROL_MESSAGES } from './client-messages.js'
 export type { MobileControlLocale } from './client-messages.js'
@@ -839,6 +841,7 @@ export function localizedDiagnosticEntryCopy(
     interfaceName: typeof facts.interfaceName === 'string' ? facts.interfaceName : '',
     endpointSuffix: typeof facts.endpointSuffix === 'string' ? facts.endpointSuffix : '',
     controllerCode,
+    sessions: typeof facts.sessions === 'number' && Number.isFinite(facts.sessions) ? String(facts.sessions) : '0',
   }
   const interpolate = (template: string): string => template.replace(/\{(\w+)\}/gu, (_match, key: string) => values[key] ?? '')
   let detail = reason === 'remote-controller-error' && controllerCode === '' ? t('remoteError') : interpolate(templates[0])
@@ -846,7 +849,7 @@ export function localizedDiagnosticEntryCopy(
   if (reason === 'versions-current') {
     const fields = versions !== null && typeof versions === 'object' ? versions as Record<string, unknown> : {}
     if ([fields.plugin, fields.dsh, fields.minimumAndroidApp].every(value => typeof value === 'string')) {
-      detail += ` plugin ${String(fields.plugin)}, DSH ${String(fields.dsh)}, Android ${String(fields.minimumAndroidApp)}.`
+      detail += ` plugin ${String(fields.plugin)}, DSH ${String(fields.dsh)}, client ${String(fields.minimumAndroidApp)}.`
     }
   }
   if (reason === 'remote-controller-error') {
@@ -881,11 +884,72 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const lifecycle = new AbortController()
   const controlRequestJson = (path: string, init?: RequestInit, timeoutMs?: number): Promise<Record<string, unknown>> => requestJson(path, { ...init, signal: lifecycle.signal }, timeoutMs)
   const extensionRecovery = installExtensionRecoveryControl({ document, signal: lifecycle.signal, request: controlRequestJson, confirm: message => window.confirm(message), translate: t })
+  const colorLuminance = (value: string): number | undefined => {
+    if (value === '') return undefined
+    const probe = element('span')
+    probe.style.color = value
+    probe.style.display = 'none'
+    document.body.append(probe)
+    const resolved = getComputedStyle(probe).color
+    probe.remove()
+    const match = /^rgba?\(([^)]+)\)/u.exec(resolved)
+    if (match === null || match[1] === undefined) return undefined
+    const channels = match[1].split(/[ ,/]+/u).filter(Boolean).map(Number)
+    if (channels.length < 3 || channels.some(channel => !Number.isFinite(channel))) return undefined
+    const red = channels[0]
+    const green = channels[1]
+    const blue = channels[2]
+    if (red === undefined || green === undefined || blue === undefined) return undefined
+    const alpha = channels.length >= 4 ? (channels[3] ?? 1) : 1
+    if (alpha < 0.2) return undefined
+    return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+  }
+  const detectControlTheme = (): 'dark' | 'light' => {
+    const rootStyle = getComputedStyle(document.documentElement)
+    for (const name of ['--dsw-alias-bg-layer-1', '--dsw-alias-bg-layer-2']) {
+      const luminance = colorLuminance(rootStyle.getPropertyValue(name).trim())
+      if (luminance !== undefined) return luminance < 0.42 ? 'dark' : 'light'
+    }
+    const declared = `${document.documentElement.dataset.theme ?? ''} ${document.documentElement.className}`
+    if (/dark/i.test(declared)) return 'dark'
+    if (/light/i.test(declared)) return 'light'
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
   const root = element('div', 'dsh-mobile-control'); root.lang = locale
   const panel = element('section', 'dsh-mobile-control__panel'); panel.id = CONTROL_PANEL_ID; panel.hidden = true; panel.lang = locale
   panel.setAttribute('aria-label', t('mobileAccess'))
+  const syncPanelTheme = (): void => { panel.dataset.mstTheme = detectControlTheme() }
+  syncPanelTheme()
+  const panelThemeObserver = new MutationObserver(syncPanelTheme)
+  panelThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
+  const icon = (name: 'home' | 'globe' | 'user' | 'refresh' | 'copy' | 'check' | 'external' | 'link' | 'shield'): HTMLSpanElement => {
+    const paths: Record<typeof name, string> = {
+      home: '<path d="M3.5 10.8 12 3.5l8.5 7.3"/><path d="M5.5 9.8V20h13V9.8"/><path d="M9.5 20v-6h5v6"/>',
+      globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.7 3.7 5.4 3.7 8.5s-1.3 5.8-3.7 8.5"/><path d="M12 3.5C9.6 6.2 8.3 8.9 8.3 12s1.3 5.8 3.7 8.5"/>',
+      user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-4.6 4.2-6.7 7.5-6.7s6.1 2.1 7.5 6.7"/>',
+      refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
+      copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+      check: '<path d="m5 12 4.5 4.5L19 7"/>',
+      external: '<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M10 6H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>',
+      link: '<path d="M10 13a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7L11 6.3"/><path d="M14 11a4 4 0 0 0-5.7 0L6 13.3a4 4 0 0 0 5.7 5.7l1.3-1.3"/>',
+      shield: '<path d="M12 3l7 3v5c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    }
+    const span = element('span', 'dsh-mobile-control__icon')
+    span.setAttribute('aria-hidden', 'true')
+    span.innerHTML = `<svg viewBox="0 0 24 24" focusable="false">${paths[name]}</svg>`
+    return span
+  }
   const header = element('header', 'dsh-mobile-control__header')
+  const brandMark = element('span', 'dsh-mobile-control__brand-mark')
+  brandMark.setAttribute('aria-hidden', 'true')
+  const brandMarkImage = element('img', 'dsh-mobile-control__brand-image')
+  brandMarkImage.src = HOST_BRAND_DATA_URI; brandMarkImage.alt = ''; brandMarkImage.draggable = false; brandMarkImage.decoding = 'async'
+  const brandMarkTerminal = element('span', 'dsh-mobile-control__brand-terminal'); brandMarkTerminal.textContent = '>_'
+  brandMark.append(brandMarkImage, brandMarkTerminal)
+  const headerCopy = element('div', 'dsh-mobile-control__header-copy')
   const title = element('h2'); title.textContent = t('mobileAccess')
+  const headerSubtitle = element('p', 'dsh-mobile-control__header-subtitle'); headerSubtitle.textContent = t('headerSubtitle')
+  headerCopy.append(title, headerSubtitle)
   const headerActions = element('div', 'dsh-mobile-control__header-actions')
   const updatePlugin = element('button', 'dsh-mobile-control__update-plugin'); updatePlugin.type = 'button'; updatePlugin.textContent = t('updatePlugin'); updatePlugin.hidden = true
   // Preview card shown before applying an update: what’s new + notices, then confirm.
@@ -900,12 +964,46 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const diagnosticsEntry = element('button', 'dsh-mobile-control__diagnostic-entry'); diagnosticsEntry.type = 'button'; diagnosticsEntry.textContent = t('diagnostics'); diagnosticsEntry.setAttribute('aria-label', t('openDiagnostics')); diagnosticsEntry.setAttribute('aria-pressed', 'false')
   const close = element('button', 'dsh-mobile-control__close'); close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', t('collapseMobileAccess'))
   headerActions.append(updatePlugin, diagnosticsEntry, close)
+  header.append(brandMark, headerCopy, headerActions)
   const releaseNotice = element('p', 'dsh-mobile-control__release-notice'); releaseNotice.hidden = true; releaseNotice.setAttribute('role', 'status'); releaseNotice.setAttribute('aria-live', 'polite')
-  const appDownload = element('a', 'dsh-mobile-control__app-download'); appDownload.href = GITHUB_RELEASES_URL; appDownload.target = '_blank'; appDownload.rel = 'noopener noreferrer'; appDownload.textContent = t('downloadAndroid'); appDownload.setAttribute('aria-label', t('downloadAndroidAria'))
+  const overview = element('section', 'dsh-mobile-control__overview'); overview.setAttribute('aria-label', t('overviewTitle'))
+  const overviewHead = element('div', 'dsh-mobile-control__overview-head')
+  const overviewHeading = element('div', 'dsh-mobile-control__overview-heading')
+  const overviewEyebrow = element('span', 'dsh-mobile-control__overview-eyebrow'); overviewEyebrow.textContent = t('overviewEyebrow')
+  const overviewTitle = element('strong', 'dsh-mobile-control__overview-title'); overviewTitle.textContent = t('overviewTitle')
+  overviewHeading.append(overviewEyebrow, overviewTitle)
+  const overviewRefresh = element('button', 'dsh-mobile-control__overview-refresh'); overviewRefresh.type = 'button'; overviewRefresh.setAttribute('aria-label', t('overviewRefresh')); overviewRefresh.title = t('overviewRefresh')
+  overviewRefresh.append(icon('refresh'))
+  overviewHead.append(overviewHeading, overviewRefresh)
+  const overviewGrid = element('div', 'dsh-mobile-control__overview-grid')
+  const overviewLan = element('button', 'dsh-mobile-control__overview-tile is-current'); overviewLan.type = 'button'; overviewLan.dataset.view = 'lan'; overviewLan.setAttribute('aria-label', t('overviewLan'))
+  const overviewLanHead = element('span', 'dsh-mobile-control__overview-tile-head')
+  const overviewLanLabel = element('span', 'dsh-mobile-control__overview-label'); overviewLanLabel.textContent = t('overviewLan')
+  const overviewLanDot = element('span', 'dsh-mobile-control__overview-dot'); overviewLanDot.setAttribute('aria-hidden', 'true')
+  const overviewLanValue = element('strong', 'dsh-mobile-control__overview-value'); overviewLanValue.textContent = t('overviewOff')
+  const overviewLanMeta = element('small', 'dsh-mobile-control__overview-meta'); overviewLanMeta.textContent = t('overviewLanHint')
+  overviewLanHead.append(icon('home'), overviewLanLabel, overviewLanDot); overviewLan.append(overviewLanHead, overviewLanValue, overviewLanMeta)
+  const overviewRemote = element('button', 'dsh-mobile-control__overview-tile'); overviewRemote.type = 'button'; overviewRemote.dataset.view = 'remote'; overviewRemote.setAttribute('aria-label', t('overviewRemote'))
+  const overviewRemoteHead = element('span', 'dsh-mobile-control__overview-tile-head')
+  const overviewRemoteLabel = element('span', 'dsh-mobile-control__overview-label'); overviewRemoteLabel.textContent = t('overviewRemote')
+  const overviewRemoteDot = element('span', 'dsh-mobile-control__overview-dot'); overviewRemoteDot.setAttribute('aria-hidden', 'true')
+  const overviewRemoteValue = element('strong', 'dsh-mobile-control__overview-value'); overviewRemoteValue.textContent = t('overviewNotRunning')
+  const overviewRemoteMeta = element('small', 'dsh-mobile-control__overview-meta'); overviewRemoteMeta.textContent = 'Tailscale Funnel'
+  overviewRemoteHead.append(icon('globe'), overviewRemoteLabel, overviewRemoteDot); overviewRemote.append(overviewRemoteHead, overviewRemoteValue, overviewRemoteMeta)
+  const overviewAccount = element('button', 'dsh-mobile-control__overview-tile'); overviewAccount.type = 'button'; overviewAccount.dataset.view = 'account'; overviewAccount.setAttribute('aria-label', t('overviewAccount'))
+  const overviewAccountHead = element('span', 'dsh-mobile-control__overview-tile-head')
+  const overviewAccountLabel = element('span', 'dsh-mobile-control__overview-label'); overviewAccountLabel.textContent = t('overviewAccount')
+  const overviewAccountDot = element('span', 'dsh-mobile-control__overview-dot'); overviewAccountDot.setAttribute('aria-hidden', 'true')
+  const overviewAccountValue = element('strong', 'dsh-mobile-control__overview-value'); overviewAccountValue.textContent = t('overviewNoAccount')
+  const overviewAccountMeta = element('small', 'dsh-mobile-control__overview-meta'); overviewAccountMeta.textContent = t('overviewAccountHint')
+  overviewAccountHead.append(icon('user'), overviewAccountLabel, overviewAccountDot); overviewAccount.append(overviewAccountHead, overviewAccountValue, overviewAccountMeta)
+  overviewGrid.append(overviewLan, overviewRemote, overviewAccount)
+  overview.append(overviewHead, overviewGrid)
   const switcher = element('div', 'dsh-mobile-control__switcher')
   const lanTab = element('button', 'dsh-mobile-control__tab is-active'); lanTab.type = 'button'; lanTab.textContent = t('lan')
   const remoteTab = element('button', 'dsh-mobile-control__tab'); remoteTab.type = 'button'; remoteTab.textContent = t('remote')
-  lanTab.setAttribute('aria-pressed', 'true'); remoteTab.setAttribute('aria-pressed', 'false'); switcher.append(lanTab, remoteTab)
+  const accountTab = element('button', 'dsh-mobile-control__tab'); accountTab.type = 'button'; accountTab.textContent = t('account')
+  lanTab.setAttribute('aria-pressed', 'true'); remoteTab.setAttribute('aria-pressed', 'false'); accountTab.setAttribute('aria-pressed', 'false'); switcher.append(lanTab, remoteTab, accountTab)
   const lanView = element('div', 'dsh-mobile-control__view')
   const lanSetup = element('section', 'dsh-mobile-control__lan-setup'); lanSetup.hidden = true
   const lanSetupTitle = element('h3', 'dsh-mobile-control__section-title'); lanSetupTitle.textContent = t('lanSetupTitle')
@@ -967,11 +1065,23 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     })
   })
   lanSetupLabel.append(lanSetupSelect); lanSetupActions.append(lanSetupRefresh, lanSetupConfigure); lanSetupForm.append(lanSetupLabel, lanSetupNote, lanSetupActions); lanSetup.append(lanSetupTitle, lanSetupIntro, lanSetupForm, lanSetupStatus)
-  const access = element('div', 'dsh-mobile-control__access'); access.hidden = true
-  const accessLabel = element('span', 'dsh-mobile-control__access-label'); accessLabel.textContent = t('browserAccess')
+  const lanIntro = element('p', 'dsh-mobile-control__intro'); lanIntro.textContent = t('lanIntro'); lanIntro.hidden = true
+  const access = element('div', 'dsh-mobile-control__access-list'); access.hidden = true
+  const localAccess = element('div', 'dsh-mobile-control__access'); localAccess.hidden = true
+  const accessLabel = element('span', 'dsh-mobile-control__access-label'); accessLabel.textContent = t('localAddress')
   const accessLink = element('a', 'dsh-mobile-control__access-link'); accessLink.target = '_blank'; accessLink.rel = 'noreferrer'
-  access.append(accessLabel, accessLink)
+  const accessCopy = element('button', 'dsh-mobile-control__icon-button dsh-mobile-control__access-copy'); accessCopy.type = 'button'; accessCopy.setAttribute('aria-label', t('copyLocalAddress')); accessCopy.title = t('copyLocalAddress'); accessCopy.append(icon('copy'))
+  localAccess.append(accessLabel, accessLink, accessCopy)
+  const lanAccessRow = element('div', 'dsh-mobile-control__access'); lanAccessRow.hidden = true
+  const lanAccessLabel = element('span', 'dsh-mobile-control__access-label'); lanAccessLabel.textContent = t('lanAddress')
+  const lanAccessLink = element('a', 'dsh-mobile-control__access-link'); lanAccessLink.target = '_blank'; lanAccessLink.rel = 'noreferrer'
+  const lanAccessCopy = element('button', 'dsh-mobile-control__icon-button dsh-mobile-control__access-copy'); lanAccessCopy.type = 'button'; lanAccessCopy.setAttribute('aria-label', t('copyLanAddress')); lanAccessCopy.title = t('copyLanAddress'); lanAccessCopy.append(icon('copy'))
+  lanAccessRow.append(lanAccessLabel, lanAccessLink, lanAccessCopy)
+  access.append(localAccess, lanAccessRow)
   const qrBox = element('div', 'dsh-mobile-control__qr'); qrBox.hidden = true
+  const qrRefresh = element('button', 'dsh-mobile-control__secondary'); qrRefresh.type = 'button'; qrRefresh.textContent = t('refreshPairingQr'); qrRefresh.hidden = true
+  qrRefresh.style.cssText = 'display:block;margin:-4px auto 10px;min-height:30px;padding:0 12px;font-size:12px'
+  const qrHint = element('p', 'dsh-mobile-control__intro'); qrHint.textContent = t('pairingQrSingleUse'); qrHint.hidden = true; qrHint.style.cssText = 'margin:-2px 0 10px;text-align:center;font-size:12px'
   const status = element('p', 'dsh-mobile-control__status'); status.textContent = t('loadingStatus')
   const extensionStatus = element('p', 'dsh-mobile-control__extensions'); extensionStatus.hidden = true
   const actions = element('div', 'dsh-mobile-control__actions')
@@ -1014,13 +1124,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const cloudflaredChoiceBadge = element('span', 'dsh-mobile-control__provider-badge'); cloudflaredChoiceBadge.textContent = t('cloudflaredBadge')
   const cloudflaredChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); cloudflaredChoiceDescription.textContent = t('cloudflaredDescription')
   cloudflaredChoiceTop.append(cloudflaredChoiceName, cloudflaredChoiceBadge); cloudflaredChoice.append(cloudflaredChoiceTop, cloudflaredChoiceDescription)
-  // Apple edition: only self-hosted FRP is offered. The public tunnel cards
-  // (cpolar / cloudflared / Tailscale Funnel) stay constructed for state wiring
-  // but are not mounted, so they never appear in the remote view.
-  providerChoices.append()
-  providerHeading.hidden = true
-  providerInfo.hidden = true
-  providerChoices.hidden = true
+  // All remote channels are offered on every desktop platform; the backend
+  // reports per-platform component support and the cards surface that state.
+  // Tailscale needs no component, cpolar / cloudflared install their own, and
+  // the self-hosted group carries FRP plus the own-reverse-proxy entry.
+  providerChoices.append(tailscaleChoice, cpolarChoice, cloudflaredChoice)
+  providerHeading.hidden = false
+  providerInfo.hidden = false
+  providerChoices.hidden = false
   // ARIA radios normally move focus and selection together, but choosing a provider switches
   // the remote channel behind a confirmation. The arrow keys therefore move focus only, Enter
   // or Space performs the guarded selection, and the group keeps a single tab stop.
@@ -1125,9 +1236,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const originChoiceName = element('strong'); originChoiceName.textContent = t('originName')
   const originChoiceDescription = element('span', 'dsh-mobile-control__provider-description'); originChoiceDescription.textContent = t('originDescription')
   originChoiceTop.append(originChoiceName); originChoice.append(originChoiceTop, originChoiceDescription)
-  // Apple edition: inside the self-hosted group, only the FRP card is shown;
-  // the own-reverse-proxy (origin) card is constructed for state wiring but not mounted.
-  selfHostedBody.append(frpChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
+  // Self-hosted group: FRP and the own-reverse-proxy / Caddy entry sit side by
+  // side so a Mac, Windows or Linux host can pick either path.
+  selfHostedBody.append(frpChoice, originChoice); selfHosted.append(selfHostedSummary, selfHostedBody)
   providerSection.append(providerHeading, providerInfo, providerChoices, selfHosted)
   const frpSetup = element('section', 'dsh-mobile-control__frp-setup'); frpSetup.hidden = true
   const frpSetupTitle = element('h3', 'dsh-mobile-control__section-title'); frpSetupTitle.textContent = t('prepareFrp')
@@ -1156,7 +1267,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const option = element('option'); option.value = value; option.textContent = label; frpEntryTls.append(option)
   }
   frpEntryTlsLabel.append(frpEntryTls)
-  // Apple edition: the backend always runs attach + self-signed TCP passthrough.
+  // This build: the backend always runs attach + self-signed TCP passthrough.
   // Force the hidden selectors to those values so the public-port field shows
   // and the vhost field hides, matching what the server actually does.
   frpMode.value = 'attach'
@@ -1171,7 +1282,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpPublicPortHint = element('p', 'dsh-mobile-control__frp-hint'); frpPublicPortHint.textContent = t('frpPublicPortHint')
   frpPublicPortLabel.append(frpPublicPort, frpPublicPortHint)
   frpServerLabel.append(frpServer); frpPortLabel.append(frpPort); frpTokenLabel.append(frpToken); frpOriginLabel.append(frpOrigin)
-  // Apple edition: only server address / control port / token / public port are
+  // This build: only server address / control port / token / public port are
   // shown. The public-origin, mode, entry-TLS and vhost fields stay constructed
   // for state wiring but are hidden; the backend derives attach + self-signed TLS.
   frpFields.append(frpServerLabel, frpPortLabel, frpTokenLabel, frpPublicPortLabel)
@@ -1218,10 +1329,10 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpAppRequirement = element('p', 'dsh-mobile-control__frp-requirement'); frpAppRequirement.textContent = t('frpAppRequirement')
   const frpConfigurationStatus = element('p', 'dsh-mobile-control__component-status'); frpConfigurationStatus.textContent = t('frpConfigurationMissing')
   const frpConfigure = element('button', 'dsh-mobile-control__primary dsh-mobile-control__frp-action'); frpConfigure.type = 'button'; frpConfigure.textContent = t('frpSaveConfig')
-  // Apple edition: a real-time frpc log terminal below the action buttons.
+  // This build: a real-time frpc log terminal below the action buttons.
   const frpLogTitle = element('strong', 'dsh-mobile-control__frp-log-title'); frpLogTitle.textContent = t('frpLogTitle')
   const frpLog = element('pre', 'dsh-mobile-control__frp-log'); frpLog.setAttribute('aria-live', 'off'); frpLog.textContent = ''
-  // Apple edition: component install lives inline in the status section (no
+  // This build: component install lives inline in the status section (no
   // separate step), so the user always sees "install frpc" when it is missing.
   frpStep4.append(frpStep4Title, frpStep4Text, frpAppRequirement, frpComponentStatus, frpInstall, frpConfigurationStatus, frpConfigure, frpLogTitle, frpLog)
   const frpDetails = element('details', 'dsh-mobile-control__details')
@@ -1250,7 +1361,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const frpVerifyGroup = element('details', 'dsh-mobile-control__frp-group'); frpVerifyGroup.open = true
   const frpVerifySummary = element('summary'); frpVerifySummary.textContent = t('frpStep4Title')
   frpVerifyGroup.append(frpVerifySummary, frpStep4)
-  // Apple edition: VPS deploy (step2) and local frpc component install (step3)
+  // This build: VPS deploy (step2) and local frpc component install (step3)
   // are not offered — the user supplies their own already-running frps.
   frpSetup.append(frpSetupTitle, frpOverview, frpConnectionGroup, frpVerifyGroup, frpDetails)
   const originSetup = element('section', 'dsh-mobile-control__origin-setup'); originSetup.hidden = true
@@ -1334,7 +1445,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   providerSetupBody.append(cpolarSetup, cloudflaredSetup, frpSetup, originSetup, tailscaleInfo)
   const remoteAccess = element('div', 'dsh-mobile-control__access'); remoteAccess.hidden = true
   const remoteAccessLabel = element('span', 'dsh-mobile-control__access-label'); remoteAccessLabel.textContent = t('remoteAddress')
-  const remoteAccessLink = element('a', 'dsh-mobile-control__access-link'); remoteAccessLink.target = '_blank'; remoteAccessLink.rel = 'noreferrer'; remoteAccess.append(remoteAccessLabel, remoteAccessLink)
+  const remoteAccessLink = element('a', 'dsh-mobile-control__access-link'); remoteAccessLink.target = '_blank'; remoteAccessLink.rel = 'noreferrer'
+  const remoteAccessCopy = element('button', 'dsh-mobile-control__icon-button dsh-mobile-control__access-copy'); remoteAccessCopy.type = 'button'; remoteAccessCopy.setAttribute('aria-label', t('copyAddress')); remoteAccessCopy.title = t('copyAddress'); remoteAccessCopy.append(icon('copy'))
+  remoteAccess.append(remoteAccessLabel, remoteAccessLink, remoteAccessCopy)
   const remoteQr = element('div', 'dsh-mobile-control__qr'); remoteQr.hidden = true
   const remoteStatus = element('p', 'dsh-mobile-control__status'); remoteStatus.textContent = t('loadingRemoteStatus'); remoteStatus.setAttribute('aria-live', 'polite')
   const remoteGuide = element('section', 'dsh-mobile-control__guide'); remoteGuide.hidden = true; remoteGuide.setAttribute('aria-label', t('funnelGuideAria'))
@@ -1503,6 +1616,75 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     wsPathsInput.value = ''
     saveWsPaths([...wsPathsCurrent, value])
   })
+  // 账号扫码直连：与下方远程通道独立，不依赖 frpc/cloudflared/配对密钥。
+  const accountSection = element('section', 'dsh-mobile-control__account-card')
+  const accountHeader = element('div', 'dsh-mobile-control__account-head')
+  const accountAvatar = element('span', 'dsh-mobile-control__account-avatar'); accountAvatar.setAttribute('aria-hidden', 'true')
+  const accountAvatarImage = element('img', 'dsh-mobile-control__account-avatar-image'); accountAvatarImage.alt = ''; accountAvatarImage.draggable = false; accountAvatarImage.decoding = 'async'; accountAvatar.append(accountAvatarImage)
+  const accountHeadCopy = element('div', 'dsh-mobile-control__account-head-copy')
+  const accountHeading = element('h3', 'dsh-mobile-control__account-title'); accountHeading.textContent = t('accountTitle')
+  const accountSubtitle = element('p', 'dsh-mobile-control__account-subtitle'); accountSubtitle.textContent = t('accountSubtitle')
+  accountHeadCopy.append(accountHeading, accountSubtitle)
+  const accountBadge = element('span', 'dsh-mobile-control__account-badge is-off'); accountBadge.textContent = t('accountBadgeDisconnected')
+  accountHeader.append(accountAvatar, accountHeadCopy, accountBadge)
+  const accountIntro = element('p', 'dsh-mobile-control__account-intro'); accountIntro.textContent = t('accountIntro')
+  const accountStatus = element('p', 'dsh-mobile-control__status dsh-mobile-control__account-status'); accountStatus.setAttribute('role', 'status'); accountStatus.setAttribute('aria-live', 'polite'); accountStatus.textContent = t('loadingStatus')
+  const accountForm = element('div', 'dsh-mobile-control__account-form')
+  const accountStart = element('button', 'dsh-mobile-control__primary dsh-mobile-control__account-start'); accountStart.type = 'button'; accountStart.textContent = t('accountStart')
+  accountForm.append(accountStart)
+  const accountPairing = element('div', 'dsh-mobile-control__account-pairing'); accountPairing.hidden = true
+  const accountQrFrame = element('div', 'dsh-mobile-control__account-qr-frame')
+  const accountQr = element('div', 'dsh-mobile-control__qr dsh-mobile-control__account-qr'); accountQr.hidden = true
+  accountQrFrame.append(accountQr)
+  const accountPairBody = element('div', 'dsh-mobile-control__account-pair-body')
+  const accountScanTitle = element('h4', 'dsh-mobile-control__account-pair-title'); accountScanTitle.textContent = t('accountScanTitle')
+  const accountScanStep1 = element('p', 'dsh-mobile-control__account-step'); accountScanStep1.textContent = t('accountScanStep1')
+  const accountScanStep2 = element('p', 'dsh-mobile-control__account-step'); accountScanStep2.textContent = t('accountScanStep2')
+  const accountCodeCard = element('div', 'dsh-mobile-control__account-code-card')
+  const accountCodeLabel = element('span', 'dsh-mobile-control__account-code-label'); accountCodeLabel.textContent = t('accountCodeLabel')
+  const accountCodeValue = element('strong', 'dsh-mobile-control__account-code-value'); accountCodeValue.textContent = '—'
+  accountCodeCard.append(accountCodeLabel, accountCodeValue)
+  const accountCodeActions = element('div', 'dsh-mobile-control__account-code-actions')
+  const accountCopyCode = element('button', 'dsh-mobile-control__secondary dsh-mobile-control__account-mini'); accountCopyCode.type = 'button'; accountCopyCode.textContent = t('accountCopyCode'); accountCopyCode.disabled = true
+  const accountOpenApproval = element('a', 'dsh-mobile-control__secondary dsh-mobile-control__account-mini'); accountOpenApproval.target = '_blank'; accountOpenApproval.rel = 'noopener noreferrer'; accountOpenApproval.textContent = t('accountOpenApproval'); accountOpenApproval.hidden = true
+  const accountCancel = element('button', 'dsh-mobile-control__account-cancel'); accountCancel.type = 'button'; accountCancel.textContent = t('accountCancel')
+  accountCodeActions.append(accountCopyCode, accountOpenApproval)
+  const accountExpiry = element('p', 'dsh-mobile-control__account-expiry'); accountExpiry.textContent = t('accountWaiting')
+  accountPairBody.append(accountScanTitle, accountScanStep1, accountScanStep2, accountCodeCard, accountCodeActions, accountExpiry, accountCancel)
+  accountPairing.append(accountQrFrame, accountPairBody)
+  const accountProfile = element('div', 'dsh-mobile-control__account-profile'); accountProfile.hidden = true
+  const accountProfileHead = element('div', 'dsh-mobile-control__account-profile-head')
+  const accountAvatarLarge = element('span', 'dsh-mobile-control__account-avatar is-large'); accountAvatarLarge.setAttribute('aria-hidden', 'true')
+  const accountAvatarLargeImage = element('img', 'dsh-mobile-control__account-avatar-image'); accountAvatarLargeImage.alt = ''; accountAvatarLargeImage.draggable = false; accountAvatarLargeImage.decoding = 'async'; accountAvatarLarge.append(accountAvatarLargeImage)
+  const accountIdentity = element('div', 'dsh-mobile-control__account-identity')
+  const accountEmail = element('strong', 'dsh-mobile-control__account-email'); accountEmail.textContent = ''
+  const accountRole = element('span', 'dsh-mobile-control__account-role'); accountRole.textContent = ''
+  accountIdentity.append(accountEmail, accountRole)
+  accountProfileHead.append(accountAvatarLarge, accountIdentity)
+  const accountProfileNote = element('p', 'dsh-mobile-control__component-note dsh-mobile-control__account-note'); accountProfileNote.hidden = true
+  const accountProfileActions = element('div', 'dsh-mobile-control__account-profile-actions')
+  const accountRefresh = element('button', 'dsh-mobile-control__secondary dsh-mobile-control__account-action'); accountRefresh.type = 'button'; accountRefresh.append(icon('refresh'))
+  const accountRefreshLabel = element('span'); accountRefreshLabel.textContent = t('accountRefresh'); accountRefresh.append(accountRefreshLabel)
+  const accountLogout = element('button', 'dsh-mobile-control__account-logout'); accountLogout.type = 'button'; accountLogout.textContent = t('accountLogout'); accountLogout.hidden = true
+  accountProfileActions.append(accountRefresh, accountLogout)
+  accountProfile.append(accountProfileHead, accountProfileNote, accountProfileActions)
+  accountSection.append(accountHeader, accountIntro, accountStatus, accountForm, accountPairing, accountProfile)
+  const accountAvatarKeys = Object.keys(HOST_AVATAR_DATA_URIS) as Array<keyof typeof HOST_AVATAR_DATA_URIS>
+  let accountAvatarVariant = Math.floor(Math.random() * accountAvatarKeys.length)
+  const applyAccountAvatar = (index: number): void => {
+    const key = accountAvatarKeys[index % accountAvatarKeys.length] ?? accountAvatarKeys[0]
+    if (key === undefined) return
+    const source = HOST_AVATAR_DATA_URIS[key]
+    accountAvatarImage.src = source
+    accountAvatarLargeImage.src = source
+  }
+  const randomizeAccountAvatar = (): void => {
+    accountAvatarVariant = (accountAvatarVariant + 1 + Math.floor(Math.random() * Math.max(1, accountAvatarKeys.length - 1))) % accountAvatarKeys.length
+    applyAccountAvatar(accountAvatarVariant)
+  }
+  applyAccountAvatar(accountAvatarVariant)
+  const accountView = element('div', 'dsh-mobile-control__view is-account'); accountView.hidden = true
+  accountView.append(accountSection)
   const remoteWorkspace = element('section', 'dsh-mobile-control__remote-workspace')
   remoteWorkspace.append(providerSetupHeader, remoteStatus, remoteAccess, remoteGuide, providerSetupBody, remoteActions, remoteQr, remotePairLink, remoteManageRow, remoteDevicePanel)
   const diagnosticsView = element('div', 'dsh-mobile-control__view is-diagnostics'); diagnosticsView.hidden = true
@@ -1528,12 +1710,15 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const diagnosticsReport = element('pre', 'dsh-mobile-control__diagnostic-report')
   diagnosticsDetails.append(diagnosticsDetailsSummary, diagnosticsReport)
   header.append(title, headerActions); actions.append(toggle, pair, linkPair)
-  lanView.append(lanSetup, access, qrBox, status, extensionStatus, actions, manageRow, devicePanel, trustedNetworks)
+  lanView.append(lanSetup, lanIntro, access, qrBox, qrRefresh, qrHint, status, extensionStatus, actions, manageRow, devicePanel, trustedNetworks)
   remoteView.append(remoteIntro, httpFrameWarning, providerSection, remoteWorkspace)
   diagnosticsView.append(diagnosticsIntro, diagnosticsSummary, diagnosticsToolbar, diagnosticsFeedback, diagnosticsChecks, wsPathsSection, diagnosticsDetails)
-  panel.append(header, releaseNotice, updateCard, appDownload, extensionRecovery.section, switcher, lanView, remoteView, diagnosticsView); root.append(panel); document.body.append(root)
+  panel.append(header, releaseNotice, updateCard, extensionRecovery.section, overview, switcher, lanView, remoteView, accountView, diagnosticsView); root.append(panel); document.body.append(root)
   let running = false
-  let origin = ''
+  var panelOpen = false
+  var pairingExpiresAt = 0
+  let localOrigin = ''
+  let lanOrigin = ''
   let lanConfigured = true
   let lanRestartRequired = false
   let lanSetupLoaded = false
@@ -1546,6 +1731,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   let remoteSetupOpenedAt = 0
   let remoteReconnectBusy = false
   let remoteProviderBusy = false
+  let accountBusy = false
+  let accountPending = false
+  let accountPollTimer: number | undefined
+  let accountCountdownTimer: number | undefined
+  let accountCurrentCode = ''
+  let accountApprovalUrl = ''
+  let accountExpiresAt = 0
+  let accountViewStatus: 'disconnected' | 'pending' | 'connected' | 'expired' = 'disconnected'
   // A failed control action stores its message here so the repaint that loadRemote() runs in the
   // action's finally cannot replace it before the user reads it. The repaint that would have
   // erased it consumes the value instead, so it never lingers over a later state.
@@ -1604,7 +1797,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   let frpAttachVhostExplicit = false
   let providerInfoPinned = false
   let providerInfoHovered = false
-  let previousAccessView: 'lan' | 'remote' = 'lan'
+  let previousAccessView: 'lan' | 'remote' | 'account' = 'lan'
   let diagnosticsBusy = false
   let copiedDiagnosticReport = ''
   let pluginUpdateAvailable = false
@@ -1619,11 +1812,6 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     updatePlugin.hidden = !pluginUpdateAvailable || !diagnosticsView.hidden || !updateCard.hidden
     updatePlugin.textContent = t('updatePlugin')
     if (pluginLatestVersion !== '') updatePlugin.setAttribute('aria-label', t('updatePluginAria', { version: pluginLatestVersion }))
-    if (release.androidVersion !== undefined) {
-      appDownload.textContent = t('downloadAndroidVersion', { version: release.androidVersion })
-      appDownload.setAttribute('aria-label', t('downloadAndroidVersionAria', { version: release.androidVersion }))
-    }
-    appDownload.href = release.androidDownloadUrl
   }
   const syncProviderInfo = (): void => {
     const open = providerInfoPinned || providerInfoHovered || providerInfo.contains(document.activeElement)
@@ -1642,44 +1830,76 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     providerInfoPopover.hidden = true
     providerInfoButton.setAttribute('aria-expanded', 'false')
   })
-  const selectView = (view: 'lan' | 'remote' | 'diagnostics'): void => {
+  const selectView = (view: 'lan' | 'remote' | 'account' | 'diagnostics'): void => {
     if (!panel.hidden) void extensionRecovery.refresh()
     if (view !== 'diagnostics') previousAccessView = view
     lanView.hidden = view !== 'lan'
     remoteView.hidden = view !== 'remote'
+    accountView.hidden = view !== 'account'
     diagnosticsView.hidden = view !== 'diagnostics'
-    lanTab.classList.toggle('is-active', view === 'lan')
-    remoteTab.classList.toggle('is-active', view === 'remote')
     lanTab.setAttribute('aria-pressed', String(view === 'lan'))
     remoteTab.setAttribute('aria-pressed', String(view === 'remote'))
+    accountTab.setAttribute('aria-pressed', String(view === 'account'))
+    lanTab.classList.toggle('is-active', view === 'lan')
+    remoteTab.classList.toggle('is-active', view === 'remote')
+    accountTab.classList.toggle('is-active', view === 'account')
     diagnosticsEntry.setAttribute('aria-pressed', String(view === 'diagnostics'))
     diagnosticsEntry.textContent = view === 'diagnostics' ? t('back') : t('diagnostics')
     diagnosticsEntry.setAttribute('aria-label', view === 'diagnostics' ? t('backToMobile') : t('openDiagnostics'))
+    overview.hidden = view === 'diagnostics'
+    overviewLan.classList.toggle('is-current', view === 'lan')
+    overviewRemote.classList.toggle('is-current', view === 'remote')
+    overviewAccount.classList.toggle('is-current', view === 'account')
+    if (view === 'account') { randomizeAccountAvatar(); void loadAccountStatus() }
     if (view === 'diagnostics') {
       wsPathsSeenAttempts = wsBlockedTotal(wsPathsBlocked)
       renderWsDot()
       if (!wsPathsLoaded) loadWsPaths()
     }
     updatePlugin.hidden = view === 'diagnostics' || !pluginUpdateAvailable
-    appDownload.hidden = view === 'diagnostics'
     switcher.hidden = view === 'diagnostics'
-    title.textContent = view === 'lan' ? t('lanAccess') : view === 'remote' ? t('remoteAccess') : t('connectionDiagnostics')
+    title.textContent = view === 'lan' ? t('lanAccess') : view === 'remote' ? t('remoteAccess') : view === 'account' ? t('overviewAccount') : t('connectionDiagnostics')
   }
   lanTab.addEventListener('click', () => { selectView('lan') })
   remoteTab.addEventListener('click', () => { selectView('remote'); loadRemote() })
+  accountTab.addEventListener('click', () => { selectView('account'); void loadAccountStatus() })
+  const openAccountView = (): void => {
+    selectView('account')
+    void loadAccountStatus()
+    accountStart.focus({ preventScroll: true })
+  }
+  overviewLan.addEventListener('click', () => { selectView('lan') })
+  overviewRemote.addEventListener('click', () => { selectView('remote'); loadRemote() })
+  overviewAccount.addEventListener('click', openAccountView)
   const setOpen = (open: boolean): void => {
     panel.hidden = !open
+    panelOpen = open
+    if (open) syncPanelTheme()
     if (open) void extensionRecovery.refresh()
+    if (open) void ensureFreshPairingQr()
+    if (open) {
+      pollPairingOutcome()
+      if (qrDevicePollTimer === undefined) {
+        const once = window.setInterval(pollPairingOutcome, 8_000)
+        qrDevicePollTimer = once
+      }
+    } else if (qrDevicePollTimer !== undefined) {
+      window.clearInterval(qrDevicePollTimer)
+      qrDevicePollTimer = undefined
+    }
     for (const trigger of document.querySelectorAll('.dsh-mobile-control__trigger')) trigger.setAttribute('aria-expanded', String(open))
   }
   const render = (data: Record<string, unknown>): void => {
     lanConfigured = data.configured !== false
     lanRestartRequired = data.restartRequired === true
     running = data.running === true
-    origin = running && typeof data.origin === 'string' ? data.origin : ''
+    localOrigin = running && typeof data.localOrigin === 'string' ? data.localOrigin : ''
+    lanOrigin = running && typeof data.lanOrigin === 'string' ? data.lanOrigin : ''
     lanSetup.hidden = lanConfigured && !lanRestartRequired
     lanSetupForm.hidden = lanRestartRequired
     lanSetupIntro.hidden = lanRestartRequired
+    lanIntro.hidden = !lanConfigured || lanRestartRequired || !running
+    lanIntro.textContent = lanOrigin !== '' ? t('lanIntro') : t('lanIntroLocalOnly')
     status.hidden = !lanConfigured || lanRestartRequired
     if (!lanConfigured && !lanSetupLoaded) loadLanSetup()
     if (lanRestartRequired) {
@@ -1688,12 +1908,24 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     } else if (!lanConfigured && lanSetupStatus.textContent === '') {
       lanSetupStatus.textContent = t('lanSetupRequired')
     }
-    access.hidden = origin === ''
-    accessLink.href = origin
-    accessLink.textContent = origin
-    accessLink.title = origin
+    localAccess.hidden = localOrigin === ''
+    accessLink.href = localOrigin
+    accessLink.textContent = localOrigin
+    accessLink.title = localOrigin
+    accessCopy.hidden = localOrigin === ''
+    lanAccessRow.hidden = lanOrigin === ''
+    lanAccessLink.href = lanOrigin
+    lanAccessLink.textContent = lanOrigin
+    lanAccessLink.title = lanOrigin
+    lanAccessCopy.hidden = lanOrigin === ''
+    access.hidden = localOrigin === '' && lanOrigin === ''
+    overviewLanValue.textContent = running ? t('overviewOn') : t('overviewOff')
+    overviewLanMeta.textContent = lanOrigin !== '' ? lanOrigin : localOrigin !== '' ? localOrigin : t('overviewLanHint')
+    overviewLanMeta.title = lanOrigin !== '' ? lanOrigin : localOrigin
+    overviewLan.classList.toggle('is-on', running)
+    overviewLan.classList.toggle('is-attention', !lanConfigured || lanRestartRequired)
     status.classList.toggle('is-running', running)
-    status.textContent = !lanConfigured ? t('lanSetupRequired') : lanRestartRequired ? t('lanSetupRestart', { origin: typeof data.pendingOrigin === 'string' ? data.pendingOrigin : '' }) : running ? t('lanOn') : t('lanOff')
+    status.textContent = !lanConfigured ? t('lanSetupRequired') : lanRestartRequired ? t('lanSetupRestart', { origin: typeof data.pendingOrigin === 'string' ? data.pendingOrigin : '' }) : running ? (lanOrigin !== '' ? t('lanOn') : t('lanOnLocalOnly')) : t('lanOff')
     const extensionData = data.extensions
     if (extensionData !== null && typeof extensionData === 'object') {
       const loaded = typeof (extensionData as { loaded?: unknown }).loaded === 'number' ? (extensionData as { loaded: number }).loaded : 0
@@ -1701,7 +1933,12 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       extensionStatus.hidden = false
       extensionStatus.textContent = failed === 0 ? t('extensionsLoaded', { loaded }) : t('extensionsFailed', { loaded, failed })
     } else extensionStatus.hidden = true
-    if (!running) qrBox.hidden = true
+    if (!running) {
+      qrBox.hidden = true
+      qrRefresh.hidden = true
+      qrHint.hidden = true
+    }
+    if (running && panelOpen) void ensureFreshPairingQr()
     toggle.textContent = running ? t('disableLan') : t('enableLan')
     actions.hidden = !lanConfigured || lanRestartRequired
     manageRow.hidden = !lanConfigured || lanRestartRequired
@@ -1762,7 +1999,13 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   })
   const showQr = (svg: string, target: HTMLDivElement = qrBox): void => {
     target.replaceChildren()
-    if (svg === '') { target.hidden = true; return }
+    if (svg === '') {
+      target.hidden = true
+      qrRefresh.hidden = true
+      qrHint.hidden = true
+      updateQrCountdown()
+      return
+    }
     const image = element('img')
     image.alt = t('pairingQr')
     image.width = 176
@@ -1770,12 +2013,76 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     image.src = `data:image/svg+xml;base64,${btoa(svg)}`
     target.hidden = false
     target.append(image)
+    qrRefresh.hidden = false
+    qrHint.hidden = false
+    startQrCountdown()
+  }
+  const ensureFreshPairingQr = async (): Promise<void> => {
+    if (!running) return
+    if (!qrBox.hidden && pairingExpiresAt > Date.now() + 5_000) return
+    await refreshPairingQr()
+  }
+  const refreshPairingQr = async (): Promise<void> => {
+    if (!running) return
+    qrRefresh.disabled = true
+    try {
+      const data = await controlRequestJson('/api/mobile-access/lan/pairing/open', { method: 'POST', body: '{}' })
+      const svg = typeof data.qrSvg === 'string' ? data.qrSvg : ''
+      const expiresAt = typeof data.expiresAt === 'number' ? data.expiresAt : 0
+      if (svg === '') {
+        status.textContent = t('keyGenerationFailed')
+        return
+      }
+      pairingExpiresAt = expiresAt
+      showQr(svg)
+      status.textContent = t('pairingQrRefreshed')
+    } catch (error) {
+      status.textContent = t('pairingQrRefreshFailed')
+    } finally {
+      qrRefresh.disabled = false
+    }
+  }
+  qrRefresh.addEventListener('click', () => { void refreshPairingQr() })
+  // Keep the on-screen QR usable: show a live countdown, refresh the secret the
+  // moment it expires, and swap the code as soon as a device pairs so the next
+  // device is not left scanning a consumed one-time secret.
+  let qrCountdownTimer: number | undefined
+  let qrDevicePollTimer: number | undefined
+  let knownDeviceIds = ''
+  const updateQrCountdown = (): void => {
+    if (qrHint.hidden) { if (qrCountdownTimer !== undefined) { window.clearInterval(qrCountdownTimer); qrCountdownTimer = undefined } return }
+    const remaining = pairingExpiresAt > 0 ? Math.max(0, Math.ceil((pairingExpiresAt - Date.now()) / 1000)) : 0
+    if (pairingExpiresAt > 0) qrHint.textContent = t('pairingQrCountdown', { seconds: remaining })
+    if (pairingExpiresAt > 0 && remaining === 0 && panelOpen && running && !qrRefresh.disabled) {
+      pairingExpiresAt = 0
+      void refreshPairingQr()
+    }
+  }
+  const startQrCountdown = (): void => {
+    if (qrCountdownTimer !== undefined) return
+    updateQrCountdown()
+    qrCountdownTimer = window.setInterval(updateQrCountdown, 1_000)
+  }
+  const pollPairingOutcome = (): void => {
+    if (!panelOpen || !running) return
+    void controlRequestJson('/api/mobile-access/lan/devices').then(data => {
+      const devices = Array.isArray(data.devices) ? data.devices as Record<string, unknown>[] : []
+      const ids = devices.map(entry => typeof entry.deviceId === 'string' ? entry.deviceId : typeof entry.id === 'string' ? entry.id : '').join(',')
+      if (knownDeviceIds !== '' && ids !== '' && ids !== knownDeviceIds && !knownDeviceIds.split(',').every(id => ids.split(',').includes(id))) {
+        knownDeviceIds = ids
+        qrRefresh.disabled = false
+        void refreshPairingQr().then(() => { status.textContent = t('pairingQrRepaired') })
+        return
+      }
+      if (ids !== '') knownDeviceIds = ids
+    }, () => {})
   }
   const openPairing = (target: 'key' | 'link'): void => {
     void controlRequestJson('/api/mobile-access/lan/pairing/open', { method: 'POST', body: '{}' }).then(async data => {
       const value = target === 'key'
         ? (typeof data.appKey === 'string' ? data.appKey : '')
         : (typeof data.pairUrl === 'string' ? data.pairUrl : '')
+      pairingExpiresAt = typeof data.expiresAt === 'number' ? data.expiresAt : 0
       showQr(typeof data.qrSvg === 'string' ? data.qrSvg : '')
       if (value === '') { status.textContent = t('keyGenerationFailed'); return }
       try {
@@ -1794,7 +2101,57 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   }
   toggle.addEventListener('click', () => { toggle.disabled = true; void controlRequestJson('/api/mobile-access/lan/control', { method: 'POST', body: JSON.stringify({ running: !running }) }).then(render, error => { status.textContent = t('requestFailed', { error: String(error) }) }).finally(() => { toggle.disabled = false }) })
   const formatTime = (ms: unknown): string => typeof ms === 'number' ? new Date(ms).toLocaleString(localeTag) : ''
+  const formatMoment = (ms: unknown): string => typeof ms === 'number'
+    ? new Date(ms).toLocaleString(localeTag, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    : ''
+  /** Hardware line for a paired device: model (or platform) · first paired · expires. */
+  const deviceMetaText = (device: Record<string, unknown>): string => {
+    const model = typeof device.model === 'string' ? device.model.trim() : ''
+    const platform = typeof device.platform === 'string' ? device.platform.trim() : ''
+    const platformNames: Record<string, string> = { ios: 'iPhone', ipados: 'iPad', android: 'Android', harmony: 'HarmonyOS', harmonyos: 'HarmonyOS', openharmony: 'HarmonyOS', web: t('platformWeb'), macos: 'Mac', windows: 'Windows', linux: 'Linux' }
+    const hardware = model !== '' ? model : platformNames[platform] ?? ''
+    const identity = hardware !== '' ? hardware : t('deviceModelUnknown')
+    const parts = [identity]
+    const createdAt = formatMoment(device.createdAt)
+    if (createdAt !== '') parts.push(t('deviceFirstSeen', { time: createdAt }))
+    const expiresAt = formatMoment(device.expiresAt)
+    if (expiresAt !== '') parts.push(t('expires', { time: expiresAt }))
+    return parts.join(' · ')
+  }
   const formatMegabytes = (bytes: number): string => new Intl.NumberFormat(localeTag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)
+  const copyText = async (value: string): Promise<boolean> => {
+    if (value === '') return false
+    try {
+      if (navigator.clipboard !== undefined) {
+        await navigator.clipboard.writeText(value)
+        return true
+      }
+    } catch {}
+    try {
+      const area = element('textarea')
+      area.value = value
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.append(area)
+      area.select()
+      const copied = document.execCommand('copy')
+      area.remove()
+      return copied
+    } catch {
+      return false
+    }
+  }
+  const flashCopy = async (button: HTMLButtonElement, value: string, label: HTMLElement | undefined = undefined): Promise<void> => {
+    const copied = await copyText(value)
+    const previous = label?.textContent
+    if (label !== undefined && copied) label.textContent = t('copied')
+    button.classList.toggle('is-copied', copied)
+    window.setTimeout(() => {
+      if (label !== undefined && previous !== undefined) label.textContent = previous
+      button.classList.remove('is-copied')
+    }, 1600)
+  }
   const renderDevices = (data: Record<string, unknown>): void => {
     const devices = Array.isArray(data.devices) ? data.devices as Record<string, unknown>[] : []
     devicePanel.replaceChildren()
@@ -1805,16 +2162,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }
     for (const device of devices) {
       const row = element('div', 'dsh-mobile-control__device')
+      const info = element('div', 'dsh-mobile-control__device-info')
       const label = element('span', 'dsh-mobile-control__device-label')
       label.textContent = typeof device.label === 'string' ? device.label : t('device')
-      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = t('expires', { time: formatTime(device.expiresAt) })
+      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = deviceMetaText(device)
+      info.append(label, meta)
       const revoke = element('button', 'dsh-mobile-control__device-revoke'); revoke.type = 'button'; revoke.textContent = t('revoke')
       const id = typeof device.id === 'string' ? device.id : ''
       revoke.addEventListener('click', () => {
         void controlRequestJson('/api/mobile-access/lan/devices/revoke', { method: 'POST', body: JSON.stringify({ deviceId: id }) })
           .then(loadDevices, error => { status.textContent = t('requestFailed', { error: String(error) }) })
       })
-      row.append(label, meta, revoke)
+      row.append(info, revoke)
       devicePanel.append(row)
     }
   }
@@ -1880,7 +2239,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const cpolarSupported = component.supported !== false
     const componentVersion = typeof component.version === 'string' ? component.version : ''
     const componentDownloadBytes = typeof component.downloadBytes === 'number' ? component.downloadBytes : 0
-    const componentStorage = typeof component.storagePath === 'string' ? component.storagePath : `DSH Mobile ${t('pluginPrivateDirectory')}`
+    const componentStorage = typeof component.storagePath === 'string' ? component.storagePath : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     cpolarStorage.textContent = componentStorage
     cpolarStorage.title = componentStorage
     cpolarInstall.hidden = cpolarInstalled || !cpolarSupported
@@ -1910,7 +2269,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     if (cloudflaredDownloadBytes > 0) cloudflaredDownloadSize = formatMegabytes(cloudflaredDownloadBytes)
     const cloudflaredStoragePath = typeof cloudflaredComponent.storagePath === 'string'
       ? cloudflaredComponent.storagePath
-      : `DSH Mobile ${t('pluginPrivateDirectory')}`
+      : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     cloudflaredStorage.textContent = cloudflaredStoragePath
     cloudflaredStorage.title = cloudflaredStoragePath
     cloudflaredChoiceBadge.textContent = cloudflaredInstalled ? t('ready') : t('cloudflaredBadge')
@@ -1983,7 +2342,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const frpVersion = typeof frpComponent.version === 'string' ? frpComponent.version : ''
     const frpDownloadBytes = typeof frpComponent.downloadBytes === 'number' ? frpComponent.downloadBytes : 0
     if (frpDownloadBytes > 0) frpDownloadSize = formatMegabytes(frpDownloadBytes)
-    const frpStoragePath = typeof frpComponent.storagePath === 'string' ? frpComponent.storagePath : `DSH Mobile ${t('pluginPrivateDirectory')}`
+    const frpStoragePath = typeof frpComponent.storagePath === 'string' ? frpComponent.storagePath : `${t('brandName')} ${t('pluginPrivateDirectory')}`
     configuredFrpServer = typeof frpConfiguration.serverAddress === 'string' ? frpConfiguration.serverAddress : ''
     configuredFrpPort = typeof frpConfiguration.serverPort === 'number' ? frpConfiguration.serverPort : 7000
     configuredFrpOrigin = typeof frpConfiguration.publicOrigin === 'string' ? frpConfiguration.publicOrigin : ''
@@ -2051,7 +2410,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? t('installWithSize', { size: formatMegabytes(frpDownloadBytes) })
       : t('installFrpc')
     frpInstall.disabled = remoteProviderBusy
-    // Apple edition: saving config never requires the frpc binary; install and
+    // This build: saving config never requires the frpc binary; install and
     // start are separate explicit steps.
     frpConfigure.disabled = remoteProviderBusy
     vpsDeploy.disabled = remoteProviderBusy || !validVpsDeploymentForm()
@@ -2167,6 +2526,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         : state === 'error' || state === 'unavailable'
           ? t('remoteStateAttention')
           : t('remoteStateOff')
+    overviewRemoteValue.textContent = remoteReady
+      ? t('overviewReady')
+      : remoteRunning && (state === 'starting' || state === 'connecting' || state === 'needs-login')
+        ? t('overviewConnecting')
+        : state === 'error' || state === 'unavailable'
+          ? t('overviewAttention')
+          : t('overviewNotRunning')
+    overviewRemoteMeta.textContent = providerSetupName.textContent ?? ''
+    overviewRemoteMeta.title = remoteOrigin !== '' ? remoteOrigin : remoteStatus.textContent ?? ''
+    overviewRemote.classList.toggle('is-on', remoteReady)
+    overviewRemote.classList.toggle('is-pending', !remoteReady && remoteRunning && (state === 'starting' || state === 'connecting' || state === 'needs-login'))
+    overviewRemote.classList.toggle('is-attention', state === 'error' || state === 'unavailable')
     remoteAccess.hidden = !remoteReady
     remoteAccessLink.href = remoteOrigin
     remoteAccessLink.textContent = remoteOrigin
@@ -2263,7 +2634,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       })
       .finally(() => { remoteLoadInFlight = false })
   }
-  // Apple edition: poll frpc stdout/stderr lines into the log terminal.
+  // This build: poll frpc stdout/stderr lines into the log terminal.
   let frpLogTimer: ReturnType<typeof setInterval> | undefined
   const loadFrpLogs = (): void => {
     void controlRequestJson('/api/mobile-access/remote/frp/logs')
@@ -2893,7 +3264,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       && (form.vhostHttpPort ?? configuredFrpVhostPort) === configuredFrpVhostPort
       && (form.publicPort ?? configuredFrpPublicPort) === configuredFrpPublicPort
     if (!unchanged) {
-      // Apple edition: simple TCP form (server/port/token/public port only).
+      // This build: simple TCP form (server/port/token/public port only).
       // The host derives attach + self-signed TLS and runs the strict parser.
       if (!validFrpServer(form.serverAddress) || form.serverPort < 1
         || (form.token === '' && !frpConfigured)) {
@@ -2916,7 +3287,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const configure = unchanged
       ? Promise.resolve<Record<string, unknown>>({})
       : controlRequestJson('/api/mobile-access/remote/frp/configure', { method: 'POST', body: JSON.stringify(simpleBody) })
-    // Apple edition: saving only persists the config. Start/stop is the global
+    // This build: saving only persists the config. Start/stop is the global
     // remote toggle, so the user gets an explicit saved confirmation instead of
     // the tunnel silently (and possibly failing) launching on save.
     void configure.then(() => {
@@ -3185,15 +3556,17 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }
     for (const device of devices) {
       const row = element('div', 'dsh-mobile-control__device')
+      const info = element('div', 'dsh-mobile-control__device-info')
       const label = element('span', 'dsh-mobile-control__device-label'); label.textContent = typeof device.label === 'string' ? device.label : t('device')
-      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = t('expires', { time: formatTime(device.expiresAt) })
+      const meta = element('span', 'dsh-mobile-control__device-meta'); meta.textContent = deviceMetaText(device)
+      info.append(label, meta)
       const revoke = element('button', 'dsh-mobile-control__device-revoke'); revoke.type = 'button'; revoke.textContent = t('revoke')
       const id = typeof device.id === 'string' ? device.id : ''
       revoke.addEventListener('click', () => {
         void controlRequestJson('/api/mobile-access/remote/devices/revoke', { method: 'POST', body: JSON.stringify({ deviceId: id }) })
           .then(loadRemoteDevices, error => { remoteFailureText = remoteFailureTextFor(error, 'requestFailed'); remoteStatus.textContent = remoteFailureText })
       })
-      row.append(label, meta, revoke); remoteDevicePanel.append(row)
+      row.append(info, revoke); remoteDevicePanel.append(row)
     }
   }
   const loadRemoteDevices = (): void => {
@@ -3394,7 +3767,235 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   void controlRequestJson('/api/mobile-access/release').then(renderRelease, () => {})
   void controlRequestJson('/api/mobile-access/lan/control').then(render, error => { status.textContent = t('requestFailed', { error: String(error) }) })
   loadRemote()
+  loadAccountStatus()
+  const clearAccountPoll = (): void => {
+    if (accountPollTimer !== undefined) window.clearInterval(accountPollTimer)
+    accountPollTimer = undefined
+  }
+  const clearAccountCountdown = (): void => {
+    if (accountCountdownTimer !== undefined) window.clearInterval(accountCountdownTimer)
+    accountCountdownTimer = undefined
+  }
+  const updateAccountExpiry = (): void => {
+    if (!accountPending || accountExpiresAt <= 0) {
+      accountExpiry.textContent = accountPending ? t('accountWaiting') : ''
+      return
+    }
+    const remaining = Math.max(0, accountExpiresAt - Date.now())
+    const minutes = Math.floor(remaining / 60_000)
+    const seconds = Math.floor((remaining % 60_000) / 1000)
+    accountExpiry.textContent = t('accountExpiresIn', { time: `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}` })
+    accountExpiry.classList.toggle('is-expiring', remaining <= 60_000)
+  }
+  const startAccountCountdown = (): void => {
+    clearAccountCountdown()
+    updateAccountExpiry()
+    accountCountdownTimer = window.setInterval(updateAccountExpiry, 1_000)
+  }
+  const accountFailure = (error: unknown): string => t('accountFailed', { error: String(error) })
+  const renderAccount = (data: Record<string, unknown>): void => {
+    const rawStatus = typeof data.status === 'string' ? data.status : 'disconnected'
+    const status: 'disconnected' | 'pending' | 'connected' | 'expired' = rawStatus === 'pending' || rawStatus === 'connected' || rawStatus === 'expired' ? rawStatus : 'disconnected'
+    accountViewStatus = status
+    accountPending = status === 'pending'
+    if (status === 'connected') { clearAccountPoll(); clearAccountCountdown() }
+    accountHeader.hidden = status === 'connected'
+    accountStart.hidden = status === 'connected'
+    accountLogout.hidden = status !== 'connected'
+    accountStart.disabled = accountBusy || accountPending
+    accountStart.textContent = status === 'expired' || status === 'pending' ? t('accountRestart') : t('accountStart')
+    accountForm.hidden = status === 'connected' || status === 'pending'
+    accountIntro.hidden = status === 'connected' || status === 'pending'
+    accountPairing.hidden = status !== 'pending'
+    accountProfile.hidden = status !== 'connected'
+    accountProfileNote.hidden = true
+    accountProfileNote.classList.remove('is-error')
+    accountRefresh.disabled = false
+    accountRefresh.removeAttribute('aria-busy')
+    accountBadge.className = `dsh-mobile-control__account-badge is-${status === 'connected' ? 'on' : status === 'pending' ? 'pending' : status === 'expired' ? 'attention' : 'off'}`
+    accountBadge.textContent = status === 'connected' ? t('accountBadgeConnected') : status === 'pending' ? t('accountBadgePending') : status === 'expired' ? t('accountBadgeExpired') : t('accountBadgeDisconnected')
+    overviewAccount.classList.remove('is-on', 'is-pending', 'is-attention')
+    overviewAccount.classList.toggle('is-on', status === 'connected')
+    overviewAccount.classList.toggle('is-pending', status === 'pending')
+    overviewAccount.classList.toggle('is-attention', status === 'expired')
+    if (status === 'connected') {
+      accountQr.hidden = true
+      accountPairing.hidden = true
+      const user = typeof data.user === 'object' && data.user !== null ? data.user as Record<string, unknown> : {}
+      const email = typeof user.email === 'string' ? user.email : ''
+      const displayName = typeof user.displayName === 'string' ? user.displayName : ''
+      accountEmail.textContent = email !== '' ? email : displayName
+      const role = typeof user.role === 'string' ? user.role : ''
+      const plan = typeof user.planId === 'string' ? user.planId : ''
+      accountRole.textContent = [role, plan].filter(Boolean).join(' · ')
+      accountRole.hidden = accountRole.textContent === ''
+      accountStatus.hidden = true
+      accountStatus.textContent = ''
+      accountProfileNote.hidden = true
+      if (typeof data.error === 'string' && data.error !== '') {
+        accountProfileNote.hidden = false
+        accountProfileNote.classList.add('is-error')
+        accountProfileNote.textContent = accountFailure(data.error)
+      }
+      overviewAccount.classList.add('is-on')
+      overviewAccount.classList.remove('is-attention', 'is-pending')
+      overviewAccountValue.textContent = t('overviewConnected')
+      overviewAccountMeta.textContent = email !== '' ? email : displayName
+      overviewAccountMeta.title = overviewAccountMeta.textContent
+      return
+    }
+    if (status === 'pending') {
+      const code = typeof data.userCode === 'string' ? data.userCode : ''
+      const approvalUrl = typeof data.verificationUriComplete === 'string' ? data.verificationUriComplete : typeof data.verificationUri === 'string' ? data.verificationUri : ''
+      accountCurrentCode = code
+      accountApprovalUrl = approvalUrl
+      accountExpiresAt = typeof data.expiresAt === 'number' ? data.expiresAt : 0
+      accountCodeValue.textContent = code !== '' ? code : '—'
+      accountCopyCode.disabled = code === ''
+      accountOpenApproval.hidden = approvalUrl === ''
+      if (approvalUrl !== '') accountOpenApproval.href = approvalUrl
+      accountStatus.hidden = true
+      accountStatus.textContent = t('accountPending')
+      const qrSvg = typeof data.qrSvg === 'string' ? data.qrSvg : ''
+      if (qrSvg !== '') showQr(qrSvg, accountQr)
+      accountExpiry.hidden = false
+      startAccountCountdown()
+      overviewAccountValue.textContent = t('overviewPending')
+      overviewAccountMeta.textContent = code !== '' ? t('overviewCode', { code }) : t('overviewAccountHint')
+      overviewAccountMeta.title = accountApprovalUrl
+      return
+    }
+    if (status === 'expired') {
+      clearAccountPoll()
+      clearAccountCountdown()
+      accountPending = false
+      accountQr.hidden = true
+      accountExpiry.hidden = true
+      accountCodeValue.textContent = '—'
+      accountCopyCode.disabled = true
+      accountOpenApproval.hidden = true
+      accountStatus.hidden = false
+      accountStatus.textContent = t('accountExpired')
+      accountStart.textContent = t('accountStart')
+      overviewAccountValue.textContent = t('overviewExpired')
+      overviewAccountMeta.textContent = t('overviewAccountHint')
+      return
+    }
+    clearAccountPoll()
+    clearAccountCountdown()
+    accountPending = false
+    accountQr.hidden = true
+    accountExpiry.hidden = true
+    accountCodeValue.textContent = '—'
+    accountCopyCode.disabled = true
+    accountOpenApproval.hidden = true
+    accountStart.textContent = t('accountStart')
+    accountStatus.hidden = true
+    accountStatus.textContent = typeof data.error === 'string' ? accountFailure(data.error) : ''
+    if (typeof data.error === 'string' && data.error !== '') {
+      accountStatus.hidden = false
+    }
+    overviewAccountValue.textContent = t('overviewNoAccount')
+    overviewAccountMeta.textContent = t('overviewAccountHint')
+  }
+  function loadAccountStatus(showBusy = false): void {
+    if (showBusy) {
+      accountRefresh.disabled = true
+      accountRefresh.setAttribute('aria-busy', 'true')
+    }
+    void controlRequestJson('/api/mobile-access/metasteer/status').then(data => {
+      renderAccount(data as Record<string, unknown>)
+      if (accountPending && accountPollTimer === undefined) startAccountPolling()
+    }, error => { accountStatus.textContent = accountFailure(error); accountStatus.hidden = false }).finally(() => {
+      accountRefresh.disabled = false
+      accountRefresh.removeAttribute('aria-busy')
+    })
+  }
+  const pollAccount = (): void => {
+    if (!accountPending) return
+    void controlRequestJson('/api/mobile-access/metasteer/poll', { method: 'POST', body: '{}' }).then(data => {
+      const view = data as Record<string, unknown>
+      renderAccount(view)
+      if (view.status === 'pending') accountStatus.textContent = t('accountPolling')
+    }, error => {
+      accountPending = false
+      clearAccountPoll()
+      accountStatus.hidden = false
+      accountStatus.textContent = accountFailure(error)
+    })
+  }
+  function startAccountPolling(): void {
+    if (accountPollTimer !== undefined) return
+    accountPollTimer = window.setInterval(pollAccount, 3_000)
+  }
+  accountStart.addEventListener('click', () => {
+    if (accountBusy || accountPending) return
+    accountBusy = true; accountStart.disabled = true; accountStart.textContent = t('accountPolling')
+    accountStatus.hidden = false
+    accountStatus.textContent = t('accountPolling')
+    if (accountQr.querySelector('img') !== null) accountQr.replaceChildren()
+    accountQr.hidden = true
+    void controlRequestJson('/api/mobile-access/metasteer/start', {
+      method: 'POST', body: '{}',
+    }, LONG_CONTROL_REQUEST_TIMEOUT_MS).then(data => {
+      const started = data as Record<string, unknown>
+      renderAccount({ ...started, status: 'pending' })
+      if (accountPending && accountPollTimer === undefined) startAccountPolling()
+    }, error => {
+      accountStatus.hidden = false
+      accountStatus.textContent = accountFailure(error)
+      accountStart.disabled = false
+      accountStart.textContent = t('accountStart')
+    }).finally(() => { accountBusy = false })
+  })
+  accountCancel.addEventListener('click', () => {
+    accountCancel.disabled = true
+    accountPending = false
+    clearAccountPoll()
+    clearAccountCountdown()
+    void controlRequestJson('/api/mobile-access/metasteer/cancel', { method: 'POST', body: '{}' }).then(data => {
+      renderAccount(data as Record<string, unknown>)
+      accountStatus.hidden = false
+      accountStatus.textContent = t('accountCancelled')
+    }, error => {
+      accountStatus.hidden = false
+      accountStatus.textContent = accountFailure(error)
+    }).finally(() => { accountCancel.disabled = false })
+  })
+  accountRefresh.addEventListener('click', () => { loadAccountStatus(true) })
+  accountCopyCode.addEventListener('click', () => { void flashCopy(accountCopyCode, accountCurrentCode) })
+  accessCopy.addEventListener('click', () => { void flashCopy(accessCopy, localOrigin) })
+  lanAccessCopy.addEventListener('click', () => { void flashCopy(lanAccessCopy, lanOrigin) })
+  remoteAccessCopy.addEventListener('click', () => { void flashCopy(remoteAccessCopy, remoteAccessLink.href) })
+  accountLogout.addEventListener('click', () => {
+    accountLogout.disabled = true
+    accountPending = false
+    clearAccountPoll()
+    clearAccountCountdown()
+    void controlRequestJson('/api/mobile-access/metasteer/logout', { method: 'POST', body: '{}' }).then(data => {
+      renderAccount(data as Record<string, unknown>)
+    }, error => { accountStatus.hidden = false; accountStatus.textContent = accountFailure(error) }).finally(() => { accountLogout.disabled = false })
+  })
+  let overviewRefreshTimer: number | undefined
+  overviewRefresh.addEventListener('click', () => {
+    if (overviewRefresh.disabled) return
+    overviewRefresh.disabled = true
+    overviewRefresh.classList.add('is-spinning')
+    void controlRequestJson('/api/mobile-access/lan/control').then(render, error => {
+      status.hidden = false
+      status.textContent = t('requestFailed', { error: String(error) })
+    })
+    loadRemote()
+    loadAccountStatus(true)
+    if (overviewRefreshTimer !== undefined) window.clearTimeout(overviewRefreshTimer)
+    overviewRefreshTimer = window.setTimeout(() => {
+      overviewRefresh.disabled = false
+      overviewRefresh.classList.remove('is-spinning')
+      overviewRefreshTimer = undefined
+    }, 900)
+  })
   const remotePoll = window.setInterval(() => { if (!panel.hidden && !remoteView.hidden) loadRemote() }, 1_500)
+  window.setInterval(() => { if (!panel.hidden && !accountView.hidden) loadAccountStatus() }, 15_000)
   const pollWsBlocked = (): void => {
     void controlRequestJson('/api/mobile-access/remote/websocket-paths/blocked').then(blocked => {
       const raw = Array.isArray(blocked.blocked) ? blocked.blocked : []
@@ -3407,7 +4008,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }, () => { /* gateway unreachable; dot keeps its last state */ })
   }
   const wsBlockedPoll = window.setInterval(() => { pollWsBlocked(); if (!panel.hidden) void extensionRecovery.refresh() }, 20_000)
-  return { remove: () => { lifecycle.abort(); extensionRecovery.dispose(); window.clearInterval(remotePoll); window.clearInterval(wsBlockedPoll); window.removeEventListener('focus', retryAfterSetup); document.removeEventListener('visibilitychange', retryAfterSetup); document.removeEventListener('pointerdown', dismiss); root.remove() }, toggle: () => { setOpen(panel.hidden !== false) }, isOpen: () => !panel.hidden }
+  return { remove: () => { lifecycle.abort(); panelThemeObserver.disconnect(); extensionRecovery.dispose(); window.clearInterval(remotePoll); window.clearInterval(wsBlockedPoll); clearAccountPoll(); window.removeEventListener('focus', retryAfterSetup); document.removeEventListener('visibilitychange', retryAfterSetup); document.removeEventListener('pointerdown', dismiss); root.remove() }, toggle: () => { setOpen(panel.hidden !== false) }, isOpen: () => !panel.hidden }
 }
 
 function mobileRequest(path: string, init: RequestInit = {}): Promise<Response> {
@@ -3417,7 +4018,7 @@ function mobileRequest(path: string, init: RequestInit = {}): Promise<Response> 
   const method = (init.method ?? 'GET').toUpperCase()
   if (method !== 'GET' && method !== 'HEAD') {
     const csrf = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('dsh_ma_csrf='))?.slice(12)
-    if (csrf !== undefined) headers.set('x-dsh-mobile-csrf', csrf)
+    if (csrf !== undefined) headers.set('x-yuyuan-mobile-csrf', csrf)
   }
   return fetch(target, { ...init, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
 }
@@ -4461,7 +5062,7 @@ export const CONTROL_STYLES = `
 .dsh-mobile-control__frp-setup{margin:0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__frp-setup[hidden]{display:none}.dsh-mobile-control__frp-step{padding:11px 0}.dsh-mobile-control__frp-step + .dsh-mobile-control__frp-step{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__frp-step>strong{display:block;margin-bottom:3px;font-size:12px;line-height:1.4}.dsh-mobile-control__frp-step>p{margin:0 0 9px;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;line-height:1.5}.dsh-mobile-control__frp-changes{margin:0 0 9px;padding:0;list-style:none;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;line-height:1.5}.dsh-mobile-control__frp-changes li{position:relative;margin:0;padding-left:12px}.dsh-mobile-control__frp-changes li+li{margin-top:5px}.dsh-mobile-control__frp-changes li::before{content:"•";position:absolute;left:2px;color:var(--dsw-alias-label-tertiary,#98a1ad)}.dsh-mobile-control__frp-step>.dsh-mobile-control__frp-requirement{padding:8px 9px;border-radius:9px;background:var(--dsw-alias-bg-layer-1,#f3f5f8);color:var(--dsw-alias-label-primary,#384152);font-size:11px}.dsh-mobile-control__frp-fields{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px}.dsh-mobile-control__frp-fields>.dsh-mobile-control__field:nth-child(5),.dsh-mobile-control__frp-fields>.dsh-mobile-control__field:nth-child(6){grid-column:1/-1}.dsh-mobile-control__frp-fields>.dsh-mobile-control__field[hidden]{display:none}.dsh-mobile-control__frp-fields select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 32px 9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:14px/1.4 system-ui}.dsh-mobile-control__frp-fields select:disabled{cursor:not-allowed;opacity:.55}.dsh-mobile-control__frp-hint{margin:0;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;line-height:1.5}.dsh-mobile-control__field{display:flex;min-width:0;flex-direction:column;gap:5px;color:var(--dsw-alias-label-secondary,#606873);font-size:11px}.dsh-mobile-control__field:nth-child(3),.dsh-mobile-control__field:nth-child(4){grid-column:1/-1}.dsh-mobile-control__field input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__frp-action{box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;border-radius:10px;font:650 12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__frp-action:disabled{cursor:not-allowed;opacity:.5}.dsh-mobile-control__frp-log-title{display:block;margin:11px 0 5px;font-size:11px;color:var(--dsw-alias-label-secondary,#606873)}.dsh-mobile-control__frp-log{box-sizing:border-box;height:140px;margin:0;padding:9px 10px;overflow:auto;border-radius:10px;background:#0d1117;color:#9ee7a0;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}.dsh-mobile-control__frp-log:empty{display:none}.dsh-mobile-control__remote-workspace{margin:0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:15px;background:var(--dsw-alias-bg-layer-1,#f7f8fa)}.dsh-mobile-control__stage-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}.dsh-mobile-control__stage-header .dsh-mobile-control__section-title{margin:0}.dsh-mobile-control__stage-meta{display:flex;min-width:0;align-items:center;justify-content:flex-end;gap:5px}.dsh-mobile-control__stage-value{max-width:115px;overflow:hidden;color:var(--dsw-alias-label-primary,#16181d);font:650 11px/1.3 system-ui;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__state-badge{flex:none;padding:3px 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-secondary,#606873);font:650 11px/1.25 system-ui}.dsh-mobile-control__state-badge.is-ready{background:var(--dsw-alias-state-success-tertiary,#e6f7f0);color:var(--dsw-alias-label-primary,#087454)}.dsh-mobile-control__state-badge.is-busy{background:var(--dsw-alias-state-business-tertiary,#e8f0ff);color:var(--dsw-alias-label-primary,#1d4ed8)}.dsh-mobile-control__state-badge.is-attention{background:var(--dsw-alias-state-warn-tertiary,#fff4dc);color:var(--dsw-alias-label-primary,#935100)}.dsh-mobile-control__remote-workspace>.dsh-mobile-control__status{box-sizing:border-box;margin:0 0 10px;padding:9px 10px;border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);font-size:11px;line-height:1.45}.dsh-mobile-control__provider-setup-body{margin:0 0 10px}.dsh-mobile-control__provider-setup-body>.dsh-mobile-control__cpolar-setup{margin:0}.dsh-mobile-control__provider-setup-body>.dsh-mobile-control__cpolar-setup>.dsh-mobile-control__section-title,.dsh-mobile-control__provider-setup-body>.dsh-mobile-control__frp-setup>.dsh-mobile-control__section-title{display:none}.dsh-mobile-control__provider-setup-body>.dsh-mobile-control__details{margin:0;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:11px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__remote-workspace>.dsh-mobile-control__actions{margin-top:2px}.dsh-mobile-control__remote-workspace>.dsh-mobile-control__qr{margin:10px 0 0}.dsh-mobile-control__remote-workspace>.dsh-mobile-control__manage-row{margin-top:10px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}
 .dsh-mobile-control__frp-overview{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:10px;margin:0 0 10px;padding:10px;border:1px solid var(--dsw-alias-state-success-primary,#a9dfc9);border-radius:11px;background:var(--dsw-alias-state-success-tertiary,#edf9f4)}.dsh-mobile-control__frp-overview[hidden]{display:none}.dsh-mobile-control__frp-overview-mark{display:grid;width:32px;height:32px;place-items:center;border-radius:50%;background:#087454;color:#fff;font:700 15px/1 system-ui}.dsh-mobile-control__frp-overview-body{display:flex;min-width:0;flex-direction:column;gap:2px}.dsh-mobile-control__frp-overview-body strong{color:var(--dsw-alias-label-primary,#075d46);font-size:12px;line-height:1.35}.dsh-mobile-control__frp-overview-body span{overflow:hidden;color:var(--dsw-alias-label-secondary,#357061);font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__frp-group{margin:8px 0 0;overflow:hidden;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:11px;background:var(--dsw-alias-bg-layer-1,#f8fafc)}.dsh-mobile-control__frp-group>summary{box-sizing:border-box;min-height:44px;padding:12px 34px 10px 12px;color:var(--dsw-alias-label-primary,#16181d);font:650 12px/1.4 system-ui;cursor:pointer}.dsh-mobile-control__frp-group[open]>summary{border-bottom:1px solid var(--dsw-alias-border-l2,#e1e5eb);background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__frp-group>.dsh-mobile-control__frp-step{padding:12px}.dsh-mobile-control__frp-group>.dsh-mobile-control__frp-step>strong:first-child{display:none}.dsh-mobile-control__frp-group .dsh-mobile-control__frp-step{border-top:0}.dsh-mobile-control__frp-setup>.dsh-mobile-control__frp-step{margin-bottom:8px;padding:10px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:11px;background:var(--dsw-alias-bg-layer-1,#f8fafc)}.dsh-mobile-control__tunnel{margin:0 0 10px}.dsh-mobile-control__tunnel[hidden]{display:none}
 .dsh-mobile-control__lan-setup{box-sizing:border-box;margin:0 0 12px;padding:14px;border:1px solid #6f96db;border-radius:15px;background:var(--dsw-alias-bg-layer-1,#f5f8ff)}.dsh-mobile-control__lan-setup[hidden],.dsh-mobile-control__lan-setup-form[hidden]{display:none}.dsh-mobile-control__lan-setup>.dsh-mobile-control__section-title{margin-bottom:5px}.dsh-mobile-control__lan-setup>.dsh-mobile-control__intro{margin-bottom:12px}.dsh-mobile-control__lan-setup-form{display:grid;gap:9px}.dsh-mobile-control__lan-setup .dsh-mobile-control__field select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 32px 9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:14px/1.4 system-ui}.dsh-mobile-control__lan-setup .dsh-mobile-control__component-note{margin:0}.dsh-mobile-control__lan-setup-actions{display:grid;grid-template-columns:1fr 1.35fr;gap:8px}.dsh-mobile-control__lan-setup-actions button{box-sizing:border-box;min-width:0;min-height:44px;padding:9px 10px;border-radius:10px;font:650 12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__lan-setup-actions button:disabled{cursor:wait;opacity:.55}.dsh-mobile-control__lan-setup>.dsh-mobile-control__status{margin:10px 0 0;line-height:1.5}.dsh-mobile-control__lan-setup>.dsh-mobile-control__status:empty{display:none}
-.dsh-mobile-control__access{display:flex;align-items:baseline;gap:6px;min-width:0;margin:0 0 12px}.dsh-mobile-control__access[hidden]{display:none}.dsh-mobile-control__access-label{flex:none;color:var(--dsw-alias-label-secondary,#606873);white-space:nowrap}.dsh-mobile-control__access-label::after{content:"："}.dsh-mobile-control__access-link{min-width:0;overflow:hidden;color:var(--dsw-alias-label-primary-bluish,#2563eb);text-decoration:none;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__access-link:hover{text-decoration:underline}.dsh-mobile-control__qr{display:flex;justify-content:center;margin:0 0 12px}.dsh-mobile-control__qr[hidden]{display:none}.dsh-mobile-control__qr img{border-radius:12px;background:#fff;padding:8px}
+.dsh-mobile-control__access-list{display:grid;gap:6px;margin:0 0 12px}.dsh-mobile-control__access-list[hidden]{display:none}.dsh-mobile-control__access-list .dsh-mobile-control__access{margin:0}.dsh-mobile-control__access{display:flex;align-items:baseline;gap:6px;min-width:0;margin:0 0 12px}.dsh-mobile-control__access[hidden]{display:none}.dsh-mobile-control__access-label{flex:none;color:var(--dsw-alias-label-secondary,#606873);white-space:nowrap}.dsh-mobile-control__access-label::after{content:"："}.dsh-mobile-control__access-link{min-width:0;overflow:hidden;color:var(--dsw-alias-label-primary-bluish,#2563eb);text-decoration:none;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__access-link:hover{text-decoration:underline}.dsh-mobile-control__qr{display:flex;justify-content:center;margin:0 0 12px}.dsh-mobile-control__qr[hidden]{display:none}.dsh-mobile-control__qr img{border-radius:12px;background:#fff;padding:8px}
 .dsh-mobile-control__status{margin:0 0 14px;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary,#606873)}.dsh-mobile-control__status::before{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#98a1ad);content:""}.dsh-mobile-control__status.is-running::before{background:var(--dsw-alias-state-success-primary,#16a36a)}.dsh-mobile-control__status.is-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;word-break:break-all}
 .dsh-mobile-control__guide{margin:0 0 14px;padding:12px;border:1px solid #6f96db;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#eff6ff)}.dsh-mobile-control__guide[hidden]{display:none}.dsh-mobile-control__guide-title{margin:0;color:var(--dsw-alias-label-primary,#172554);font:650 13px/1.45 system-ui}.dsh-mobile-control__guide-summary,.dsh-mobile-control__guide-note{margin:4px 0 0;color:var(--dsw-alias-label-secondary,#475569);font-size:12px;line-height:1.5}.dsh-mobile-control__guide-steps{margin:8px 0 0;padding-left:20px;color:var(--dsw-alias-label-primary,#1e293b);font-size:12px;line-height:1.6}.dsh-mobile-control__guide-note{color:var(--dsw-alias-label-secondary,#64748b)}.dsh-mobile-control__guide-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.dsh-mobile-control__guide-actions button{min-width:0;min-height:44px;padding:8px;border-radius:10px;font:12px/1.25 system-ui;cursor:pointer}.dsh-mobile-control__guide-actions button:disabled{cursor:not-allowed;opacity:.45}
 .dsh-mobile-control__extensions{margin:0 0 12px;color:var(--dsw-alias-label-secondary,#606873);font-size:12px}
@@ -4475,7 +5076,7 @@ export const CONTROL_STYLES = `
 .dsh-mobile-control button:focus-visible,.dsh-mobile-control a:focus-visible,.dsh-mobile-control input:focus-visible,.dsh-mobile-control select:focus-visible,.dsh-mobile-control summary:focus-visible{outline:3px solid rgb(37 99 235 / 28%);outline-offset:2px}
 /* 42px matches the DSH sidebar footer row; it is not one of the panel target tiers. */
 .dsh-mobile-control__trigger{box-sizing:border-box;flex:1 1 auto;display:flex;align-items:center;gap:8px;width:100%;height:42px;margin:4px 0;padding:0 10px 0 8px;border:0;border-radius:12px;background:transparent;color:var(--dsw-alias-label-primary,#16181d);font-family:inherit;font-size:14px;line-height:22px;cursor:pointer;overflow:hidden}.dsh-mobile-control__trigger:hover{background:var(--dsw-alias-interactive-bg-hover,#f1f3f6)}.dsh-mobile-control__trigger:active,.dsh-mobile-control__trigger[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-active,#e8ebf0)}.dsh-mobile-control__trigger:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px}.dsh-mobile-control__trigger.is-rail{flex:0 0 auto;width:36px;height:36px;margin:8px 0 10px;padding:0;justify-content:center;gap:0;border-radius:50%}.dsh-mobile-control__trigger-icon{display:block;flex:none}.dsh-mobile-control__trigger-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dsh-mobile-control__manage-row{display:flex;justify-content:space-between;gap:8px;margin-top:10px}.dsh-mobile-control__manage{flex:1 1 0;min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:transparent;color:inherit;font:12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__devices{margin-top:10px;border:1px solid var(--dsw-alias-border-l2,#e1e5eb);border-radius:10px;padding:8px;max-height:220px;overflow-y:auto}.dsh-mobile-control__device-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px;margin:0}.dsh-mobile-control__device{display:flex;align-items:center;gap:8px;padding:6px 2px}.dsh-mobile-control__device + .dsh-mobile-control__device{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__device-label{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.dsh-mobile-control__device-meta{flex:none;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;white-space:nowrap}.dsh-mobile-control__device-revoke{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-state-error-primary,#dc2626);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#dc2626);font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__ws-paths{margin:10px 0 0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__ws-paths-list{margin:0 0 8px;padding:0;list-style:none}.dsh-mobile-control__ws-paths-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px}.dsh-mobile-control__ws-paths-item{display:flex;align-items:center;gap:8px;padding:6px 0}.dsh-mobile-control__ws-paths-item + .dsh-mobile-control__ws-paths-item{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-item code{flex:1 1 0;min-width:0;overflow:hidden;font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__ws-paths-remove{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:8px;background:transparent;color:inherit;font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__trigger,.dsh-mobile-control__diagnostic-entry{position:relative}.dsh-mobile-control__ws-dot{position:absolute;top:2px;right:2px;z-index:1;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--dsw-alias-state-error-primary,#dc2626);color:#fff;font:650 11px/16px system-ui;text-align:center;cursor:pointer}.dsh-mobile-control__ws-dot::after{content:'';position:absolute;inset:-5px}.dsh-mobile-control__ws-sr-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.dsh-mobile-control__ws-paths-row{display:flex;gap:8px}.dsh-mobile-control__ws-paths-row .dsh-mobile-control__primary{width:auto;flex:none;padding:9px 14px;border-radius:10px}.dsh-mobile-control__ws-paths-group{padding:6px 0}.dsh-mobile-control__ws-paths-group + .dsh-mobile-control__ws-paths-group{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-group-head{display:flex;align-items:center;gap:8px}.dsh-mobile-control__ws-count{flex:none;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-state-business-tertiary,#e8f0ff);color:var(--dsw-alias-label-primary,#1d4ed8);font:650 11px/1.6 system-ui}.dsh-mobile-control__ws-paths-item.is-child{padding-left:12px}.dsh-mobile-control__ws-paths-group-head .dsh-mobile-control__primary,.dsh-mobile-control__ws-paths-item .dsh-mobile-control__primary{width:auto;flex:none;min-height:36px;padding:6px 12px;border-radius:10px}.dsh-mobile-control__ws-paths-row input{flex:1 1 0;min-width:0;box-sizing:border-box;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__ws-paths-row button{flex:none}.dsh-mobile-control__ws-paths-detected-title{margin:0 0 2px;font:600 12px/1.4 system-ui}.dsh-mobile-control__ws-paths-advanced{margin-top:8px}.dsh-mobile-control__ws-paths-advanced summary{cursor:pointer;color:var(--dsw-alias-label-secondary,#606873);font:12px/1.4 system-ui;user-select:none}.dsh-mobile-control__ws-paths-advanced summary:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px;border-radius:4px}.dsh-mobile-control__ws-paths-advanced[open] summary{margin-bottom:6px}.dsh-mobile-control__ws-paths-advanced .dsh-mobile-control__status{margin:6px 0 0}
+.dsh-mobile-control__manage-row{display:flex;justify-content:space-between;gap:8px;margin-top:10px}.dsh-mobile-control__manage{flex:1 1 0;min-width:0;min-height:36px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:transparent;color:inherit;font:12px/1.3 system-ui;cursor:pointer}.dsh-mobile-control__devices{margin-top:10px;border:1px solid var(--dsw-alias-border-l2,#e1e5eb);border-radius:10px;padding:8px;max-height:220px;overflow-y:auto}.dsh-mobile-control__device-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px;margin:0}.dsh-mobile-control__device{display:flex;align-items:flex-start;gap:8px;padding:7px 2px}.dsh-mobile-control__device + .dsh-mobile-control__device{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__device-info{display:flex;flex:1 1 0;min-width:0;flex-direction:column;gap:2px}.dsh-mobile-control__device-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.dsh-mobile-control__device-meta{min-width:0;color:var(--dsw-alias-label-secondary,#606873);font-size:11px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}.dsh-mobile-control__device-revoke{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-state-error-primary,#dc2626);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#dc2626);font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__ws-paths{margin:10px 0 0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__ws-paths-list{margin:0 0 8px;padding:0;list-style:none}.dsh-mobile-control__ws-paths-empty{color:var(--dsw-alias-label-secondary,#606873);font-size:12px}.dsh-mobile-control__ws-paths-item{display:flex;align-items:center;gap:8px;padding:6px 0}.dsh-mobile-control__ws-paths-item + .dsh-mobile-control__ws-paths-item{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-item code{flex:1 1 0;min-width:0;overflow:hidden;font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}.dsh-mobile-control__ws-paths-remove{flex:none;min-height:36px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:8px;background:transparent;color:inherit;font:12px/1.2 system-ui;cursor:pointer}.dsh-mobile-control__trigger,.dsh-mobile-control__diagnostic-entry{position:relative}.dsh-mobile-control__ws-dot{position:absolute;top:2px;right:2px;z-index:1;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--dsw-alias-state-error-primary,#dc2626);color:#fff;font:650 11px/16px system-ui;text-align:center;cursor:pointer}.dsh-mobile-control__ws-dot::after{content:'';position:absolute;inset:-5px}.dsh-mobile-control__ws-sr-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.dsh-mobile-control__ws-paths-row{display:flex;gap:8px}.dsh-mobile-control__ws-paths-row .dsh-mobile-control__primary{width:auto;flex:none;padding:9px 14px;border-radius:10px}.dsh-mobile-control__ws-paths-group{padding:6px 0}.dsh-mobile-control__ws-paths-group + .dsh-mobile-control__ws-paths-group{border-top:1px solid var(--dsw-alias-border-l2,#e1e5eb)}.dsh-mobile-control__ws-paths-group-head{display:flex;align-items:center;gap:8px}.dsh-mobile-control__ws-count{flex:none;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-state-business-tertiary,#e8f0ff);color:var(--dsw-alias-label-primary,#1d4ed8);font:650 11px/1.6 system-ui}.dsh-mobile-control__ws-paths-item.is-child{padding-left:12px}.dsh-mobile-control__ws-paths-group-head .dsh-mobile-control__primary,.dsh-mobile-control__ws-paths-item .dsh-mobile-control__primary{width:auto;flex:none;min-height:36px;padding:6px 12px;border-radius:10px}.dsh-mobile-control__ws-paths-row input{flex:1 1 0;min-width:0;box-sizing:border-box;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__ws-paths-row button{flex:none}.dsh-mobile-control__ws-paths-detected-title{margin:0 0 2px;font:600 12px/1.4 system-ui}.dsh-mobile-control__ws-paths-advanced{margin-top:8px}.dsh-mobile-control__ws-paths-advanced summary{cursor:pointer;color:var(--dsw-alias-label-secondary,#606873);font:12px/1.4 system-ui;user-select:none}.dsh-mobile-control__ws-paths-advanced summary:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,currentColor);outline-offset:2px;border-radius:4px}.dsh-mobile-control__ws-paths-advanced[open] summary{margin-bottom:6px}.dsh-mobile-control__ws-paths-advanced .dsh-mobile-control__status{margin:6px 0 0}
 @media (max-width:359px){.dsh-mobile-control__provider{min-height:68px}}@media (prefers-reduced-motion:reduce){.dsh-mobile-control__provider,.dsh-mobile-control__cpolar-connect{transition:none}.dsh-mobile-control__diagnostic-summary.is-running .dsh-mobile-control__diagnostic-summary-icon::before,.dsh-mobile-control__diagnostic-checks{animation:none}}
 
 .dsh-mobile-control__origin-setup{margin:0;padding:12px;border:1px solid var(--dsw-alias-border-l2,#dbe1e8);border-radius:13px;background:var(--dsw-alias-bg-layer-2,#fff)}.dsh-mobile-control__origin-setup[hidden],.dsh-mobile-control__origin-setup [hidden]{display:none}
@@ -4484,6 +5085,444 @@ export const CONTROL_STYLES = `
 /* Base the columns on the card width, not the desktop viewport behind the popup. */
 .dsh-mobile-control__origin-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}.dsh-mobile-control__origin-fields>.dsh-mobile-control__field{min-width:0;grid-column:auto;font-size:12px}.dsh-mobile-control__origin-fields>.dsh-mobile-control__field--full{grid-column:1/-1}.dsh-mobile-control__origin-fields select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l3,#cfd5dd);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#16181d);font:16px/1.4 system-ui}.dsh-mobile-control__origin-fields select:disabled{cursor:not-allowed;opacity:.55}.dsh-mobile-control__caddy-form{display:grid;gap:12px}.dsh-mobile-control__caddy-form>.dsh-mobile-control__component-note,.dsh-mobile-control__caddy-form>.dsh-mobile-control__component-status,.dsh-mobile-control__caddy-form>.dsh-mobile-control__origin-feedback{margin:0;overflow-wrap:anywhere}.dsh-mobile-control__origin-setup .dsh-mobile-control__actions.dsh-mobile-control__caddy-actions{grid-template-columns:minmax(0,1fr);margin:0}.dsh-mobile-control__caddy-actions button{box-sizing:border-box;min-width:0;min-height:44px;padding:10px 12px;border-radius:10px;font:600 12px/1.4 system-ui;cursor:pointer}.dsh-mobile-control__origin-warning{margin:12px 0;padding:10px 12px;border-left:3px solid var(--dsw-alias-state-warn-primary,#a56810);border-radius:4px;background:var(--dsw-alias-bg-layer-1,#f3f5f8);color:var(--dsw-alias-label-primary,#384152);font-size:12px;line-height:1.6}.dsh-mobile-control__origin-feedback{font-size:12px;line-height:1.6;overflow-wrap:anywhere}.dsh-mobile-control__origin-feedback.is-error{color:var(--dsw-alias-state-error-primary,#bc3030)}.dsh-mobile-control__origin-fields input[aria-invalid=true]{border-color:var(--dsw-alias-state-error-primary,#bc3030)}.dsh-mobile-control__origin-backend{display:flex;min-width:0;flex-direction:column;align-items:stretch;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2,#dbe1e8)}.dsh-mobile-control__origin-backend button{align-self:flex-start;min-height:44px}.dsh-mobile-control__self-hosted-body .is-origin{margin-top:8px}
 ` + EXTENSION_RECOVERY_STYLES
+
+/**
+ * Visual refinement layer for the desktop control panel.
+ *
+ * The base rules above are intentionally kept as the functional contract
+ * (tests and older layout assumptions may depend on them). These overrides
+ * rebuild the information hierarchy: a branded header, a live three-way
+ * connection overview, calmer surfaces, and a dedicated account flow.
+ */
+export const CONTROL_POLISH_STYLES = `
+.dsh-mobile-control{left:20px;bottom:96px}
+.dsh-mobile-control__panel{width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 120px);padding:16px 16px 20px;border:1px solid var(--dsw-alias-border-l2,#dbe2ec);border-radius:24px;background:var(--dsw-alias-bg-layer-2,#fff);box-shadow:0 24px 70px rgb(10 25 48 / 22%),0 2px 8px rgb(10 25 48 / 8%);scrollbar-width:thin;scrollbar-color:rgb(100 116 139 / 30%) transparent}
+.dsh-mobile-control__panel::-webkit-scrollbar{width:6px}
+.dsh-mobile-control__panel::-webkit-scrollbar-thumb{border-radius:999px;background:rgb(100 116 139 / 28%)}
+.dsh-mobile-control__header{position:relative;display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:0 2px 2px}
+.dsh-mobile-control__brand-mark{display:grid;flex:none;width:36px;height:36px;place-items:center;border-radius:11px;background:linear-gradient(140deg,#38bdf8,#2563eb 62%,#1e40af);color:#fff;font:800 17px/1 ui-rounded,system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 6px 14px rgb(37 99 235 / 22%),inset 0 1px 0 rgb(255 255 255 / 35%)}
+.dsh-mobile-control__header-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:1px}
+.dsh-mobile-control__header-copy h2{overflow:hidden;color:var(--dsw-alias-label-primary,#111827);font:700 17px/1.25 ui-rounded,system-ui,sans-serif;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__header-subtitle{margin:0;overflow:hidden;color:var(--dsw-alias-label-secondary,#64748b);font:500 10px/1.35 system-ui;letter-spacing:.01em;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__header-actions{flex:none;gap:3px}
+.dsh-mobile-control__diagnostic-entry{height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2,#dbe2ec);border-radius:999px;background:var(--dsw-alias-bg-layer-1,#f8fafc);color:var(--dsw-alias-label-primary-bluish,#2563eb)!important;font:650 10px/1 system-ui!important}
+.dsh-mobile-control__diagnostic-entry:hover{background:var(--dsw-alias-interactive-bg-hover,#eff6ff);border-color:#b7cdf2}
+.dsh-mobile-control__close{min-width:34px;width:34px;height:34px;border-radius:9px;font-size:20px}
+.dsh-mobile-control__update-plugin{height:32px;border-radius:999px;font-size:10px!important}
+.dsh-mobile-control__icon{display:inline-flex;flex:none;align-items:center;justify-content:center;color:currentColor}
+.dsh-mobile-control__icon svg{display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.dsh-mobile-control__icon-button{display:inline-flex;flex:none;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid var(--dsw-alias-border-l2,#dbe2ec);border-radius:9px;background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-secondary,#64748b);cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease,transform 140ms ease}
+.dsh-mobile-control__icon-button:hover{border-color:#b7cdf2;background:var(--dsw-alias-interactive-bg-hover,#eff6ff);color:var(--dsw-alias-label-primary-bluish,#2563eb)}
+.dsh-mobile-control__icon-button:active{transform:scale(.96)}
+.dsh-mobile-control__icon-button.is-copied{border-color:#86d8b6;background:#e9f9f1;color:#087454}
+.dsh-mobile-control__release-notice{border-radius:11px;font-size:10.5px}
+.dsh-mobile-control__update-card,.dsh-mobile-control__app-download{border-radius:14px}
+.dsh-mobile-control__app-download{background:var(--dsw-alias-bg-layer-1,#f7f9fc);font-size:11px}
+
+/* Connection overview: the first screen answers “is this Host reachable?” */
+.dsh-mobile-control__overview{position:relative;overflow:hidden;margin:0 0 14px;padding:14px;border:1px solid rgb(125 211 252 / 18%);border-radius:19px;background:radial-gradient(120% 150% at 88% -20%,rgb(34 211 238 / 24%) 0%,transparent 52%),radial-gradient(100% 120% at 5% 115%,rgb(59 130 246 / 22%) 0%,transparent 55%),linear-gradient(145deg,#0a1322 0%,#102d4b 55%,#0b4357 100%);color:#f8fafc;box-shadow:inset 0 1px 0 rgb(255 255 255 / 12%),0 12px 30px rgb(8 35 64 / 22%)}
+.dsh-mobile-control__overview[hidden]{display:none}
+.dsh-mobile-control__overview::after{position:absolute;top:-46px;right:-38px;width:120px;height:120px;border:1px solid rgb(125 211 252 / 14%);border-radius:50%;content:"";pointer-events:none}
+.dsh-mobile-control__overview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 12px}
+.dsh-mobile-control__overview-heading{display:flex;min-width:0;flex-direction:column;gap:2px}
+.dsh-mobile-control__overview-eyebrow{color:rgb(186 230 253 / 62%);font:700 8px/1 system-ui;letter-spacing:.18em}
+.dsh-mobile-control__overview-title{color:#f8fafc;font:700 13px/1.3 ui-rounded,system-ui,sans-serif;letter-spacing:-.01em}
+.dsh-mobile-control__overview-refresh{display:grid;width:28px;height:28px;place-items:center;padding:0;border:1px solid rgb(255 255 255 / 16%);border-radius:50%;background:rgb(255 255 255 / 8%);color:rgb(224 242 254 / 88%);cursor:pointer;transition:background-color 140ms ease,transform 140ms ease}
+.dsh-mobile-control__overview-refresh:hover{background:rgb(255 255 255 / 16%)}
+.dsh-mobile-control__overview-refresh:disabled{cursor:wait;opacity:.55}
+.dsh-mobile-control__overview-refresh.is-spinning svg{animation:dsh-overview-spin .8s linear infinite}
+.dsh-mobile-control__overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.dsh-mobile-control__overview-tile{position:relative;display:flex;min-width:0;min-height:84px;flex-direction:column;align-items:flex-start;gap:4px;padding:9px 9px 8px;border:1px solid rgb(255 255 255 / 13%);border-radius:12px;background:rgb(255 255 255 / 7%);color:#f8fafc;text-align:left;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,transform 140ms ease}
+.dsh-mobile-control__overview-tile:hover{background:rgb(255 255 255 / 13%);border-color:rgb(255 255 255 / 24%);transform:translateY(-1px)}
+.dsh-mobile-control__overview-tile.is-current{border-color:rgb(103 232 249 / 62%);background:rgb(255 255 255 / 13%);box-shadow:0 0 0 1px rgb(103 232 249 / 16%) inset}
+.dsh-mobile-control__overview-tile-head{display:flex;min-width:0;align-items:center;gap:4px;width:100%;color:rgb(224 242 254 / 76%)}
+.dsh-mobile-control__overview-tile-head .dsh-mobile-control__icon svg{width:12px;height:12px;stroke-width:1.7}
+.dsh-mobile-control__overview-label{min-width:0;flex:1;overflow:hidden;font:650 9px/1.2 system-ui;letter-spacing:.02em;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__overview-dot{flex:none;width:6px;height:6px;border-radius:50%;background:rgb(148 163 184 / 80%)}
+.dsh-mobile-control__overview-tile.is-on .dsh-mobile-control__overview-dot{background:#34d399;box-shadow:0 0 0 2px rgb(52 211 153 / 16%)}
+.dsh-mobile-control__overview-tile.is-pending .dsh-mobile-control__overview-dot{background:#fbbf24;box-shadow:0 0 0 2px rgb(251 191 36 / 16%);animation:dsh-overview-pulse 1.8s ease-in-out infinite}
+.dsh-mobile-control__overview-tile.is-attention .dsh-mobile-control__overview-dot{background:#fb7185;box-shadow:0 0 0 2px rgb(251 113 133 / 16%)}
+.dsh-mobile-control__overview-value{max-width:100%;overflow:hidden;color:#fff;font:750 13px/1.25 ui-rounded,system-ui,sans-serif;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__overview-meta{max-width:100%;overflow:hidden;color:rgb(186 230 253 / 54%);font:500 8.5px/1.35 system-ui;text-overflow:ellipsis;white-space:nowrap}
+
+/* Segmented control */
+.dsh-mobile-control__switcher{gap:3px;margin:0 0 14px;padding:4px;border:1px solid var(--dsw-alias-border-l2,#e5e9f0);border-radius:13px;background:var(--dsw-alias-bg-layer-1,#f1f5f9)}
+.dsh-mobile-control__tab{min-height:34px;border-radius:9px;font:650 11.5px/1 system-ui;letter-spacing:.01em}
+.dsh-mobile-control__tab.is-active{background:var(--dsw-alias-bg-layer-2,#fff);color:var(--dsw-alias-label-primary,#0f172a);box-shadow:0 2px 8px rgb(15 23 42 / 8%)}
+.dsh-mobile-control__view{padding-bottom:2px}
+
+/* Shared cards and labels */
+.dsh-mobile-control__remote-workspace,.dsh-mobile-control__lan-setup{border:1px solid var(--dsw-alias-border-l2,#e1e7ef);border-radius:17px;background:var(--dsw-alias-bg-layer-1,#f8fafc);box-shadow:0 2px 5px rgb(15 23 42 / 3%)}
+.dsh-mobile-control__section-title{margin-bottom:7px;font:700 13px/1.35 ui-rounded,system-ui,sans-serif;letter-spacing:-.01em}
+.dsh-mobile-control__intro{font-size:11px;line-height:1.6;color:var(--dsw-alias-label-secondary,#64748b)}
+.dsh-mobile-control__field{font-size:10.5px;font-weight:600}
+.dsh-mobile-control__field input,.dsh-mobile-control__ws-paths-row input,.dsh-mobile-control__token{min-height:42px;border-radius:11px;border-color:var(--dsw-alias-border-l2,#d6dee9);background:var(--dsw-alias-bg-layer-2,#fff)}
+.dsh-mobile-control__field input:focus,.dsh-mobile-control__ws-paths-row input:focus,.dsh-mobile-control__token:focus{border-color:#6f9ee8;box-shadow:0 0 0 3px rgb(37 99 235 / 10%)}
+
+/* Primary/secondary hierarchy */
+.dsh-mobile-control__primary{border-color:#2463eb;border-radius:11px;background:linear-gradient(180deg,#3274f4,#1f5be1);box-shadow:0 4px 11px rgb(37 99 235 / 20%),inset 0 1px 0 rgb(255 255 255 / 20%);color:#fff;font-weight:650;transition:background 140ms ease,border-color 140ms ease,box-shadow 140ms ease,transform 140ms ease}
+.dsh-mobile-control__primary:hover:not(:disabled){background:linear-gradient(180deg,#3b7df7,#1b54d6);border-color:#1d4ed8;box-shadow:0 6px 15px rgb(37 99 235 / 26%)}
+.dsh-mobile-control__primary:active:not(:disabled){transform:scale(.985)}
+.dsh-mobile-control__secondary{border-color:var(--dsw-alias-border-l2,#d3dce9);border-radius:11px;background:var(--dsw-alias-bg-layer-2,transparent);color:var(--dsw-alias-label-primary,#111827);font-weight:600;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
+.dsh-mobile-control__secondary:hover:not(:disabled){border-color:#9bb9ea;background:var(--dsw-alias-interactive-bg-hover,#eff6ff);color:var(--dsw-alias-label-primary-bluish,#1d4ed8)}
+.dsh-mobile-control__actions{gap:8px}
+
+/* Address rows */
+.dsh-mobile-control__access{display:grid;grid-template-columns:auto minmax(0,1fr) 32px;align-items:center;gap:8px;margin:0 0 10px;padding:7px 7px 7px 10px;border:1px solid var(--dsw-alias-border-l2,#dbe2ec);border-radius:12px;background:var(--dsw-alias-bg-layer-2,#fff)}
+.dsh-mobile-control__access-label{font:650 10.5px/1.25 system-ui;letter-spacing:.02em;color:var(--dsw-alias-label-secondary,#64748b);white-space:nowrap}
+.dsh-mobile-control__access-label::after{content:""}
+.dsh-mobile-control__access-link{min-width:0;overflow:hidden;color:var(--dsw-alias-label-primary-bluish,#2563eb);font:550 11.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__access-copy{width:30px;height:30px;border-radius:8px}
+.dsh-mobile-control__status{display:flex;align-items:flex-start;gap:7px;margin:0 0 12px;padding:8px 9px;border-radius:10px;background:var(--dsw-alias-bg-layer-1,#f8fafc);color:var(--dsw-alias-label-secondary,#64748b);font-size:10.5px;line-height:1.5}
+.dsh-mobile-control__status:empty{display:none}
+.dsh-mobile-control__status::before{flex:none;width:7px;height:7px;margin:4px 0 0;background:var(--dsw-alias-label-tertiary,#94a3b8)}
+.dsh-mobile-control__status.is-running{background:#effaf5;color:#087454}
+.dsh-mobile-control__status.is-running::before{background:#10b981}
+
+/* Account direct: its own onboarding / pending / connected states */
+.dsh-mobile-control__account-card{margin:0 0 14px;padding:14px;border:1px solid var(--dsw-alias-border-l2,#dbe5f1);border-radius:18px;background:var(--dsw-alias-bg-layer-1,#f7faff);box-shadow:0 3px 12px rgb(30 64 175 / 5%)}
+.dsh-mobile-control__account-head{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px}
+.dsh-mobile-control__account-avatar{display:block;flex:none;width:36px;height:36px;overflow:hidden;border-radius:11px;background:var(--mst-console);box-shadow:none}
+.dsh-mobile-control__account-avatar.is-large{width:42px;height:42px;border-radius:12px}
+.dsh-mobile-control__account-avatar-image{display:block;width:100%;height:100%;object-fit:cover}
+.dsh-mobile-control__account-head-copy{min-width:0}
+.dsh-mobile-control__account-title{margin:0;font:700 13px/1.3 ui-rounded,system-ui,sans-serif;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#111827)}
+.dsh-mobile-control__account-subtitle{margin:2px 0 0;color:var(--dsw-alias-label-secondary,#64748b);font:500 9.5px/1.35 system-ui}
+.dsh-mobile-control__account-badge{flex:none;padding:3px 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#eef2f7);color:var(--dsw-alias-label-secondary,#64748b);font:650 9px/1.3 system-ui;white-space:nowrap}
+.dsh-mobile-control__account-badge.is-on{background:#e7f8f0;color:#087454}
+.dsh-mobile-control__account-badge.is-pending{background:#fff4d8;color:#925200}
+.dsh-mobile-control__account-badge.is-attention{background:#fdecec;color:#b42323}
+.dsh-mobile-control__account-intro{margin:7px 0 10px;color:var(--dsw-alias-label-secondary,#64748b);font-size:10.5px;line-height:1.55}
+.dsh-mobile-control__account-status{margin-bottom:10px;background:var(--dsw-alias-bg-layer-2,#fff)}
+.dsh-mobile-control__account-form{display:flex;flex-direction:column;gap:8px}.dsh-mobile-control__account-form[hidden]{display:none}
+.dsh-mobile-control__account-server-field{gap:6px}
+.dsh-mobile-control__account-field-label{display:block;color:var(--dsw-alias-label-secondary,#5b6b80);font:650 10px/1.3 system-ui;letter-spacing:.02em}
+.dsh-mobile-control__account-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:stretch}
+.dsh-mobile-control__account-input-row input{min-width:0;font-size:12px}
+.dsh-mobile-control__account-use-current{min-height:42px;padding:0 10px;font-size:10px;white-space:nowrap}
+.dsh-mobile-control__account-start{width:100%;min-height:42px;font-size:12px}
+.dsh-mobile-control__account-form .dsh-mobile-control__component-note{margin:0;font-size:9.5px;color:var(--dsw-alias-label-tertiary,#7b8a9e)}
+.dsh-mobile-control__account-pairing{display:grid;grid-template-columns:146px minmax(0,1fr);gap:12px;align-items:start;padding-top:2px}
+.dsh-mobile-control__account-pairing[hidden]{display:none}
+.dsh-mobile-control__account-qr-frame{display:flex;align-items:center;justify-content:center;padding:8px;border:1px solid var(--dsw-alias-border-l2,#e1e7ef);border-radius:14px;background:#fff}
+.dsh-mobile-control__account-qr{margin:0}
+.dsh-mobile-control__account-qr img{width:128px;height:128px;padding:0;border-radius:8px}
+.dsh-mobile-control__account-pair-body{min-width:0}
+.dsh-mobile-control__account-pair-title{margin:0 0 4px;color:var(--dsw-alias-label-primary,#111827);font:700 12px/1.3 ui-rounded,system-ui,sans-serif}
+.dsh-mobile-control__account-step{margin:0 0 3px;padding-left:12px;color:var(--dsw-alias-label-secondary,#64748b);font-size:9.5px;line-height:1.45;position:relative}
+.dsh-mobile-control__account-step::before{position:absolute;left:0;top:0;color:#2563eb;content:"›"}
+.dsh-mobile-control__account-code-card{margin:8px 0 7px;padding:7px 9px;border:1px dashed #9bb9ea;border-radius:10px;background:var(--dsw-alias-bg-layer-2,#fff);text-align:center}
+.dsh-mobile-control__account-code-label{display:block;color:var(--dsw-alias-label-secondary,#64748b);font:600 8.5px/1.3 system-ui;letter-spacing:.08em}
+.dsh-mobile-control__account-code-value{display:block;margin-top:1px;color:var(--dsw-alias-label-primary-bluish,#1d4ed8);font:800 19px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.18em}
+.dsh-mobile-control__account-code-actions{display:flex;gap:6px}.dsh-mobile-control__account-code-actions>.dsh-mobile-control__account-mini{flex:1 1 0;min-width:0}
+.dsh-mobile-control__account-mini{display:inline-flex;min-height:34px;align-items:center;justify-content:center;padding:0 6px;border-radius:9px;font-size:9.5px;text-decoration:none}
+.dsh-mobile-control__account-mini[hidden]{display:none}
+.dsh-mobile-control__account-expiry{margin:6px 0 0;color:var(--dsw-alias-label-secondary,#64748b);font:600 9px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center}
+.dsh-mobile-control__account-expiry.is-expiring{color:#b42323}
+.dsh-mobile-control__account-cancel{justify-self:start;margin-top:6px;padding:4px 0;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#64748b);font:550 10px/1.3 system-ui;text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:2px;cursor:pointer}
+.dsh-mobile-control__account-cancel:hover{color:#b42323}
+.dsh-mobile-control__account-profile{padding-top:2px}
+.dsh-mobile-control__account-profile[hidden]{display:none}
+.dsh-mobile-control__account-profile-head{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:10px}
+.dsh-mobile-control__account-identity{display:flex;min-width:0;flex-direction:column;gap:1px}
+.dsh-mobile-control__account-email{overflow:hidden;color:var(--dsw-alias-label-primary,#111827);font:700 12px/1.3 ui-rounded,system-ui,sans-serif;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__account-role{overflow:hidden;color:var(--dsw-alias-label-secondary,#64748b);font:500 9px/1.3 system-ui;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__account-connection-badge{padding:3px 7px;border-radius:999px;background:#fff4d8;color:#925200;font:650 9px/1.3 system-ui;white-space:nowrap}
+.dsh-mobile-control__account-connection-badge.is-on{background:#e7f8f0;color:#087454}
+.dsh-mobile-control__account-connection-badge.is-off{background:#fff4d8;color:#925200}
+.dsh-mobile-control__account-details{display:grid;gap:1px;margin:0;overflow:hidden;border:1px solid var(--dsw-alias-border-l2,#e1e7ef);border-radius:12px;background:var(--dsw-alias-bg-layer-2,#fff)}
+.dsh-mobile-control__account-detail{display:grid;grid-template-columns:76px minmax(0,1fr);gap:9px;align-items:center;min-height:33px;padding:6px 9px;border-bottom:1px solid var(--dsw-alias-border-l2,#eef1f6)}
+.dsh-mobile-control__account-detail:last-child{border-bottom:0}
+.dsh-mobile-control__account-detail[hidden]{display:none}
+.dsh-mobile-control__account-detail dt{color:var(--dsw-alias-label-secondary,#64748b);font:600 9px/1.3 system-ui}
+.dsh-mobile-control__account-detail dd{display:flex;min-width:0;align-items:center;gap:5px;margin:0;color:var(--dsw-alias-label-primary,#111827);font:550 9.5px/1.4 system-ui}
+.dsh-mobile-control__account-detail dd code{min-width:0;flex:1;overflow:hidden;padding:2px 0;color:inherit;font:550 9.5px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}
+.dsh-mobile-control__account-copy{flex:none;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#64748b);cursor:pointer}
+.dsh-mobile-control__account-copy:hover{background:var(--dsw-alias-interactive-bg-hover,#eff6ff);color:#2563eb}
+.dsh-mobile-control__account-copy.is-copied{color:#087454}
+.dsh-mobile-control__account-copy .dsh-mobile-control__icon svg{width:12px;height:12px}
+.dsh-mobile-control__account-note{margin:8px 0 0;font-size:9.5px}
+.dsh-mobile-control__account-note.is-error{color:#b42323}
+.dsh-mobile-control__account-profile-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.dsh-mobile-control__account-action{display:flex;min-height:36px;align-items:center;justify-content:center;gap:5px;padding:0 8px;border-radius:10px;font-size:10px;text-decoration:none}
+.dsh-mobile-control__account-action .dsh-mobile-control__icon svg{width:12px;height:12px}
+.dsh-mobile-control__account-logout{grid-column:auto;min-width:0;min-height:36px;padding:6px 6px;font-size:9.5px;border:1px solid #e4b4b4;border-radius:10px;background:transparent;color:#b42323;font:600 10px/1.3 system-ui;cursor:pointer}
+.dsh-mobile-control__account-logout:hover{background:#fff1f1;border-color:#dc8f8f}
+.dsh-mobile-control__account-logout[hidden]{display:none}
+
+/* Provider grid */
+.dsh-mobile-control__provider-section{margin-bottom:12px}
+.dsh-mobile-control__provider{border-radius:14px;background:var(--dsw-alias-bg-layer-2,#fff);box-shadow:0 2px 5px rgb(15 23 42 / 3%);min-height:72px;padding:11px 13px;gap:5px}
+.dsh-mobile-control__provider.is-selected{border-color:#3b82f6;background:linear-gradient(180deg,#f5f9ff,#fff);box-shadow:0 8px 18px rgb(37 99 235 / 10%),0 0 0 1px rgb(59 130 246 / 22%) inset}
+.dsh-mobile-control__provider-badge{border-radius:999px;font-size:9px}
+.dsh-mobile-control__provider-description{font-size:10px}
+.dsh-mobile-control__stage-header{border-radius:12px;padding:9px 10px;background:var(--dsw-alias-bg-layer-2,#fff);border:1px solid var(--dsw-alias-border-l2,#e1e7ef);margin-bottom:9px}
+.dsh-mobile-control__stage-value{font-size:10px}
+.dsh-mobile-control__state-badge{font-size:9px}
+.dsh-mobile-control__remote-workspace{padding:13px}
+.dsh-mobile-control__remote-workspace>.dsh-mobile-control__status{margin-bottom:9px}
+.dsh-mobile-control__remote-workspace>.dsh-mobile-control__manage-row{padding-top:9px;margin-top:9px}
+
+/* Diagnostics keeps the same calm surface language */
+.dsh-mobile-control__diagnostic-summary{border-radius:17px;background:var(--dsw-alias-bg-layer-1,#f8fafc)}
+.dsh-mobile-control__diagnostic-toolbar{gap:7px}
+.dsh-mobile-control__diagnostic-run,.dsh-mobile-control__diagnostic-copy{border-radius:11px;font-size:11px}
+.dsh-mobile-control__ws-paths{border-radius:15px;background:var(--dsw-alias-bg-layer-2,#fff)}
+
+@media (max-width:420px){
+  .dsh-mobile-control{left:10px;bottom:80px}
+  .dsh-mobile-control__panel{width:calc(100vw - 20px);max-height:calc(100vh - 100px);padding:13px 13px 18px;border-radius:20px}
+  .dsh-mobile-control__overview{padding:12px}
+  .dsh-mobile-control__overview-grid{gap:5px}
+  .dsh-mobile-control__overview-tile{min-height:80px;padding:8px 7px}
+  .dsh-mobile-control__overview-meta{font-size:8px}
+  .dsh-mobile-control__account-pairing{grid-template-columns:128px minmax(0,1fr);gap:9px}
+  .dsh-mobile-control__account-qr img{width:112px;height:112px}
+  .dsh-mobile-control__account-code-value{font-size:17px}
+}
+@media (max-width:350px){
+  .dsh-mobile-control__header-subtitle{display:none}
+  .dsh-mobile-control__overview-grid{grid-template-columns:1fr 1fr}
+  .dsh-mobile-control__overview-grid>.dsh-mobile-control__overview-tile:last-child{grid-column:1/-1}
+  .dsh-mobile-control__account-pairing{grid-template-columns:1fr}
+  .dsh-mobile-control__account-qr-frame{justify-self:center}
+  .dsh-mobile-control__account-input-row{grid-template-columns:1fr}
+  .dsh-mobile-control__account-use-current{min-height:36px}
+}
+/* Keep secondary copy readable at the 440px panel width; no deeper than 9.5px. */
+.dsh-mobile-control__overview-label{font-size:9.5px}
+.dsh-mobile-control__overview-meta{font-size:8.5px;letter-spacing:-.01em}
+.dsh-mobile-control__header-subtitle{font-size:10.5px}
+.dsh-mobile-control__account-subtitle{font-size:10px}
+.dsh-mobile-control__account-intro{font-size:11px}
+.dsh-mobile-control__account-step{font-size:10px}
+.dsh-mobile-control__account-detail dt{font-size:10px}
+.dsh-mobile-control__account-detail dd,.dsh-mobile-control__account-detail dd code{font-size:10px}
+.dsh-mobile-control__account-expiry{font-size:9.5px}
+.dsh-mobile-control__account-code-label{font-size:9px}
+.dsh-mobile-control__account-mini{font-size:10px}
+.dsh-mobile-control__account-action{font-size:10.5px}
+.dsh-mobile-control__provider-description{font-size:10.5px}
+.dsh-mobile-control__access-link{font-size:11px}
+.dsh-mobile-control__status{font-size:11px}
+.dsh-mobile-control__header{position:sticky;top:-1px;z-index:20;background:var(--dsw-alias-bg-layer-1,#fff);padding-top:2px;border-radius:0 0 12px 12px}
+.dsh-mobile-control__switcher{grid-template-columns:repeat(3,1fr)}
+.dsh-mobile-control__panel [hidden]{display:none!important}
+/* Dark theme: keep the floating panel opaque even when DSH uses glass surfaces. */
+.dsh-mobile-control__panel[data-mst-theme="dark"]{
+  color-scheme:dark;
+  --dsw-alias-bg-layer-1:#0f172a;
+  --dsw-alias-bg-layer-2:#162033;
+  --dsw-alias-bg-layer-3:#1e2b40;
+  --dsw-alias-border-l2:#2a394f;
+  --dsw-alias-border-l3:#3a4d68;
+  --dsw-alias-interactive-bg-active:#183153;
+  --dsw-alias-interactive-bg-hover:#1a273a;
+  --dsw-alias-interactive-bg-hover-danger:#3a1d24;
+  --dsw-alias-interactive-bg-hover-solid:#1a273a;
+  --dsw-alias-label-primary:#f1f5f9;
+  --dsw-alias-label-primary-bluish:#82b7ff;
+  --dsw-alias-label-secondary:#a9b7c9;
+  --dsw-alias-label-tertiary:#7f90a6;
+  --dsw-alias-state-business-primary:#82b7ff;
+  --dsw-alias-state-business-tertiary:#182b44;
+  --dsw-alias-state-error-primary:#fb7185;
+  --dsw-alias-state-error-secondary:#3a1d24;
+  --dsw-alias-state-success-primary:#34d399;
+  --dsw-alias-state-success-tertiary:#102b23;
+  --dsw-alias-state-warn-label:#fbbf24;
+  --dsw-alias-state-warn-primary:#f59e0b;
+  --dsw-alias-state-warn-tertiary:#3a2b12;
+  background:#0b1220;
+  border-color:#27364b;
+  box-shadow:0 28px 80px rgb(0 0 0 / 58%),0 0 0 1px rgb(255 255 255 / 3%) inset;
+}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__header{background:#0b1220}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__switcher{background:#0b1524;border-color:#243247}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__tab.is-active{background:#1a283c;border-color:#31435b;box-shadow:0 3px 12px rgb(0 0 0 / 28%)}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-card{background:#101c2e;border-color:#27374d;box-shadow:0 12px 28px rgb(0 0 0 / 24%),0 0 0 1px rgb(255 255 255 / 2%) inset}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-status{background:#0c1726}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__status.is-running{background:#0f2a24;color:#79e0b9}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-badge.is-on,
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-connection-badge.is-on{background:#10302a;color:#6ee7b7}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-badge.is-pending,
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-connection-badge.is-off{background:#3a2b12;color:#fcd34d}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-badge.is-attention{background:#3a1d24;color:#fda4af}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-code-card{background:#0d1d35;border-color:#3d6fbd}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-code-value{color:#9dc7ff}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-expiry.is-expiring{color:#fda4af}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-logout{border-color:#5c2b36;color:#fda4af}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-logout:hover{background:#3a1d24;border-color:#82414e}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-copy.is-copied{color:#6ee7b7}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__icon-button.is-copied{background:#10302a;border-color:#2b6e5c;color:#6ee7b7}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__provider.is-selected{background:linear-gradient(180deg,#14263e,#111c2e);border-color:#3f83e8;box-shadow:0 10px 24px rgb(0 0 0 / 26%),0 0 0 1px rgb(63 131 232 / 28%) inset}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__provider-badge{background:#182b44;color:#93c5fd}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__provider-badge.is-cpolar{background:#102b23;color:#6ee7b7}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__provider-badge.is-frp{background:#1e2b40;color:#a9b7c9}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__state-badge.is-ready{background:#102b23;color:#6ee7b7}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__state-badge.is-busy{background:#182b44;color:#93c5fd}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__state-badge.is-attention{background:#3a2b12;color:#fcd34d}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-qr-frame{background:#fff;border-color:#3a4d68}
+@keyframes dsh-overview-spin{to{transform:rotate(360deg)}}
+@keyframes dsh-overview-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){
+  .dsh-mobile-control__overview-tile,.dsh-mobile-control__icon-button,.dsh-mobile-control__primary,.dsh-mobile-control__secondary{transition:none}
+  .dsh-mobile-control__overview-refresh.is-spinning svg,.dsh-mobile-control__overview-tile.is-pending .dsh-mobile-control__overview-dot{animation:none}
+}
+
+/* Yuyuan native surface: paper / charcoal, terminal marks, no synthetic glow. */
+.dsh-mobile-control__panel{
+  --mst-ink:#171914;
+  --mst-console:#171914;
+  --mst-paper:#f6f6f1;
+  --mst-card:#fdfdf9;
+  --mst-rule:#dfe2d8;
+  --mst-muted:#6e7467;
+  --mst-leaf:#5f8f55;
+  --mst-leaf-soft:#edf4e9;
+  --dsw-alias-label-primary:#1f211c;
+  --dsw-alias-label-secondary:#666d5f;
+  --dsw-alias-label-tertiary:#959b8d;
+  --dsw-alias-label-primary-bluish:#4f7448;
+  --dsw-alias-state-business-primary:#6f9a63;
+  --dsw-alias-state-business-tertiary:#edf4e9;
+  --dsw-alias-bg-layer-1:#f6f6f1;
+  --dsw-alias-bg-layer-2:#fdfdf9;
+  --dsw-alias-bg-layer-3:#efefe8;
+  --dsw-alias-border-l2:#dfe2d8;
+  --dsw-alias-border-l3:#cdd1c3;
+  --dsw-alias-interactive-bg-hover:#f0f2e9;
+  --dsw-alias-interactive-bg-active:#e8ebe0;
+  background-color:var(--mst-paper);
+  border-color:var(--mst-rule);
+  color:var(--mst-ink);
+  box-shadow:0 18px 48px rgb(18 20 15 / 16%),0 2px 7px rgb(18 20 15 / 6%);
+}
+.dsh-mobile-control__panel[data-mst-theme="dark"]{
+  --mst-ink:#f2f3ea;
+  --mst-console:#0d0e0b;
+  --mst-paper:#141512;
+  --mst-card:#1b1c18;
+  --mst-rule:#2b2d26;
+  --mst-muted:#a7ac9c;
+  --mst-leaf:#9acb8c;
+  --mst-leaf-soft:#20271c;
+  --dsw-alias-label-primary:#f2f3ea;
+  --dsw-alias-label-secondary:#a7ac9c;
+  --dsw-alias-label-tertiary:#7d8374;
+  --dsw-alias-label-primary-bluish:#a8d399;
+  --dsw-alias-state-business-primary:#9acb8c;
+  --dsw-alias-state-business-tertiary:#20271c;
+  --dsw-alias-bg-layer-1:#181915;
+  --dsw-alias-bg-layer-2:#1b1c18;
+  --dsw-alias-bg-layer-3:#23251f;
+  --dsw-alias-border-l2:#2b2d26;
+  --dsw-alias-border-l3:#3a3d34;
+  --dsw-alias-interactive-bg-hover:#22241e;
+  --dsw-alias-interactive-bg-active:#2a2d25;
+  --dsw-alias-state-success-primary:#8fc884;
+  --dsw-alias-state-success-tertiary:#1f2a1b;
+  --dsw-alias-state-warn-primary:#d5a84f;
+  --dsw-alias-state-warn-tertiary:#2e2818;
+  --dsw-alias-state-error-primary:#e08b86;
+  --dsw-alias-state-error-secondary:#2e1d1b;
+  background-color:var(--mst-paper);
+  border-color:var(--mst-rule);
+  color:var(--mst-ink);
+  box-shadow:0 22px 58px rgb(0 0 0 / 42%),0 1px 0 rgb(255 255 255 / 4%) inset;
+}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__header{background:var(--mst-paper)}
+.dsh-mobile-control__header{background:var(--mst-paper);border-radius:0}
+.dsh-mobile-control__brand-mark{
+  position:relative;width:36px;height:36px;padding:2px;border:1px solid var(--mst-rule);
+  border-radius:11px;background:#f5f6f0;box-shadow:none;overflow:visible;
+}
+.dsh-mobile-control__brand-image{display:block;width:100%;height:100%;border-radius:8px;object-fit:cover}
+.dsh-mobile-control__brand-terminal{
+  position:absolute;right:-5px;bottom:-5px;padding:1px 3px;border:1px solid var(--mst-rule);
+  border-radius:4px;background:var(--mst-console);color:#f5f6f0;font:700 7px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;
+  letter-spacing:-.02em;box-shadow:0 1px 3px rgb(0 0 0 / 16%);
+}
+.dsh-mobile-control__header-copy h2{font:650 17px/1.25 system-ui,sans-serif;letter-spacing:-.01em}
+.dsh-mobile-control__trigger-brand{display:block;flex:none;width:18px;height:18px;border-radius:5px;object-fit:cover;background:#f5f6f0}
+.dsh-mobile-control__trigger.is-rail .dsh-mobile-control__trigger-brand{width:20px;height:20px}
+.dsh-mobile-control__diagnostic-entry{background:var(--dsw-alias-bg-layer-2);border-color:var(--mst-rule);color:var(--dsw-alias-label-secondary)!important;font-weight:600!important}
+.dsh-mobile-control__diagnostic-entry:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)!important}
+.dsh-mobile-control__overview{
+  padding:12px;border:1px solid var(--mst-rule);border-radius:15px;
+  background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);box-shadow:none;
+}
+.dsh-mobile-control__overview::after{display:none}
+.dsh-mobile-control__overview-eyebrow{
+  color:var(--dsw-alias-label-secondary);font:600 9px/1.2 system-ui;letter-spacing:0;text-transform:none;
+}
+.dsh-mobile-control__overview-title{color:var(--dsw-alias-label-primary);font:650 13px/1.3 system-ui;letter-spacing:0}
+.dsh-mobile-control__overview-refresh{
+  border-color:var(--mst-rule);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);box-shadow:none;
+}
+.dsh-mobile-control__overview-refresh:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsh-mobile-control__overview-grid{gap:6px}
+.dsh-mobile-control__overview-tile{
+  min-height:76px;border-color:var(--mst-rule);border-radius:10px;
+  background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);box-shadow:none;
+}
+.dsh-mobile-control__overview-tile:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3);transform:none}
+.dsh-mobile-control__overview-tile.is-current{border-color:var(--mst-leaf);background:var(--mst-leaf-soft);box-shadow:none}
+.dsh-mobile-control__overview-tile-head{color:var(--dsw-alias-label-secondary)}
+.dsh-mobile-control__overview-label{font:600 9.5px/1.3 system-ui;letter-spacing:0}
+.dsh-mobile-control__overview-value{color:var(--dsw-alias-label-primary);font:650 13px/1.25 system-ui;letter-spacing:-.01em}
+.dsh-mobile-control__overview-meta{color:var(--dsw-alias-label-tertiary);font:500 8.5px/1.35 system-ui}
+.dsh-mobile-control__overview-dot{width:6px;height:6px;box-shadow:none}
+.dsh-mobile-control__overview-tile.is-on .dsh-mobile-control__overview-dot{background:#6e9c63;box-shadow:none}
+.dsh-mobile-control__overview-tile.is-pending .dsh-mobile-control__overview-dot{background:#c4943f;box-shadow:none}
+.dsh-mobile-control__overview-tile.is-attention .dsh-mobile-control__overview-dot{background:#bf6b64;box-shadow:none}
+.dsh-mobile-control__switcher{border-color:var(--mst-rule);background:var(--dsw-alias-bg-layer-1);box-shadow:none}
+.dsh-mobile-control__tab{border-radius:8px;font-weight:600}
+.dsh-mobile-control__tab.is-active{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);box-shadow:none;border-color:var(--mst-rule)}
+.dsh-mobile-control__account-card{
+  border-color:var(--mst-rule);border-radius:15px;background:var(--dsw-alias-bg-layer-1);box-shadow:none;
+}
+.dsh-mobile-control__account-avatar{
+  border:1px solid var(--mst-rule);border-radius:10px;background:var(--mst-console);box-shadow:none;overflow:hidden;
+}
+.dsh-mobile-control__account-title{font:650 13px/1.3 system-ui;letter-spacing:0}
+.dsh-mobile-control__account-badge{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--mst-rule);font-weight:600}
+.dsh-mobile-control__account-intro{color:var(--dsw-alias-label-secondary)}
+.dsh-mobile-control__account-status{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--mst-rule);border-radius:9px}
+.dsh-mobile-control__account-start{
+  width:100%;min-height:42px;border-radius:9px;font:600 12px/1.2 system-ui;letter-spacing:0;
+}
+.dsh-mobile-control__primary{
+  border:1px solid var(--mst-console);border-radius:9px;background:var(--mst-console);color:#f7f7ef;box-shadow:none;
+  font-weight:600;transition:background-color 140ms ease,border-color 140ms ease;
+}
+.dsh-mobile-control__primary:hover:not(:disabled){border-color:#2b2e26;background:#2b2e26;box-shadow:none}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__primary{
+  border-color:var(--mst-leaf);background:var(--mst-leaf);color:#162012;
+}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__primary:hover:not(:disabled){border-color:#aeda9f;background:#aeda9f}
+.dsh-mobile-control__secondary{
+  border-color:var(--mst-rule);border-radius:9px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:none;
+}
+.dsh-mobile-control__secondary:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)}
+.dsh-mobile-control button:focus-visible,.dsh-mobile-control a:focus-visible,.dsh-mobile-control input:focus-visible,.dsh-mobile-control select:focus-visible,.dsh-mobile-control summary:focus-visible{outline:2px solid rgb(143 200 132 / 45%);outline-offset:2px}
+.dsh-mobile-control__access-link{color:var(--dsw-alias-label-primary-bluish)}
+.dsh-mobile-control__account-code-card{border-color:var(--dsw-alias-border-l3);border-radius:9px;background:var(--dsw-alias-bg-layer-2)}
+.dsh-mobile-control__account-code-value{color:var(--dsw-alias-label-primary);letter-spacing:.14em}
+.dsh-mobile-control__account-copy:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dsh-mobile-control__account-details{border-color:var(--mst-rule);border-radius:10px;background:var(--dsw-alias-bg-layer-2)}
+.dsh-mobile-control__account-detail{border-bottom-color:var(--mst-rule)}
+.dsh-mobile-control__provider.is-selected{border-color:var(--mst-leaf);background:var(--dsw-alias-bg-layer-2);box-shadow:none}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__provider.is-selected{
+  border-color:var(--mst-leaf);background:var(--dsw-alias-bg-layer-2);box-shadow:none;
+}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-card{background:var(--dsw-alias-bg-layer-1);border-color:var(--mst-rule);box-shadow:none}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-status{background:var(--dsw-alias-bg-layer-2)}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-code-card{background:var(--dsw-alias-bg-layer-2);border-color:var(--mst-rule)}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-code-value{color:var(--dsw-alias-label-primary)}
+.dsh-mobile-control__panel[data-mst-theme="dark"] .dsh-mobile-control__account-avatar{background:var(--mst-console);border-color:var(--mst-rule);color:#f5f6f0}
+
+`
 
 /** Mount the desktop control or mobile feature enhancements. */
 export function apply(ctx: ClientContext): void {
@@ -4497,7 +5536,7 @@ export function apply(ctx: ClientContext): void {
     const desktopAdmin = isDesktopAdminSurface(location.hostname, location.search, window.__DSH_MOBILE_FRONTEND__, location.protocol)
     const gatewayCustomization = ownsMobileCustomization(document.querySelector('meta[name="dsh-mobile-gateway"][content="authenticated"]') !== null, window.__DSH_MOBILE_FRONTEND__)
     const style = element('style'); style.dataset.plugin = 'dsh-mobile'; style.textContent = desktopAdmin
-      ? CONTROL_STYLES
+      ? CONTROL_STYLES + CONTROL_POLISH_STYLES
       : NATIVE_MOBILE_STYLES
     style.textContent += CLIENT_MODULE_STYLES
     document.head.append(style)
@@ -4575,7 +5614,7 @@ export function apply(ctx: ClientContext): void {
     let removeModuleSettings: () => void = () => undefined
     if (window.__DSH_MOBILE_FRONTEND__ === 'dedicated') {
       removeModuleSettings = ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-      name: 'settings.general.item', id: 'dsh-mobile-apple-client-modules', order: 120,
+      name: 'settings.general.item', id: 'yuyuan-host-client-modules', order: 120,
     }, () => createElement(ClientModuleSettingsRow, { scope: desktopAdmin ? 'computer' : 'device', locale: selectedMobileControlLocale() })))
     }
     if (!desktopAdmin) {
@@ -4585,16 +5624,16 @@ export function apply(ctx: ClientContext): void {
           name: 'settings.general.item', id: 'font-size', order: 11, priority: -1,
         }, () => createElement(MobileFontSizeRow, { preference: localFont.preference, locale: selectedMobileControlLocale() }))
         const removeDisplayScale = ctx.slots.register({
-          name: 'settings.general.item', id: 'dsh-mobile-apple-display-scale', order: 12,
+          name: 'settings.general.item', id: 'yuyuan-host-display-scale', order: 12,
         }, () => createElement(MobileDisplayScaleRow, { locale: selectedMobileControlLocale() }))
         const removeSwitchComputer = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-apple-switch-computer',
+          id: 'yuyuan-host-switch-computer',
           order: 100,
         }, MobileSwitchComputerRow)
         const removeTaskNotifications = ctx.slots.register({
           name: 'settings.general.item',
-          id: 'dsh-mobile-apple-task-notifications',
+          id: 'yuyuan-host-task-notifications',
           order: 110,
         }, MobileTaskNotificationRow)
         return () => { removeTaskNotifications(); removeSwitchComputer(); removeDisplayScale(); removeFontSize() }
@@ -4609,7 +5648,7 @@ export function apply(ctx: ClientContext): void {
       const control = installControl()
       const triggerLocale = selectedMobileControlLocale()
       const t = controlTranslator(triggerLocale)
-      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'dsh-mobile-apple' }, ({ wide }) => createElement('button', {
+      const disposeSlot = ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register<{ wide: boolean }>({ name: 'sidebar.footer.action', id: 'yuyuan-host' }, ({ wide }) => createElement('button', {
         'aria-expanded': control.isOpen(),
         'aria-controls': CONTROL_PANEL_ID,
         'aria-label': t('mobileAccess'),
@@ -4618,19 +5657,15 @@ export function apply(ctx: ClientContext): void {
         type: 'button',
         title: t('mobileAccess'),
         onClick: control.toggle,
-      }, createElement('svg', {
+      }, createElement('img', {
         'aria-hidden': true,
-        className: 'dsh-mobile-control__trigger-icon',
-        focusable: false,
-        width: wide ? 16 : 18,
+        alt: '',
+        className: 'dsh-mobile-control__trigger-brand',
+        draggable: false,
         height: wide ? 16 : 18,
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        stroke: 'currentColor',
-        strokeWidth: 1.5,
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
-      }, createElement('rect', { x: 4, y: 1, width: 8, height: 14, rx: 2 }), createElement('path', { d: 'M7 12h2' })), wide ? createElement('span', { className: 'dsh-mobile-control__trigger-label' }, t('mobileAccess')) : undefined)))
+        src: HOST_BRAND_DATA_URI,
+        width: wide ? 16 : 18,
+      }), wide ? createElement('span', { className: 'dsh-mobile-control__trigger-label' }, t('mobileAccess')) : undefined)))
       return () => { disposeSlot(); control.remove() }
     })
     return () => { disposeClientModuleDialogs(); removeModuleSettings(); removeControl(); removeCustom(); removeVoiceSession(); style.remove() }
@@ -4642,6 +5677,10 @@ export function apply(ctx: ClientContext): void {
 }
 
 /** Client services required by the mobile adaptation. */
-export const inject: readonly string[] = ['connection', 'layout', 'sidebarRight', 'slots']
+export const inject: readonly string[] = ['connection', 'layout', 'sidebarRight', 'slots', 'conversation', 'locale']
+
+// metasteer-context client integration — complete UI panel clone.
+// Dynamic import: bundled by tsdown; type checking is done via integrations/tsconfig.json.
+void import('./integrations/metasteer-context/client/index.js')
 
 

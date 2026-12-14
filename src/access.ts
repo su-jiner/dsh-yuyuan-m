@@ -26,6 +26,14 @@ export interface AccessControllerOptions {
   readonly now?: () => number
 }
 
+function normalizeClientInstance(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim().toLowerCase()
+  if (trimmed === '') return undefined
+  const hex = trimmed.replace(/-/gu, '')
+  return /^[a-f\d]{32}$/u.test(hex) ? hex : undefined
+}
+
 /** Values issued once after pairing; only digests survive the response. */
 export interface PairingResult {
   readonly nativeInstanceId?: string
@@ -70,6 +78,8 @@ export interface DeviceSummary {
   readonly createdAt: number
   readonly expiresAt: number
   readonly lastSeenAt: number
+  readonly model?: string
+  readonly platform?: string
   readonly revokedAt?: number
 }
 
@@ -154,6 +164,15 @@ function normalizeLabel(value: string | undefined): string {
   return label
 }
 
+function normalizeOptionalMetadata(value: string | undefined, maximum: number): string | undefined {
+  if (value === undefined) return undefined
+  const normalized = value.normalize('NFC').trim()
+  if (normalized.length < 1 || normalized.length > maximum || /[\u0000-\u001f\u007f]/u.test(normalized)) {
+    throw new AccessError(400, 'invalid_request')
+  }
+  return normalized
+}
+
 function publicDevice(device: StoredDevice): DeviceSummary {
   return Object.freeze({
     id: device.id,
@@ -161,6 +180,8 @@ function publicDevice(device: StoredDevice): DeviceSummary {
     createdAt: device.createdAt,
     expiresAt: device.expiresAt,
     lastSeenAt: device.lastSeenAt,
+    ...(device.model === undefined ? {} : { model: device.model }),
+    ...(device.platform === undefined ? {} : { platform: device.platform }),
     ...(device.revokedAt === undefined ? {} : { revokedAt: device.revokedAt }),
   })
 }
@@ -295,7 +316,7 @@ export class AccessController {
   }
 
   /** Consume the pairing window exactly once and persist only the device-token digest. */
-  async pair(sourceKey: string, token: string, label?: string): Promise<PairingResult> {
+  async pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string): Promise<PairingResult> {
     this.requireInitialized()
     const initialNow = this.now()
     const initialWindow = this.pairingWindow
@@ -318,19 +339,44 @@ export class AccessController {
         }
         this.pairingWindow = undefined
         const active = this.devices.filter(device => device.revokedAt === undefined && device.expiresAt > now)
-        if (active.length >= this.options.maxDevices) throw new AccessError(409, 'device_limit')
+        const normalizedClient = normalizeClientInstance(clientInstance)
+        // Re-pairing the same app install must update its existing credential
+        // instead of stacking a second row for the same physical device.
+        const previous = normalizedClient === undefined
+          ? undefined
+          : active.find(candidate => candidate.clientInstance === normalizedClient)
+        if (previous === undefined && active.length >= this.options.maxDevices) throw new AccessError(409, 'device_limit')
 
         const deviceToken = opaqueToken()
-        const device: StoredDevice = Object.freeze({
-          id: randomBytes(16).toString('hex'),
-          label: normalizeLabel(label),
-          tokenDigest: digestHex(deviceToken),
-          createdAt: now,
-          expiresAt: now + this.options.deviceTtlMs,
-          lastSeenAt: now,
-          ...(this.options.pairingInstanceId === undefined ? {} : { nativeInstanceId: this.options.pairingInstanceId }),
-        })
-        const retained = this.devices.filter(candidate => candidate.revokedAt === undefined && candidate.expiresAt > now)
+        const normalizedModel = normalizeOptionalMetadata(model, 64)
+        const normalizedPlatform = normalizeOptionalMetadata(platform, 16)
+        const device: StoredDevice = previous === undefined
+          ? Object.freeze({
+            id: randomBytes(16).toString('hex'),
+            label: normalizeLabel(label),
+            tokenDigest: digestHex(deviceToken),
+            createdAt: now,
+            expiresAt: now + this.options.deviceTtlMs,
+            lastSeenAt: now,
+            ...(normalizedModel === undefined ? {} : { model: normalizedModel }),
+            ...(normalizedPlatform === undefined ? {} : { platform: normalizedPlatform }),
+            ...(normalizedClient === undefined ? {} : { clientInstance: normalizedClient }),
+            ...(this.options.pairingInstanceId === undefined ? {} : { nativeInstanceId: this.options.pairingInstanceId }),
+          })
+          : Object.freeze({
+            ...previous,
+            label: normalizeLabel(label),
+            tokenDigest: digestHex(deviceToken),
+            lastSeenAt: now,
+            expiresAt: now + this.options.deviceTtlMs,
+            ...(normalizedModel === undefined ? {} : { model: normalizedModel }),
+            ...(normalizedPlatform === undefined ? {} : { platform: normalizedPlatform }),
+            ...(normalizedClient === undefined ? {} : { clientInstance: normalizedClient }),
+            ...(this.options.pairingInstanceId === undefined ? {} : { nativeInstanceId: this.options.pairingInstanceId }),
+          })
+        const retained = this.devices.filter(candidate => candidate.revokedAt === undefined
+          && candidate.expiresAt > now
+          && (previous === undefined || candidate.id !== previous.id))
         const next = [...retained, device]
         await this.store.save(this.snapshot(next))
         this.devices = next
@@ -346,19 +392,34 @@ export class AccessController {
     }
   }
 
-  /** Exchange a valid persistent device credential for a new short Session. */
-  async renew(deviceToken: string): Promise<RenewalResult> {
+  /**
+   * Exchange a valid persistent device credential for a new short Session.
+   *
+   * Metadata reported by newer clients is merged here so paired devices created
+   * before hardware reporting existed pick up their real name and model on the
+   * next reconnect, without a re-pair.
+   */
+  async renew(deviceToken: string, metadata?: { readonly label?: string, readonly model?: string, readonly platform?: string }): Promise<RenewalResult> {
     this.requireInitialized()
     return this.exclusive(async () => {
       const now = this.now()
       const device = this.requireDevice(deviceToken, now)
       const index = this.devices.indexOf(device)
-      const updated: StoredDevice = Object.freeze({ ...device, lastSeenAt: now })
+      const label = metadata?.label === undefined ? undefined : normalizeLabel(metadata.label)
+      const model = metadata?.model === undefined ? undefined : normalizeOptionalMetadata(metadata.model, 64)
+      const platform = metadata?.platform === undefined ? undefined : normalizeOptionalMetadata(metadata.platform, 16)
+      const updated: StoredDevice = Object.freeze({
+        ...device,
+        lastSeenAt: now,
+        ...(label === undefined ? {} : { label }),
+        ...(model === undefined ? {} : { model }),
+        ...(platform === undefined ? {} : { platform }),
+      })
       const next = [...this.devices]
       next[index] = updated
       await this.store.save(this.snapshot(next))
       this.devices = next
-      return this.createSession(device, now)
+      return this.createSession(updated, now)
     })
   }
 

@@ -113,7 +113,7 @@ export async function requestClientModuleView(scope: 'computer' | 'device', sign
       const csrfCookie = cookies.find(value => value.startsWith('__Host-dsh_ma_csrf=')) ?? cookies.find(value => value.startsWith('dsh_ma_csrf='))
       if (csrfCookie !== undefined) {
         const headers = new Headers(init.headers)
-        headers.set('x-dsh-mobile-csrf', csrfCookie.slice(csrfCookie.indexOf('=') + 1))
+        headers.set('x-yuyuan-mobile-csrf', csrfCookie.slice(csrfCookie.indexOf('=') + 1))
         init.headers = headers
       }
     }

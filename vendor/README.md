@@ -1,6 +1,6 @@
 # Vendored DSH 模块
 
-本目录把 Metasteer 移动端依赖的两个 DSH 模块源码内置到 `dsh-mobile-apple`，避免依赖外部插件市场安装：
+本目录把 Metasteer 移动端依赖的两个 DSH 模块源码内置到 `yuyuan-host`，避免依赖外部插件市场安装：
 
 | 目录 | npm 包 | 版本 | 上游 |
 | --- | --- | --- | --- |

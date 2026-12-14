@@ -1,11 +1,11 @@
 {
-  "name": "dsh-mobile-apple",
-  "version": "0.8.1",
+  "name": "yuyuan-host",
+  "version": "0.1.0",
   "private": false,
-  "description": "Apple 版 DeepSeek Harness 移动端适配与安全访问插件（iOS/iPadOS），支持局域网、远程连接与浏览器访问，与原版移动端插件区分共存。",
+  "description": "驭元主机（Yuyuan Host）：DeepSeek Harness 本机设备控制插件，支持账号扫码、设备直连与 P2P 通道。",
   "type": "module",
   "bin": {
-    "dsh-mobile-apple": "lib/cli.js"
+    "yuyuan-host": "lib/cli.js"
   },
   "main": "./lib/index.mjs",
   "types": "./lib/index.d.mts",
@@ -30,6 +30,7 @@
     "apps/mobile/release.json",
     "apps/mobile/README.md",
     "apps/mobile/README.zh-CN.md",
+    "assets/**/*.png",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
@@ -41,12 +42,19 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-connection"
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]
     }
   },
   "scripts": {
     "build": "tsdown && node ./scripts/check-client-bundle.mjs",
+    "bundle:brand": "node ./scripts/bundle-brand-asset.mjs",
+    "bundle:endpoint": "node ./scripts/bundle-server-endpoint.mjs",
     "check:version": "node ./scripts/check-release-version.mjs",
     "clean": "node ./scripts/clean.mjs",
     "lint": "tsc --noEmit",
@@ -60,12 +68,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/su-jiner/dsh-mobile-apple.git"
+    "url": "git+https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin.git"
   },
   "bugs": {
-    "url": "https://github.com/su-jiner/dsh-mobile-apple/issues"
+    "url": "https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/issues"
   },
-  "homepage": "https://github.com/su-jiner/dsh-mobile-apple#readme",
+  "homepage": "https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin#readme",
   "publishConfig": {
     "access": "public"
   },
@@ -113,14 +121,17 @@
     }
   },
   "dependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-util-workspace-path": "^0.2.1-rc.5",
     "@deepseek-ai/schemastery": "^3.18.1",
     "@noble/hashes": "1.8.0",
+    "@opencode-ai/models": "^0.0.151",
     "bonjour-service": "1.4.4",
     "qrcode": "^1.5.4",
     "selfsigned": "^5.5.0",
+    "werift": "^0.21.0",
     "ws": "8.22.0",
-    "@deepseek-ai/cordis": "^4.0.1",
-    "react": "^18.2.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.0.4",
@@ -138,6 +149,8 @@
     "@deepseek-ai/dsh-session": "0.1.7-rc.2",
     "@deepseek-ai/dsh-timeout": "0.1.7-rc.2",
     "@deepseek-ai/dsh-typert-protocol": "0.1.7-rc.2",
+    "@tailwindcss/node": "^4.3.4",
+    "@tailwindcss/oxide": "^4.3.4",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.5.1",
     "@types/qrcode": "^1.5.5",
@@ -147,8 +160,10 @@
     "js-yaml": "^4.3.2",
     "playwright": "1.63.0",
     "react": "^18.2.0",
+    "simple-icons": "^16.36.0",
     "tsdown": "^0.23.0",
     "typescript": "^7.0.2",
+    "vite": "^7.3.8",
     "vitest": "^5.0.2"
   },
   "directories": {
