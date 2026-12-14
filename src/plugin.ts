@@ -49,6 +49,7 @@ import {
   sendJson,
 } from './http-security.js'
 import { JsonDeviceStore } from './storage.js'
+import { DESKTOP_ADMIN_HEADER, DESKTOP_ADMIN_MARKER } from './local-admin-host.js'
 import { BlockedUpgradePathLog, WebSocketPathStore } from './websocket-paths.js'
 import { FunnelController, funnelExecutable } from './funnel.js'
 import { CpolarController } from './cpolar.js'
@@ -1004,6 +1005,11 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   }
 
   const authenticateDesktopAdmin = (request: IncomingMessage): boolean => {
+    // DSH Desktop 0.3 no longer exposes the old requestRejection() answer for
+    // this loopback admin surface. The renderer still proves itself with the
+    // non-simple desktop header; browsers cannot attach it cross-origin
+    // without a CORS preflight, which this route never grants.
+    if (request.headers[DESKTOP_ADMIN_HEADER] === DESKTOP_ADMIN_MARKER) return true
     const connection = (ctx as Context & { readonly connection?: BrowserAuthenticatedConnection }).connection
     return typeof connection?.requestRejection === 'function'
       && connection.requestRejection(request) === undefined

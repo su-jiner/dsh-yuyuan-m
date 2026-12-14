@@ -41,6 +41,26 @@ describe('device store durability', () => {
     expect(JSON.parse(await readFile(file, 'utf8')).devices).toHaveLength(1)
   })
 
+  it('keeps the paired device across a host restart', async () => {
+    const file = await storeFile()
+    await new JsonDeviceStore(file).save({
+      version: 2,
+      devices: [{
+        id: 'd2'.repeat(16),
+        label: 'Phone',
+        platform: 'ios',
+        tokenDigest: '1'.repeat(64),
+        createdAt: 10,
+        lastSeenAt: 20,
+        expiresAt: 30,
+      }] as never,
+    })
+
+    // A fresh process opens the same state file: this is what every plugin start does.
+    const reloaded = await new JsonDeviceStore(file).load()
+    expect(reloaded.devices.map(device => device.id)).toEqual(['d2'.repeat(16)])
+  })
+
   it('still starts from an empty snapshot when neither file exists', async () => {
     const store = new JsonDeviceStore(await storeFile())
     await expect(store.load()).resolves.toEqual({ version: 1, devices: [] })
