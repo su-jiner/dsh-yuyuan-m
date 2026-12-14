@@ -31,7 +31,15 @@ const CONTROL_BRIDGE_FEATURES = [
 
 /** What the host can truthfully say about its current remote entry. */
 export interface ControlBridgeRemoteStatus {
-  readonly frp?: { readonly enabled: boolean; readonly state: string; readonly origin?: string }
+  readonly frp?: {
+    readonly enabled: boolean
+    readonly state: string
+    readonly origin?: string
+    /** The public entry answered this host and advertised its identity. */
+    readonly verified?: boolean
+    /** Stable FRP failure code (`frp_start_timeout`, `frp_remote_port_in_use`, …). */
+    readonly errorCode?: string
+  }
   readonly p2p?: unknown
 }
 
@@ -1239,15 +1247,41 @@ export function installControlBridge(
           const status = await (remoteStatus?.() ?? Promise.resolve(undefined))
           const frp = status?.frp
           const p2p = status?.p2p
-          const frpReady = frp !== undefined && frp.enabled === true && frp.state === 'ready'
+          const frpEnabled = frp !== undefined && frp.enabled === true
+          const frpState = frp === undefined ? 'off' : String(frp.state ?? 'off')
+          const frpReady = frpEnabled && frpState === 'ready'
           const p2pSupported = p2p !== undefined && p2p !== null
           const p2pAvailable = p2pSupported && typeof p2p === 'object' && (p2p as Record<string, unknown>).available === true
+          const remoteReady = frpReady || p2pAvailable
+          // Why the channel is usable or not, in a vocabulary the app can render
+          // without guessing. It reports observed state only: the app decides what
+          // to tell the user, never the other way round.
+          const reason = remoteReady
+            ? (frpReady ? 'frp-ready' : 'p2p-ready')
+            : !frpEnabled
+              ? 'frp-off'
+              : frpState === 'starting' || frpState === 'connecting'
+                ? 'frp-starting'
+                : frpState === 'error'
+                  ? 'frp-error'
+                  : frpState === 'unavailable'
+                    ? 'frp-unavailable'
+                    : p2pSupported
+                      ? 'p2p-not-available'
+                      : 'remote-off'
           return json({
             ok: true,
-            remoteReady: frpReady || p2pAvailable,
+            remoteReady,
+            reason,
             frp: frp === undefined
               ? { enabled: false, state: 'off' }
-              : { enabled: frp.enabled === true, state: frp.state, ...(frp.origin === undefined ? {} : { origin: frp.origin }) },
+              : {
+                  enabled: frpEnabled,
+                  state: frpState,
+                  ...(frp.origin === undefined ? {} : { origin: frp.origin }),
+                  ...(frp.verified === undefined ? {} : { verified: frp.verified }),
+                  ...(frp.errorCode === undefined ? {} : { errorCode: frp.errorCode }),
+                },
             p2p: { supported: p2pSupported, available: p2pAvailable },
             checkedAt: Date.now(),
           })

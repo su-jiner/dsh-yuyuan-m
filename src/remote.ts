@@ -18,6 +18,16 @@ export interface RemoteProviderStatus {
   readonly loginUrl?: string
   readonly setupUrl?: string
   readonly errorCode?: string
+  /**
+   * The provider confirmed its public entry end to end.
+   *
+   * For FRP this means this machine reached its own public entry and the
+   * advertisement carried this installation's identity. It is advisory: a
+   * healthy tunnel can be perfectly reachable from the internet while the local
+   * self-check fails (NAT hairpin, split-horizon DNS, or an ISP that blocks the
+   * entry port from inside), so it never decides `ready` on its own.
+   */
+  readonly verified?: boolean
 }
 
 /** Lifecycle shared by selectable remote providers. */
