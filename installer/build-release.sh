@@ -1,11 +1,11 @@
 #!/bin/sh
 # 生成 Host 插件三平台发布包（macOS / Linux / Windows）+ 通用安装包
-# 产物在 dist/release/ ，可直接上传 GitLab Release。
+# 产物在 dist/release/ ，可直接上传 GitHub Release。
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 VERSION=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
-NAME=yuyuan-host
+NAME=dsh-yuyuan-m
 DIST="$ROOT/dist"
 STAGE="$DIST/stage"
 OUT="$DIST/release"
@@ -21,7 +21,7 @@ write_manifest() {
   cat > "$STAGE/manifest.json" <<EOF
 {
   "name": "$NAME",
-  "displayName": "驭元主机 (Yuyuan Host)",
+  "displayName": "dsh-yuyuan-m",
   "version": "$VERSION",
   "platform": "$platform",
   "package": "$NAME-$VERSION.tgz",
