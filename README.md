@@ -2,16 +2,16 @@
   <img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/brand/repository-hero.png?v=0bfc8f909993" alt="用手机使用电脑中的 DeepSeek Harness" width="100%">
 </p>
 
-<h1 align="center">驭元主机 · Yuyuan Host</h1>
+<h1 align="center">dsh-yuyuan-m</h1>
 
 <p align="center">在 iPhone / iPad 上安全、实时地使用电脑中的 DeepSeek Harness。</p>
 
 <p align="center">
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><img src="https://img.shields.io/badge/version-0.1.0-2563EB" alt="当前版本 0.1.0"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.2.0-2563EB" alt="当前版本 0.2.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0F172A" alt="Apache-2.0"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="电脑端支持 macOS / Windows / Linux（含 arm64）"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><img src="https://img.shields.io/badge/mobile-iOS%20%7C%20iPadOS%20%7C%20Android%20%7C%20HarmonyOS-2563EB" alt="手机端支持 iOS / iPadOS / Android / HarmonyOS"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-22C55E" alt="DeepSeek Harness 插件"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="电脑端支持 macOS / Windows / Linux（含 arm64）"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/mobile-iOS%20%7C%20iPadOS%20%7C%20Android%20%7C%20HarmonyOS-2563EB" alt="手机端支持 iOS / iPadOS / Android / HarmonyOS"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-22C55E" alt="DeepSeek Harness 插件"></a>
   <a href="https://awesome-dsh-plugin.com/awesome-dsh-plugin"><img src="https://awesome-dsh-plugin.com/badge.svg" alt="Awesome DSH Plugin"></a>
 </p>
 
@@ -26,22 +26,22 @@
   <a href="#兼容性">兼容性</a> ·
   <a href="#开发">开发</a> ·
   <a href="#metasteer-移动端控制桥081">控制桥</a> ·
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases">更新记录</a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">更新记录</a>
 </p>
 
-> 驭元主机（Yuyuan Host）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64），手机端覆盖 iPhone、iPad、Android、HarmonyOS 与手机浏览器，各端配对都会上报真实设备名与机型。
+> dsh-yuyuan-m（驭元主机）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64），手机端覆盖 iPhone、iPad、Android、HarmonyOS 与手机浏览器，各端配对都会上报真实设备名与机型。
 >
-> **当前版本：0.1.0**。插件包由 `dsh-mobile-apple` 正式更名为 `yuyuan-host`，状态目录同步迁移到 `~/.dsh/yuyuan-host`（旧设备与证书自动搬过去，无需重新配对）；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道恢复 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases)。
+> **当前版本：0.2.0**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道恢复 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 >
-> **安装包名**：`yuyuan-host`。从 0.0.4 及更早版本升级时，安装器会先卸载旧包 `dsh-mobile-apple`，再安装新包并迁移 `~/.dsh/mobile-access-apple` 下的配对数据；两个包名不会同时存在。
+> **安装包名**：`dsh-yuyuan-m`。从旧版本升级时，安装器会先卸载 `dsh-mobile-apple` 或 `yuyuan-host` 旧包，再安装 `dsh-yuyuan-m`；已有配对数据仍从 `~/.dsh/yuyuan-host` 读取，旧包与新包不会同时注册网关。
 
 <p align="center">
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/brand/app-icon-rounded.svg" alt="驭元主机 App 图标" width="72" height="72"></a><br>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases"><strong>下载安装包 0.1.0</strong></a><br>
-  <sub><a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases">macOS / Windows / Linux · 免登录下载与校验文件</a></sub>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/brand/app-icon-rounded.svg" alt="dsh-yuyuan-m App 图标" width="72" height="72"></a><br>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.2.0</strong></a><br>
+  <sub><a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">macOS / Windows / Linux · GitHub Release 附件与 SHA256</a></sub>
 </p>
 
-驭元主机让 iPhone、iPad 或手机浏览器通过局域网，或可选的 Tailscale Funnel、cpolar、cloudflared、自建 FRP 或自有反向代理远程通道连接电脑，继续使用同一份会话、工作区、消息和工具。电脑端分别启停局域网与远程访问、分别管理配对授权；iOS App 统一显示已配对电脑，并在「连接设备」中标注每台手机的名称、机型和首次连接时间。插件不修改 DeepSeek Harness 源码。
+dsh-yuyuan-m 让 iPhone、iPad 或手机浏览器通过局域网，或可选的 Tailscale Funnel、cpolar、cloudflared、自建 FRP 或自有反向代理远程通道连接电脑，继续使用同一份会话、工作区、消息和工具。电脑端分别启停局域网与远程访问、分别管理配对授权；iOS App 统一显示已配对电脑，并在「连接设备」中标注每台手机的名称、机型和首次连接时间。插件不修改 DeepSeek Harness 源码。
 
 移动访问使用独立 HTTPS 与设备配对；iOS App 固定局域网私有 CA，公开远程通道使用系统信任的证书；自签 FRP 入口还需在配对时固定远程 CA。
 
@@ -67,28 +67,28 @@
 
 ### 方式一：发布包一键安装（推荐）
 
-从上方[下载页](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases)下载对应平台的包，**无需登录**：
+从上方[下载页](https://github.com/su-jiner/dsh-yuyuan-m/releases)下载对应平台的包，**无需登录**：
 
 | 平台 | 包 | 操作 |
 |---|---|---|
-| macOS | `yuyuan-host-0.1.0-macos.tar.gz` | 解压后 `./install.sh` |
-| Linux | `yuyuan-host-0.1.0-linux.tar.gz` | 解压后 `./install.sh` |
-| Windows | `yuyuan-host-0.1.0-windows.zip` | 解压后双击 `install.cmd` |
-| 任意 | `yuyuan-host-0.1.0-universal.zip` | 内含三平台脚本与插件包 |
+| macOS | `dsh-yuyuan-m-0.2.0-macos.tar.gz` | 解压后 `./install.sh` |
+| Linux | `dsh-yuyuan-m-0.2.0-linux.tar.gz` | 解压后 `./install.sh` |
+| Windows | `dsh-yuyuan-m-0.2.0-windows.zip` | 解压后双击 `install.cmd` |
+| 任意 | `dsh-yuyuan-m-0.2.0-universal.zip` | 内含三平台脚本与插件包 |
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
 ### 方式二：DSH Desktop 插件页
 
-在应用的 **插件** 页面选择本地 `.tgz` 安装并启用 `yuyuan-host`，再打开 **移动访问** 配置局域网或远程通道。Desktop 的 profile 由应用管理，不适用下面的 `--profile` 命令。
+在应用的 **插件** 页面选择本地 `.tgz` 安装并启用 `dsh-yuyuan-m`，再打开 **移动访问** 配置局域网或远程通道。Desktop 的 profile 由应用管理，不适用下面的 `--profile` 命令。
 
 安装或更新后，请从应用菜单正常退出并重新打开 Desktop，无需清除会话或配对数据。
 
 ### 方式三：命令行
 
 ```powershell
-dsh plugin --profile web add file:./yuyuan-host-0.1.0.tgz
-dsh plugin --profile web exec yuyuan-host setup
+dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.0.tgz
+dsh plugin --profile web exec dsh-yuyuan-m setup
 dsh --profile web
 ```
 
@@ -99,8 +99,8 @@ dsh --profile web
 
 ```powershell
 pnpm install
-pnpm dsh plugin --profile web add file:./yuyuan-host-0.1.0.tgz
-pnpm dsh plugin --profile web exec yuyuan-host setup
+pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.0.tgz
+pnpm dsh plugin --profile web exec dsh-yuyuan-m setup
 pnpm dsh --profile web
 ```
 
@@ -125,7 +125,7 @@ iOS 原生客户端由 [Metasteer iOS 仓库](https://gitx.cn.xyaax.com/metastee
 适合同一 Wi-Fi、以太网或手机热点，是默认且最简单的连接方式。
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/screenshots/lan-access.png" width="82%" alt="驭元主机局域网访问、配对二维码与设备管理">
+  <img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/screenshots/lan-access.png" width="82%" alt="dsh-yuyuan-m局域网访问、配对二维码与设备管理">
 </p>
 
 1. 让手机和电脑连接同一个局域网，在 DeepSeek Harness 左下角打开 **移动访问 → 局域网**。
@@ -133,7 +133,7 @@ iOS 原生客户端由 [Metasteer iOS 仓库](https://gitx.cn.xyaax.com/metastee
 3. 在 iOS App 中进入 **局域网访问**，扫描发现电脑并点击设备，再扫描二维码或粘贴配对密钥。
 4. 配对完成后会建立持久设备信任。以后打开 App 会自动发现并连接，切换 Wi-Fi、热点或 DHCP 地址通常不需要重新配对。
 
-端口说明：`dsh web --port` 修改 DSH Web 上游端口（默认 3080），插件会自动跟随；`yuyuan-host setup --port` 修改 Mobile HTTPS 监听端口（默认 3443），配对二维码会包含实际端口。
+端口说明：`dsh web --port` 修改 DSH Web 上游端口（默认 3080），插件会自动跟随；`dsh-yuyuan-m setup --port` 修改 Mobile HTTPS 监听端口（默认 3443），配对二维码会包含实际端口。
 
 <details>
 <summary>无界面主机、内网代理与额外来源网段</summary>
@@ -154,7 +154,7 @@ iOS 原生客户端由 [Metasteer iOS 仓库](https://gitx.cn.xyaax.com/metastee
 
 适合手机离开电脑所在网络后使用。远程访问默认关闭，手机不需要另外安装 Tailscale、cpolar、cloudflared 或 FRP。
 
-远程服务可能受带宽和连接限额影响：[cpolar 免费方案](https://svip.cpolar.com/pricing) 当前为 1 Mbps，[Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel#requirements-and-limitations) 也存在不可配置的带宽限制，cloudflared 的 quick tunnel 由 Cloudflare 免费提供、地址随机且有限流。驭元主机使用静态资源 gzip、WebSocket 长连接和顶部按需加载改善体验；会话的历史窗口与分页大小由 DSH 决定，插件无法提高服务商限额。
+远程服务可能受带宽和连接限额影响：[cpolar 免费方案](https://svip.cpolar.com/pricing) 当前为 1 Mbps，[Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel#requirements-and-limitations) 也存在不可配置的带宽限制，cloudflared 的 quick tunnel 由 Cloudflare 免费提供、地址随机且有限流。dsh-yuyuan-m使用静态资源 gzip、WebSocket 长连接和顶部按需加载改善体验；会话的历史窗口与分页大小由 DSH 决定，插件无法提高服务商限额。
 
 页面能打开但一直“重连中”，应先区分 WebSocket 升级失败、慢速数据同步和心跳超时，操作见[慢链路与反复重连指南](docs/SLOW_CONNECTIONS.md)。0.5.4 还提供按确切路径启用的 WebSocket 压缩，默认关闭；长会话或计量网络可按指南尝试，并对比实际传输量。
 
@@ -171,7 +171,7 @@ iOS 原生客户端由 [Metasteer iOS 仓库](https://gitx.cn.xyaax.com/metastee
 | 托管 Caddy | 腾讯云 DNSPod 管理的域名与公网入站 | 插件管理 HTTPS 与证书；Windows/Linux x64；[配置指南](docs/CADDY_MANAGED.md) | 不提供内网穿透，需自行确认入站端口和映射；已有 Cloudflared 用户不必迁移 |
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/screenshots/remote-access.png" width="82%" alt="驭元主机远程访问与通道选择">
+  <img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/screenshots/remote-access.png" width="82%" alt="dsh-yuyuan-m远程访问与通道选择">
 </p>
 
 1. 在 DeepSeek Harness 左下角打开 **移动访问 → 远程**，按上表选择通道，完成登录或配置。
@@ -301,9 +301,9 @@ iOS App 在“已配对设备”中统一显示电脑及其局域网／远程连
 
 ## 第三方插件适配
 
-驭元主机内置提问卡片适配：长问题、选项和底部按钮在有限高度的卡片内共同滚动，收起时标题最多显示两行；手机浏览器的触屏 Enter 保留换行，iOS App 则仅在软键盘已打开且未连接实体键盘时使用该行为。答案草稿仍由 DSH 管理，不另存到浏览器 localStorage。提问卡片由插件随移动布局一起提供，不额外安装组件；如需关闭，卸载或禁用插件即可恢复原卡片样式。
+dsh-yuyuan-m内置提问卡片适配：长问题、选项和底部按钮在有限高度的卡片内共同滚动，收起时标题最多显示两行；手机浏览器的触屏 Enter 保留换行，iOS App 则仅在软键盘已打开且未连接实体键盘时使用该行为。答案草稿仍由 DSH 管理，不另存到浏览器 localStorage。提问卡片由插件随移动布局一起提供，不额外安装组件；如需关闭，卸载或禁用插件即可恢复原卡片样式。
 
-驭元主机保留工作区、任务管理、终端和文件面板入口，第三方插件仍由 DSH 加载。移动层适配布局与连接，不修改 DeepSeek Harness 源码；具体插件在小屏上是否易用，仍取决于它自身的布局与交互。
+dsh-yuyuan-m保留工作区、任务管理、终端和文件面板入口，第三方插件仍由 DSH 加载。移动层适配布局与连接，不修改 DeepSeek Harness 源码；具体插件在小屏上是否易用，仍取决于它自身的布局与交互。
 
 第三方插件需要能在 DSH Web 页面中运行，并使用可达的 HTTP／WebSocket 接口。移动层不保证把所有插件的自定义布局自动改成手机布局，也不能替代插件依赖的桌面原生窗口。
 
@@ -313,9 +313,9 @@ iOS App 在“已配对设备”中统一显示电脑及其局域网／远程连
 
 - 网关默认只允许 DSH 内置的第一方 WebSocket 路径，包括 `/sidebar/ws/terminal`。社区侧边栏插件使用的其他路径默认拦截，通常会在诊断页显示为待处理项目；截图中的 `/sidebar/ws/agent-opens` 和 `/sidebar/ws/agent-terminals` 就属于这类需要按实际插件确认的路径。
 - 在 **连接诊断 → 第三方 WebSocket 路径** 中，只对确认过的精确路径点击 **允许**。系统不接受带查询字符串或模糊前缀的路径；不建议使用“全部允许”。已允许的路径可以随时移除，局域网和远程连接使用同一套规则。
-- 放行只代表该路径可以通过已认证、同源的驭元主机网关，不会开放任意 TCP/UDP 端口，也不会绕过设备配对。若社区插件仍然连接失败，先看诊断页的实际拦截路径，再按一条路径放行。
+- 放行只代表该路径可以通过已认证、同源的dsh-yuyuan-m网关，不会开放任意 TCP/UDP 端口，也不会绕过设备配对。若社区插件仍然连接失败，先看诊断页的实际拦截路径，再按一条路径放行。
 
-若另一个远程访问插件在驭元主机页面上显示自己的“未配对”提示，那是两套不同的授权。可先在电脑端暂时关闭另一插件的远程访问，确认 Mobile 链路是否恢复；不要把驭元主机密钥输入它的配对页。仅用下面的模块排除选项不能保证移除该插件在页面启动前注入的请求改写脚本，参见 [#111](https://github.com/saya-ch/dsh-mobile/issues/111)。
+若另一个远程访问插件在dsh-yuyuan-m页面上显示自己的“未配对”提示，那是两套不同的授权。可先在电脑端暂时关闭另一插件的远程访问，确认 Mobile 链路是否恢复；不要把dsh-yuyuan-m密钥输入它的配对页。仅用下面的模块排除选项不能保证移除该插件在页面启动前注入的请求改写脚本，参见 [#111](https://github.com/saya-ch/dsh-mobile/issues/111)。
 
 网关允许部分 HTTP iframe 不代表客户端会加载它：内容未加密，iOS App 仍阻止 HTTPS 页面中的 HTTP 混合内容，浏览器也可能拦截。请优先配置 HTTPS；通过 HTTPS 管理入口打开远程面板时会显示相同风险提醒。
 
@@ -353,7 +353,7 @@ iOS App 是 Swift + WKWebView 原生客户端，不内置另一份网页；手�
 
 **旧内核限制**：API 兼容实现不能修复内核无法解析的 JavaScript 语法。DSH **0.2.1-rc.2** 的正式前端包含 class static blocks，需要较新的 JavaScriptCore；iOS 16 以下的系统 WebView 可能无法解析。若设备无法升级系统，可使用已确认正常的手机浏览器访问电脑端提供的移动地址，无需清除原有 App 配对。
 
-插件 **0.1.0** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，最低要求 iOS 16；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
+插件 **0.2.0** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，最低要求 iOS 16；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
 
 ## 工作原理
 
@@ -361,7 +361,7 @@ iOS App 是 Swift + WKWebView 原生客户端，不内置另一份网页；手�
 flowchart LR
   Phone["iOS App / 手机浏览器"] -->|"局域网 HTTPS"| Lan["局域网网关"]
   Phone -->|"远程 HTTPS"| Remote["独立远程网关"]
-  Lan --> Gateway["Yuyuan Host Gateway Core"]
+  Lan --> Gateway["dsh-yuyuan-m Gateway Core"]
   Remote --> Gateway
   Gateway -->|"回环代理"| DSH["原生 DSH Web 与 Host"]
   DSH -->|"同一工作区、会话和事件流"| Phone
@@ -375,7 +375,7 @@ flowchart LR
 - 远程地址可从公网到达，但未配对请求无法进入 DSH；不使用时应关闭远程开关。
 - cpolar 仅在用户确认后下载固定官方版本并校验大小和 SHA-256；不会安装系统服务、写入 PATH 或设置开机启动，插件清理会删除其托管文件。
 - cloudflared 同样仅在用户确认后从官方 GitHub Release 下载固定版本并校验精确大小和 SHA-256，且启动时关闭自动更新，以保证运行的始终是已校验的那份二进制；快速隧道不需要账号、Token 或 DNS 记录；命名隧道令牌只存插件私有目录、只经环境变量传给 cloudflared，清理时删除插件托管的全部文件。
-- 托管 Caddy 从驭元主机审核发布的固定组件下载，安装前需确认，下载后校验大小、SHA-256、核心与 DNS 模块版本。DNS 凭据和证书保存在私有目录，不安装系统服务、不修改 PATH 或系统证书信任；移除组件不会删除其他通道和设备配对。
+- 托管 Caddy 从dsh-yuyuan-m审核发布的固定组件下载，安装前需确认，下载后校验大小、SHA-256、核心与 DNS 模块版本。DNS 凭据和证书保存在私有目录，不安装系统服务、不修改 PATH 或系统证书信任；移除组件不会删除其他通道和设备配对。
 - 自建 FRP 仅在用户确认后从官方 Release 下载固定版本 `frpc`，校验来源、精确大小、SHA-256、压缩包路径和可执行文件版本；共享 Token 不会出现在状态、诊断或接入清单响应中。复制服务器模板，或重新输入 Token 后显式复制含 Token 的接入配置时，它会进入系统剪贴板，请粘贴后及时清除。本机清理只删除插件管理的文件；托管部署的 VPS 需用面板卸载脚本或一键清理单独清除，接入既有 frps 则不会改动或清理你的 VPS。自动部署与一键清理前都需核对 SSH 主机指纹。
 - 配对设备拥有控制电脑端 DeepSeek Harness 的能力，应视为完全可信设备；丢失手机后应在电脑端撤销设备。
 - 移动网关以 DSH 本机操作者身份代理请求，支持普通插件路由的 `GET`、`HEAD`、`POST`、`PUT`、`PATCH`、`DELETE`；写请求仍校验配对 Session、精确 Origin 与 CSRF。第三方插件不能把上游回环 Host 当成请求来自电脑物理本机的证明。
@@ -385,13 +385,13 @@ flowchart LR
 
 ## 故障排查
 
-- **配对第二台电脑后，第一台被覆盖**：见 [#213](https://github.com/saya-ch/dsh-mobile/issues/213)；请升级至插件 0.1.0 或更新版本并正常重启 DSH，再分别扫描受影响电脑当前的二维码。已经被覆盖的 App 本地凭据不能自动找回；仍可连接的旧条目无需重配。若同一地址出现新旧两条记录，确认新条目正常后，只删除 App 中多余的本地条目，不要重置远程访问。升级前请阅读[设备状态备份与降级注意事项](SECURITY.md#installation-identity-and-device-state-upgrades)。
+- **配对第二台电脑后，第一台被覆盖**：见 [#213](https://github.com/saya-ch/dsh-mobile/issues/213)；请升级至插件 0.2.0 或更新版本并正常重启 DSH，再分别扫描受影响电脑当前的二维码。已经被覆盖的 App 本地凭据不能自动找回；仍可连接的旧条目无需重配。若同一地址出现新旧两条记录，确认新条目正常后，只删除 App 中多余的本地条目，不要重置远程访问。升级前请阅读[设备状态备份与降级注意事项](SECURITY.md#installation-identity-and-device-state-upgrades)。
 - **配对成功后仍反复提示重新配对或续期 `401`**：同一域名上的其他服务或旧 Cookie 可能干扰认证。更新至最新插件及 App，再从当前移动访问入口重试；浏览器重新扫描当前二维码可更新本插件的认证 Cookie，无需清除所有网站数据。若仍失败，查看失败请求与脱敏日志，其他认证或代理错误也可能返回 `401`。
 - **内测声明无法确认或设置无法保存**：先在电脑端直接打开 DSH 的本机地址，查看终端日志或浏览器 Network 中失败的设置请求。连接诊断不检查设置写入；保留现有配置及 `settings.yaml.imported`，按具体错误排查。相同界面提示可能有不同原因，见 [DSH #860](https://github.com/deepseek-ai/deepseek-harness/discussions/860)。
 - **设置请求返回 HTTP `403`**：先检查 DSH 的 Host/Origin 信任校验及代理响应。检查 iframe、代理和浏览器扩展是否改变请求来源，使用本机直接访问验证；保持信任检查启用。
 - **错误包含 `profile reload requires the root Include entry`**：该错误发生在 DSH 重载 profile 时。[Issue #132](https://github.com/saya-ch/dsh-mobile/issues/132) 报告过加载两份 `dsh-app-boot` 导致此错误，但单凭提示不能确认原因。核对实际运行的 DSH 命令与当前 profile 的版本和安装路径，保留配置并按 [DSH 官方文档](https://deepseek-harness.github.io/deepseek-harness/)修复依赖；仍失败时将版本、模块路径及脱敏后的完整错误提交上游。
 - **设置错误包含 `EACCES`、`EPERM` 或锁文件操作失败**：检查报错文件的权限及启动环境注入的文件操作工具。锁清理失败也可能发生在写入之后，先核对实际保存结果。
-- **手机出现另一插件的“输入配对码”页面**：`dsh-remote-web-ui` 与驭元主机各有独立的远程通道和配对码，不能交叉使用。若电脑端连接诊断提示“第三方远程插件”，先关闭该插件的远程访问并刷新，再扫描驭元主机当前二维码。仅安装该插件而未启用它的远程接管，不会触发这条诊断。
+- **手机出现另一插件的“输入配对码”页面**：`dsh-remote-web-ui` 与dsh-yuyuan-m各有独立的远程通道和配对码，不能交叉使用。若电脑端连接诊断提示“第三方远程插件”，先关闭该插件的远程访问并刷新，再扫描dsh-yuyuan-m当前二维码。仅安装该插件而未启用它的远程接管，不会触发这条诊断。
 - **Windows 初始化停在权限处理或失败**：日志中的 `sid-query` 表示查询当前账户 SID，`acl-apply` 表示应用私有文件权限，错误同时记录该阶段的完整等待耗时。不要关闭权限检查或把敏感文件改为所有人可读；提供脱敏后的阶段、耗时、错误码和 DSH 版本以继续定位。分阶段诊断不代表 [#128](https://github.com/saya-ch/dsh-mobile/issues/128) 的启动争抢问题已经解决。
 - **远程诊断显示“电脑经代理可访问”**：诊断先直连，失败后才尝试 DSH 进程环境变量中的 HTTP 代理；`NO_PROXY` 可排除目标。此结果只说明电脑经代理完成 HTTPS 探测，不代表手机或实际隧道可用。请用手机流量实际连接；若直连和代理都失败，报告仍为不可达，不会把离线误报为就绪。
 - **切换网络后局域网访问不可用**：如果日志提示 `saved LAN interface "XXX" is not connected`，表示保存的网卡当前未连接。DSH 会继续运行，移动访问暂时休眠，原网卡恢复后会自动重试；若已改用新网卡，请重新完成局域网配置或重跑 `setup`。暂时不用移动访问时，可以在 `cordis.patch.yml` 中禁用 `mobile-access`。
@@ -414,9 +414,10 @@ flowchart LR
 
 macOS 上局域网、cloudflared、自建 FRP 与自有反向代理可用；Tailscale Funnel 与 cpolar 的组件未覆盖 macOS，卡片仍会显示，选中时给出明确的“不支持当前平台”提示而不是静默失败。诊断页的防火墙检查目前仅覆盖 Windows，其他系统显示“不适用”。
 
-| 驭元主机插件 | 已验证的 DeepSeek Harness 版本与范围 |
+| dsh-yuyuan-m 插件 | 已验证的 DeepSeek Harness 版本与范围 |
 | --- | --- |
-| `0.1.0` | macOS + DSH `0.2.1-rc.5`：包名改为 `yuyuan-host`、状态目录迁移（真实 6 台已配对设备与 TLS 证书原样搬移）、远程通道全量入口、设备列表（名称 / 机型 / 首次连接）、撤销与发布包安装已实测；19 项单元测试通过。iOS 端上报 `model` / `platform` 并通过模拟器编译验收；Android 端 `DeviceIdentity` + `model`/`platform` 上报通过 `:app:compileDebugKotlin`（JDK 17 + Gradle 9.5.1 + AGP 8.13.2）；HarmonyOS 端已接入 `deviceInfo.marketName` 上报，本机无 DevEco 环境未做 HAP 编译。Windows / Linux 安装脚本随包发布，实机按 `install.cmd` / `install.sh` 提示操作 |
+| `0.2.0` | macOS + DSH `0.3.0-rc.2`：插件包正式更名为 `dsh-yuyuan-m`，GitHub 仓库同步改名；保留 `~/.dsh/yuyuan-host` 状态目录以延续已配对设备与证书；DSH 0.3 tree-boundary 子代理契约、桌面管理鉴权、自建 FRP 自愈、局域网优先双通道提示与中号组件超边框修复均完成真实回归。 |
+| `0.1.0` | macOS + DSH `0.2.1-rc.5`：包名由 `dsh-mobile-apple` 改为 `yuyuan-host`、状态目录迁移（真实 6 台已配对设备与 TLS 证书原样搬移）、远程通道全量入口、设备列表（名称 / 机型 / 首次连接）、撤销与发布包安装已实测；19 项单元测试通过。iOS 端上报 `model` / `platform` 并通过模拟器编译验收；Android 端 `DeviceIdentity` + `model`/`platform` 上报通过 `:app:compileDebugKotlin`（JDK 17 + Gradle 9.5.1 + AGP 8.13.2）；HarmonyOS 端已接入 `deviceInfo.marketName` 上报，本机无 DevEco 环境未做 HAP 编译。Windows / Linux 安装脚本随包发布，实机按 `install.cmd` / `install.sh` 提示操作 |
 | `0.8.1` | 控制桥（审批、回溯、文件读取）与 DSH `0.2.1-rc.5` 联调通过；移动端「连接自检」按 `version.features` 判断能力 |
 
 <details>
@@ -465,14 +466,14 @@ iOS App 的版本与原生更新由 [Metasteer iOS 仓库](https://gitx.cn.xyaax
 仅卸载插件、保留本机数据：
 
 ```powershell
-dsh plugin --profile web remove yuyuan-host
+dsh plugin --profile web remove dsh-yuyuan-m
 ```
 
 若要连同本机数据一起清理，请先备份需要保留的扩展与自定义文件，**先运行 `purge --yes`，再卸载插件**；不要先执行上面的单独卸载命令。`purge` 会删除整个 `$DSH_HOME/yuyuan-host/` 目录及插件创建的 Windows 防火墙规则，但不会清理 VPS 上的文件。
 
 ```powershell
-dsh plugin --profile web exec yuyuan-host purge --yes
-dsh plugin --profile web remove yuyuan-host
+dsh plugin --profile web exec dsh-yuyuan-m purge --yes
+dsh plugin --profile web remove dsh-yuyuan-m
 ```
 
 源码模式把上述 `dsh` 换成 `pnpm dsh`。

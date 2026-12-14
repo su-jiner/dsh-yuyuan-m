@@ -35,7 +35,7 @@ export async function installIntegrations(ctx: Context, logger: IntegrationLogge
     try {
       await metasteerTeams.apply(ctx, {})
       installed.push(metasteerTeams.name)
-      logger.info('%s plugin integrated into yuyuan-host', metasteerTeams.name)
+      logger.info('%s plugin integrated into dsh-yuyuan-m', metasteerTeams.name)
     } catch (error) {
       logger.warn('%s integration failed: %s', metasteerTeams.name, String(error))
     }
@@ -48,7 +48,7 @@ export async function installIntegrations(ctx: Context, logger: IntegrationLogge
     try {
       await metasteerContext.apply(ctx, {})
       installed.push(metasteerContext.name)
-      logger.info('%s plugin integrated into yuyuan-host', metasteerContext.name)
+      logger.info('%s plugin integrated into dsh-yuyuan-m', metasteerContext.name)
     } catch (error) {
       logger.warn('%s integration failed: %s', metasteerContext.name, String(error))
     }

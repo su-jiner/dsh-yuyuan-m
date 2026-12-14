@@ -66,7 +66,7 @@ async function setup(args: readonly string[]): Promise<void> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     await writeFile(customCss, [
-      '/* Safe mobile overrides. Yuyuan Host applies saved changes on the phone automatically. */',
+      '/* Safe mobile overrides. dsh-yuyuan-m applies saved changes on the phone automatically. */',
       ':root {',
       '  --dsh-mobile-accent: #2563eb;',
       '  --dsh-mobile-font-scale: 1;',
@@ -107,7 +107,7 @@ async function setup(args: readonly string[]): Promise<void> {
     configureFirewall: options.configureFirewall,
   })
 
-  console.log(`Yuyuan Host follows ${network.name} and is currently configured for ${result.origin}`)
+  console.log(`dsh-yuyuan-m follows ${network.name} and is currently configured for ${result.origin}`)
   console.log(`Install this CA certificate on Apple once: ${result.androidCertificate}`)
   console.log(`Ask DSH to customize the mobile Web UI and features in: ${customCss} and ${customScript}`)
   console.log(`Additional extensions live in: ${extensions}`)
@@ -161,17 +161,17 @@ async function purge(args: readonly string[]): Promise<void> {
   await rm(join(home, LEGACY_STATE_DIRECTORY), { recursive: true, force: true })
   await rm(join(home, 'yuyuan-host'), { recursive: true, force: true })
   await removeWindowsFirewall()
-  console.log('Removed Yuyuan Host certificates, devices, preferences, and custom Web files.')
+  console.log('Removed dsh-yuyuan-m certificates, devices, preferences, and custom Web files.')
 }
 
 function help(): void {
   console.log([
-    'yuyuan-host setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
-    'yuyuan-host extension create <id> [--name <name>]',
-    'yuyuan-host purge --yes',
+    'dsh-yuyuan-m setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
+    'dsh-yuyuan-m extension create <id> [--name <name>]',
+    'dsh-yuyuan-m purge --yes',
     '',
     'Run through the DSH profile:',
-    '  dsh plugin --profile web exec yuyuan-host setup',
+    '  dsh plugin --profile web exec dsh-yuyuan-m setup',
   ].join('\n'))
 }
 

@@ -28,7 +28,7 @@ interface AuthPageCopy {
 
 const COPY: Record<AuthPageLocale, AuthPageCopy> = {
   en: {
-    lang: 'en', pairTitle: 'Pair Yuyuan Host access', pairHeading: 'Pair this device',
+    lang: 'en', pairTitle: 'Pair dsh-yuyuan-m access', pairHeading: 'Pair this device',
     pairingCode: 'Pairing code', deviceName: 'Device name', pair: 'Pair', pairing: 'Pairing…',
     pairingCodeHint: 'Use the 43-character pairing code shown on the computer.',
     invalidPairingCode: 'Enter the 43-character pairing code from the current pairing window on the computer.',
@@ -38,7 +38,7 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairingLimited: 'Too many pairing attempts. Wait a moment and try again.',
     deviceLimit: 'The paired-device limit has been reached. Remove an unused device and generate a new pairing code on the computer.',
     unavailable: 'The computer is unavailable. Check the connection and try again.',
-    reconnectTitle: 'Reconnect Yuyuan Host access', reconnectHeading: 'Reconnect this device',
+    reconnectTitle: 'Reconnect dsh-yuyuan-m access', reconnectHeading: 'Reconnect this device',
     restoring: 'Restoring the secure Session…', noLongerPaired: 'This device is no longer paired. Open pairing on the computer, then pair it again.',
     openPairing: 'Open pairing',
     pairClosedTitle: 'Pairing not open', pairClosedText: 'On the computer, open Apple access and tap "Generate and copy key", then reload this page.',
@@ -60,7 +60,7 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairClosedTitle: '配对窗口未开启', pairClosedText: '请在电脑端打开 Apple 端访问，点"生成并复制密钥"，再回到本页刷新。',
   },
   it: {
-    lang: 'it-IT', pairTitle: 'Abbina accesso Yuyuan Host', pairHeading: 'Abbina questo dispositivo',
+    lang: 'it-IT', pairTitle: 'Abbina accesso dsh-yuyuan-m', pairHeading: 'Abbina questo dispositivo',
     pairingCode: 'Codice di abbinamento', deviceName: 'Nome dispositivo', pair: 'Abbina', pairing: 'Abbinamento…',
     pairingCodeHint: 'Usa il codice di abbinamento di 43 caratteri mostrato sul computer.',
     invalidPairingCode: 'Inserisci il codice di 43 caratteri dalla finestra di abbinamento attuale sul computer.',
@@ -70,7 +70,7 @@ const COPY: Record<AuthPageLocale, AuthPageCopy> = {
     pairingLimited: 'Troppi tentativi di abbinamento. Attendi un momento e riprova.',
     deviceLimit: 'È stato raggiunto il limite di dispositivi abbinati. Rimuovi un dispositivo inutilizzato e genera un nuovo codice sul computer.',
     unavailable: 'Il computer non è disponibile. Controlla la connessione e riprova.',
-    reconnectTitle: 'Riconnetti accesso Yuyuan Host', reconnectHeading: 'Riconnetti questo dispositivo',
+    reconnectTitle: 'Riconnetti accesso dsh-yuyuan-m', reconnectHeading: 'Riconnetti questo dispositivo',
     restoring: 'Ripristino della sessione sicura…', noLongerPaired: 'Questo dispositivo non è più abbinato. Apri l’abbinamento sul computer e ripeti la procedura.',
     openPairing: 'Apri abbinamento',
     pairClosedTitle: 'Abbinamento non aperto', pairClosedText: 'Sul computer apri Accesso Apple e premi "Genera e copia chiave", poi ricarica questa pagina.',
@@ -142,7 +142,7 @@ export function renderPairPage(locale: AuthPageLocale): string {
 <main class="sheet">
   <div class="badge"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg></div>
   <h1>${copy.pairHeading}</h1>
-  <p class="sub">驭元主机 · Yuyuan Host</p>
+  <p class="sub">驭元主机 · dsh-yuyuan-m</p>
   <form id="pair-form">
     <label>${copy.pairingCode}
       <input id="pair-token" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="pair-token-hint pair-status" required>
@@ -233,7 +233,7 @@ export function renderLoginPage(locale: AuthPageLocale): string {
 <main class="sheet">
   <div class="badge"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
   <h1>${copy.reconnectHeading}</h1>
-  <p class="sub">驭元主机 · Yuyuan Host</p>
+  <p class="sub">驭元主机 · dsh-yuyuan-m</p>
   <div class="spinner" id="login-spinner"></div>
   <p class="status" id="login-progress" aria-live="polite">${copy.restoring}</p>
   <section id="login-failed" hidden>

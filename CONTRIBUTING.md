@@ -1,6 +1,6 @@
 # Contributing
 
-本仓库是 Metasteer 的 Host 插件库，源码托管在 GitX：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>。
+本仓库是 Metasteer 的 Host 插件库，源码托管在 GitHub：<https://github.com/su-jiner/dsh-yuyuan-m>。
 
 ## 基本原则
 
@@ -20,7 +20,7 @@ npm run lint           # tsc --noEmit
 npm run check:version  # 发布版本一致性
 ```
 
-当前基线：3 个测试文件、8 项测试全部通过。
+当前基线：14 个测试文件、42 项测试通过；1 项 live 集成测试在未配置真实环境时跳过。
 
 ## 提交前检查
 

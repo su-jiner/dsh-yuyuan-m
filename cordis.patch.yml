@@ -17,8 +17,8 @@
       name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
       disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
 
-    - id: yuyuan-host
-      name: yuyuan-host
+    - id: dsh-yuyuan-m
+      name: dsh-yuyuan-m
       inject: [webServer, commands, connection]
       config:
         stateFile: !!js dshHomePath('yuyuan-host/devices.json')

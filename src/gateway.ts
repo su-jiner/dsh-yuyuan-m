@@ -206,7 +206,7 @@ function mobileCsrfFetchBootstrap(cookieName: string): string {
 // Paired pages use the gateway's authenticated HTTP carrier; streams retain DSH's WebSocket transport.
 // DSH's default file-upload Worker bypasses this gateway's CSRF fetch wrapper. Resolve
 // window.fetch when called because the wrapper is installed after the transport hook.
-const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('Yuyuan Host cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
+const MOBILE_AUTHENTICATED_TRANSPORT_BOOTSTRAP = `(()=>{if(window.__DSH_TRANSPORT__!==undefined)throw new Error('dsh-yuyuan-m cannot replace an existing transport override');window.__DSH_TRANSPORT__={fetch:(input,init)=>window.fetch(input,init),ownsHost:true},window.__DSH_FILE_UPLOAD__={fetch:(input,init)=>window.fetch(input,init)}})();`
 /** Use this page's gateway health, rather than OS internet validation, for DSH reconnects. */
 const MOBILE_GATEWAY_REACHABILITY_BOOTSTRAP = `(()=>{
   const view=globalThis;
@@ -1466,7 +1466,7 @@ export class MobileAccessGateway {
     try {
       this.onDiscoveryDegraded?.(source, code)
     } catch (error) {
-      process.emitWarning(`Yuyuan Host could not log ${source} discovery error: ${String(error)}`, {
+      process.emitWarning(`dsh-yuyuan-m could not log ${source} discovery error: ${String(error)}`, {
         code: 'DSH_MOBILE_DISCOVERY_LOG_FAILED',
       })
     }

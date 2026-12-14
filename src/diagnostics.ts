@@ -153,7 +153,7 @@ const REMOTE_ERROR_GUIDANCE: Readonly<Record<string, string>> = Object.freeze({
   frp_remote_port_in_use: '公网入口端口被其他代理占用：改用其他入口端口后重新连接。',
   frp_proxy_start_failed: '查看 frps 日志与 allowPorts，确认它能接受该代理名和入口端口。',
   frp_discovery_mismatch: '公开域名连接到了另一台电脑，请核对 Caddy 与 frps 配置。',
-  frp_discovery_invalid: '公开域名返回了非驭元主机响应。',
+  frp_discovery_invalid: '公开域名返回了非dsh-yuyuan-m响应。',
   frp_stopped: '点击“重新连接”。',
   frp_exited: '检查 VPS 配置后重新连接；仍失败时复制诊断报告。',
   gateway_start_failed: '确认 DSH 正在运行后重新连接。',
@@ -529,7 +529,7 @@ export async function collectConnectionDiagnostics(
     checks.push(check(
       'remote-plugin-conflict', 'warning', 'competing-remote-channel', '第三方远程插件',
       '检测到另一套远程请求通道脚本；手机页面可能进入该插件自己的配对流程。',
-      '在电脑端关闭 dsh-remote-web-ui 的远程访问后刷新，再使用驭元主机当前二维码配对；不要混用两种配对码。',
+      '在电脑端关闭 dsh-remote-web-ui 的远程访问后刷新，再使用dsh-yuyuan-m当前二维码配对；不要混用两种配对码。',
     ))
   }
 
@@ -673,7 +673,7 @@ export async function collectConnectionDiagnostics(
     : checks.some(entry => entry.status === 'warning') ? 'attention' : 'ok'
   const summary = overall === 'ok' ? '连接基础检查正常。' : overall === 'attention' ? '发现需要留意的项目。' : '发现会影响连接的问题。'
   const report = [
-    '驭元主机诊断报告',
+    'dsh-yuyuan-m诊断报告',
     `生成时间: ${new Date().toISOString()}`,
     `版本: plugin=${DSH_MOBILE_VERSION}; dsh=${snapshot.dshVersion}; min-app=${MINIMUM_ANDROID_APP_VERSION}`,
     `LAN: ${snapshot.lan.running ? 'on' : 'off'}; endpoint=${maskLanOrigin(snapshot.lan.origin)}`,

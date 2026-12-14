@@ -2611,7 +2611,7 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export declare const name = "yuyuan-host";
+export declare const name = "dsh-yuyuan-m";
 /** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
 export declare const inject: string[];
 /** Reuse remote HTTPS policy while binding a separately validated private HTTP origin. */

@@ -115,7 +115,7 @@ import {
 import { prepareManagedLanSetup, type ManagedLanSetupResult } from './lan-setup.js'
 
 /** Stable Cordis plugin name. Independent from the stock plugin so both can load without duplicate factory registration. */
-export const name = 'yuyuan-host'
+export const name = 'dsh-yuyuan-m'
 
 /** The stock WebServer serves the control card; Connection authenticates the loopback DSH origin. Integration services power the built-in dsh-context + dsh-agent-teams plugins. */
 export const inject = ['webServer', 'commands', 'connection', 'tools', 'llm', 'subagents', 'systemPrompt', 'agents', 'sessionProjections', 'workspaceRegistry']
