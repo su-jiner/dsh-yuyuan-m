@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.0**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.1**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.2.0-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.2.0-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.2.0-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.2.0-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.2.1-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.2.1-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.2.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.2.1-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,18 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.2.0-macos.tar.gz
-cd dsh-yuyuan-m-0.2.0-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.2.1-macos.tar.gz
+cd dsh-yuyuan-m-0.2.1-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.2.1 变更
+
+- **显示名**：DSH 侧栏入口、面板标题、折叠提示与无障碍标签统一显示「驭元」，不再直接显示包名 `dsh-yuyuan-m`。
+- **命名边界**：npm 包名、插件注册名、CLI 命令、数据目录与配对协议保持不变，升级不需要重新配对。
 
 ## 0.2.0 变更
 

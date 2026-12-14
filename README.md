@@ -7,7 +7,7 @@
 <p align="center">在 iPhone / iPad 上安全、实时地使用电脑中的 DeepSeek Harness。</p>
 
 <p align="center">
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.2.0-2563EB" alt="当前版本 0.2.0"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.2.1-2563EB" alt="当前版本 0.2.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0F172A" alt="Apache-2.0"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="电脑端支持 macOS / Windows / Linux（含 arm64）"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/mobile-iOS%20%7C%20iPadOS%20%7C%20Android%20%7C%20HarmonyOS-2563EB" alt="手机端支持 iOS / iPadOS / Android / HarmonyOS"></a>
@@ -31,13 +31,13 @@
 
 > dsh-yuyuan-m（驭元主机）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64），手机端覆盖 iPhone、iPad、Android、HarmonyOS 与手机浏览器，各端配对都会上报真实设备名与机型。
 >
-> **当前版本：0.2.0**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道恢复 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
+> **当前版本：0.2.1**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道恢复 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 >
 > **安装包名**：`dsh-yuyuan-m`。从旧版本升级时，安装器会先卸载 `dsh-mobile-apple` 或 `yuyuan-host` 旧包，再安装 `dsh-yuyuan-m`；已有配对数据仍从 `~/.dsh/yuyuan-host` 读取，旧包与新包不会同时注册网关。
 
 <p align="center">
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://raw.githubusercontent.com/saya-ch/dsh-mobile/main/assets/brand/app-icon-rounded.svg" alt="dsh-yuyuan-m App 图标" width="72" height="72"></a><br>
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.2.0</strong></a><br>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.2.1</strong></a><br>
   <sub><a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">macOS / Windows / Linux · GitHub Release 附件与 SHA256</a></sub>
 </p>
 
@@ -71,10 +71,10 @@ dsh-yuyuan-m 让 iPhone、iPad 或手机浏览器通过局域网，或可选的 
 
 | 平台 | 包 | 操作 |
 |---|---|---|
-| macOS | `dsh-yuyuan-m-0.2.0-macos.tar.gz` | 解压后 `./install.sh` |
-| Linux | `dsh-yuyuan-m-0.2.0-linux.tar.gz` | 解压后 `./install.sh` |
-| Windows | `dsh-yuyuan-m-0.2.0-windows.zip` | 解压后双击 `install.cmd` |
-| 任意 | `dsh-yuyuan-m-0.2.0-universal.zip` | 内含三平台脚本与插件包 |
+| macOS | `dsh-yuyuan-m-0.2.1-macos.tar.gz` | 解压后 `./install.sh` |
+| Linux | `dsh-yuyuan-m-0.2.1-linux.tar.gz` | 解压后 `./install.sh` |
+| Windows | `dsh-yuyuan-m-0.2.1-windows.zip` | 解压后双击 `install.cmd` |
+| 任意 | `dsh-yuyuan-m-0.2.1-universal.zip` | 内含三平台脚本与插件包 |
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
@@ -87,7 +87,7 @@ dsh-yuyuan-m 让 iPhone、iPad 或手机浏览器通过局域网，或可选的 
 ### 方式三：命令行
 
 ```powershell
-dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.0.tgz
+dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.1.tgz
 dsh plugin --profile web exec dsh-yuyuan-m setup
 dsh --profile web
 ```
@@ -99,7 +99,7 @@ dsh --profile web
 
 ```powershell
 pnpm install
-pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.0.tgz
+pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.1.tgz
 pnpm dsh plugin --profile web exec dsh-yuyuan-m setup
 pnpm dsh --profile web
 ```
@@ -353,7 +353,7 @@ iOS App 是 Swift + WKWebView 原生客户端，不内置另一份网页；手�
 
 **旧内核限制**：API 兼容实现不能修复内核无法解析的 JavaScript 语法。DSH **0.2.1-rc.2** 的正式前端包含 class static blocks，需要较新的 JavaScriptCore；iOS 16 以下的系统 WebView 可能无法解析。若设备无法升级系统，可使用已确认正常的手机浏览器访问电脑端提供的移动地址，无需清除原有 App 配对。
 
-插件 **0.2.0** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，最低要求 iOS 16；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
+插件 **0.2.1** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，最低要求 iOS 16；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
 
 ## 工作原理
 
@@ -416,6 +416,7 @@ macOS 上局域网、cloudflared、自建 FRP 与自有反向代理可用；Tail
 
 | dsh-yuyuan-m 插件 | 已验证的 DeepSeek Harness 版本与范围 |
 | --- | --- |
+| `0.2.1` | macOS + DSH `0.3.0-rc.2`：侧栏入口与面板标题显示「驭元」，底层包名、插件注册名与 CLI 仍为 `dsh-yuyuan-m`；构建、安装与 FRP 公网入口回归通过。 |
 | `0.2.0` | macOS + DSH `0.3.0-rc.2`：插件包正式更名为 `dsh-yuyuan-m`，GitHub 仓库同步改名；保留 `~/.dsh/yuyuan-host` 状态目录以延续已配对设备与证书；DSH 0.3 tree-boundary 子代理契约、桌面管理鉴权、自建 FRP 自愈、局域网优先双通道提示与中号组件超边框修复均完成真实回归。 |
 | `0.1.0` | macOS + DSH `0.2.1-rc.5`：包名由 `dsh-mobile-apple` 改为 `yuyuan-host`、状态目录迁移（真实 6 台已配对设备与 TLS 证书原样搬移）、远程通道全量入口、设备列表（名称 / 机型 / 首次连接）、撤销与发布包安装已实测；19 项单元测试通过。iOS 端上报 `model` / `platform` 并通过模拟器编译验收；Android 端 `DeviceIdentity` + `model`/`platform` 上报通过 `:app:compileDebugKotlin`（JDK 17 + Gradle 9.5.1 + AGP 8.13.2）；HarmonyOS 端已接入 `deviceInfo.marketName` 上报，本机无 DevEco 环境未做 HAP 编译。Windows / Linux 安装脚本随包发布，实机按 `install.cmd` / `install.sh` 提示操作 |
 | `0.8.1` | 控制桥（审批、回溯、文件读取）与 DSH `0.2.1-rc.5` 联调通过；移动端「连接自检」按 `version.features` 判断能力 |
