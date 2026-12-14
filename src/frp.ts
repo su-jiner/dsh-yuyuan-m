@@ -17,6 +17,8 @@ const DISCOVERY_RETRY_MS = 1_000
 const MAX_DISCOVERY_BYTES = 16 * 1024
 const VHOST_PROBE_TIMEOUT_MS = 1_500
 const INGRESS_CERT_CHECK_MS = 12 * 60 * 60_000
+/** How often a registration-based `ready` re-checks the public entry. */
+const ENTRY_VERIFY_MS = 20_000
 /** Cap on the frpc output retained for start-failure diagnosis. */
 const MAX_CLIENT_DIAGNOSIS_CHARS = 8 * 1024
 
@@ -46,6 +48,25 @@ export function frpcDiagnosisCode(output: string): string | undefined {
   return CLIENT_FAILURE_CODES.find(([pattern]) => pattern.test(output))?.[1]
 }
 
+/**
+ * frpc output that proves frps accepted this installation's proxy.
+ *
+ * Both supported frpc generations are covered: 0.5x logs
+ * `start proxy success` once, older builds print
+ * `start proxy success: [name]`. The proxy registration is the actual
+ * intranet→internet channel; everything after it (the public HTTPS probe) can
+ * only describe reachability from *this* machine.
+ */
+const PROXY_REGISTERED_PATTERNS: readonly RegExp[] = Object.freeze([
+  /start proxy success/iu,
+  /proxy started successfully/iu,
+])
+
+/** True when a frpc output chunk confirms the proxy is registered on frps. */
+export function frpcProxyRegistered(output: string): boolean {
+  return PROXY_REGISTERED_PATTERNS.some(pattern => pattern.test(output))
+}
+
 /** Product-facing states for the restricted self-hosted FRP transport. */
 export type FrpState = 'off' | 'unavailable' | 'starting' | 'connecting' | 'ready' | 'error'
 
@@ -55,6 +76,18 @@ export interface FrpStatus {
   readonly state: FrpState
   readonly origin?: string
   readonly errorCode?: string
+  /**
+   * The public entry answered from this machine and advertised this gateway's
+   * identity. Absent on states that never reach `ready`.
+   *
+   * It stays advisory on purpose: the tunnel is registered with frps as soon as
+   * frpc reports `start proxy success`, and the public entry is normally dialled
+   * from the internet, where NAT hairpin, split-horizon DNS, or an ISP filter at
+   * home never apply. Requiring the local self-check would report a working
+   * channel as broken and lock the desktop out of generating a remote pairing
+   * code — the exact failure this field lets the UI explain instead of hide.
+   */
+  readonly verified?: boolean
 }
 
 /**
@@ -121,6 +154,8 @@ export interface FrpControllerOptions {
   readonly maintainIngressCertificate?: (settings: FrpSettings, gateway: MobileAccessGateway) => Promise<void>
   /** Test seam for the maintenance timer; the product uses a twelve-hour interval. */
   readonly ingressCertificateCheckMs?: number
+  /** Test seam for the post-ready entry verification interval. */
+  readonly verifyIntervalMs?: number
   readonly startTimeoutMs?: number
   readonly retryIntervalMs?: number
 }
@@ -131,6 +166,7 @@ function publicStatus(status: FrpStatus): FrpStatus {
     state: status.state,
     ...(status.origin === undefined ? {} : { origin: status.origin }),
     ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
+    ...(status.verified === undefined ? {} : { verified: status.verified }),
   })
 }
 
@@ -342,6 +378,7 @@ export class FrpController implements RemoteProviderController {
   private latest: FrpStatus = publicStatus({ enabled: false, state: 'off' })
   private queue: Promise<void> = Promise.resolve()
   private startupAbort: AbortController | undefined
+  private verificationAbort: AbortController | undefined
   private ingressCertificateTimer: NodeJS.Timeout | undefined
 
   constructor(private readonly options: FrpControllerOptions) {
@@ -524,8 +561,19 @@ export class FrpController implements RemoteProviderController {
     // specific name or port conflict later on the same line.
     const pending = { stdout: '', stderr: '' }
     let diagnosed = false
+    // `start proxy success` is the only local evidence that frps actually holds
+    // this installation's proxy. The public HTTPS probe cannot replace it: it
+    // dials the entry from this same machine, where NAT hairpin, split-horizon
+    // DNS, and ISP port filters routinely make a working public entry look dead.
+    let registered = false
+    let resolveRegistration: (() => void) | undefined
+    const registration = new Promise<void>(resolve => { resolveRegistration = resolve })
     const inspectLine = (line: string): void => {
       this.pushLog(line)
+      if (!registered && frpcProxyRegistered(line)) {
+        registered = true
+        resolveRegistration?.()
+      }
       if (diagnosed) return
       const code = frpcDiagnosisCode(line)
       if (code === undefined) return
@@ -577,7 +625,15 @@ export class FrpController implements RemoteProviderController {
     // both values are equal, so that path is unchanged. `discoveryCheck` supplies
     // the other half of the contract: the port that is actually dialled and, for
     // the self-signed entry, the CA that must anchor the handshake.
-    void this.waitForDiscovery(generation, check, gateway.config.instanceId, settings, gateway, controller.signal)
+    void this.waitForDiscovery(
+      generation,
+      check,
+      gateway.config.instanceId,
+      settings,
+      gateway,
+      controller.signal,
+      { isRegistered: () => registered, registration },
+    )
   }
 
   /**
@@ -608,6 +664,23 @@ export class FrpController implements RemoteProviderController {
     })
   }
 
+  /**
+   * Decide when the channel is usable.
+   *
+   * Two independent facts can prove it:
+   * - frps accepted the proxy (`start proxy success`) — the real intranet→internet
+   *   channel exists and the public entry is owned by this installation;
+   * - the public entry answered this machine and advertised this gateway.
+   *
+   * Only the first is required. Proving reachability from the host itself is not
+   * possible on many home and small-office networks (NAT hairpin, split-horizon
+   * DNS, an ISP that filters the entry port inbound), and blocking `ready` on it
+   * used to leave the desktop unable to generate a remote pairing code at all —
+   * the remote entry was healthy for phones, broken only for the local probe.
+   * The probe keeps running after `ready` and upgrades `verified`, and a
+   * definitive identity mismatch still fails the generation: advertising another
+   * installation's entry would make every pairing fail.
+   */
   private async waitForDiscovery(
     generation: number,
     check: FrpDiscoveryCheck,
@@ -615,6 +688,7 @@ export class FrpController implements RemoteProviderController {
     settings: FrpSettings,
     gateway: MobileAccessGateway,
     signal: AbortSignal,
+    registration: { readonly isRegistered: () => boolean; readonly registration: Promise<void> },
   ): Promise<void> {
     const deadline = Date.now() + (this.options.startTimeoutMs ?? START_TIMEOUT_MS)
     const probe = this.options.probeDiscovery ?? defaultProbeDiscovery
@@ -622,23 +696,49 @@ export class FrpController implements RemoteProviderController {
       origin: check.targetOrigin,
       ...(check.trustAnchorPem === undefined ? {} : { trustAnchorPem: check.trustAnchorPem }),
     })
+    const becomeReady = async (verified: boolean): Promise<boolean> => {
+      await this.enqueue(async () => {
+        if (generation !== this.generation || signal.aborted || !this.enabled) return
+        this.startupAbort = undefined
+        this.publish({ enabled: true, state: 'ready', origin: check.publicOrigin, verified })
+        this.scheduleIngressCertificateCheck(generation, settings, gateway)
+      })
+      return generation === this.generation && !signal.aborted && this.enabled
+    }
+    const startVerifiedCheck = (): void => {
+      const controller = new AbortController()
+      this.verificationAbort = controller
+      void this.verifyEntry(generation, target, advertisedInstanceId, check.publicOrigin, controller.signal)
+    }
     while (!signal.aborted && Date.now() < deadline) {
-      try {
-        if (await probe(target, advertisedInstanceId, signal)) {
-          await this.enqueue(async () => {
-            if (generation !== this.generation || signal.aborted || !this.enabled) return
-            this.startupAbort = undefined
-            this.publish({ enabled: true, state: 'ready', origin: check.publicOrigin })
-            this.scheduleIngressCertificateCheck(generation, settings, gateway)
-          })
+      if (registration.isRegistered()) {
+        if (await becomeReady(false)) startVerifiedCheck()
+        return
+      }
+      const attempt = probe(target, advertisedInstanceId, signal)
+      // The losing branch must never surface as an unhandled rejection when the
+      // registration path wins the race and this attempt is still in flight.
+      attempt.catch(() => undefined)
+      const outcome = await Promise.race([
+        attempt.then(
+          ready => ({ kind: 'probe' as const, ready }),
+          error => ({ kind: 'probe-error' as const, error }),
+        ),
+        registration.registration.then(() => ({ kind: 'registered' as const })),
+      ])
+      if (outcome.kind === 'registered') {
+        if (await becomeReady(false)) startVerifiedCheck()
+        return
+      }
+      if (outcome.kind === 'probe') {
+        if (outcome.ready) {
+          await becomeReady(true)
           return
         }
-      } catch (error) {
-        if (signal.aborted) return
-        if (error instanceof Error && (error.message === 'frp_discovery_mismatch' || error.message === 'frp_discovery_invalid')) {
-          await this.enqueue(() => this.failGeneration(generation, error.message))
-          return
-        }
+      } else if (outcome.error instanceof Error
+        && (outcome.error.message === 'frp_discovery_mismatch' || outcome.error.message === 'frp_discovery_invalid')) {
+        await this.enqueue(() => this.failGeneration(generation, outcome.error.message))
+        return
       }
       await new Promise<void>(resolveWait => {
         let finished = false
@@ -654,7 +754,64 @@ export class FrpController implements RemoteProviderController {
         signal.addEventListener('abort', finish, { once: true })
       })
     }
-    if (!signal.aborted) await this.enqueue(() => this.failGeneration(generation, 'frp_start_timeout'))
+    if (signal.aborted) return
+    // A registration can land between the last probe and the deadline.
+    if (registration.isRegistered()) {
+      if (await becomeReady(false)) startVerifiedCheck()
+      return
+    }
+    await this.enqueue(() => this.failGeneration(generation, 'frp_start_timeout'))
+  }
+
+  /**
+   * Keep proving the public entry after a registration-based `ready`.
+   *
+   * Transport, TLS, and timeout failures are ignored: from the host they are not
+   * evidence about the internet. A discovery identity mismatch is evidence, and
+   * demotes the generation because pairing through another installation's entry
+   * can only end in `identityMismatch` on the phone.
+   */
+  private async verifyEntry(
+    generation: number,
+    target: FrpDiscoveryProbeTarget,
+    advertisedInstanceId: string,
+    publicOrigin: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const probe = this.options.probeDiscovery ?? defaultProbeDiscovery
+    const interval = this.options.verifyIntervalMs ?? ENTRY_VERIFY_MS
+    while (!signal.aborted && generation === this.generation && this.enabled) {
+      try {
+        if (await probe(target, advertisedInstanceId, signal)) {
+          await this.enqueue(async () => {
+            if (generation !== this.generation || signal.aborted || !this.enabled) return
+            if (this.latest.state !== 'ready') return
+            this.publish({ enabled: true, state: 'ready', origin: publicOrigin, verified: true })
+          })
+          return
+        }
+      } catch (error) {
+        if (signal.aborted) return
+        if (error instanceof Error
+          && (error.message === 'frp_discovery_mismatch' || error.message === 'frp_discovery_invalid')) {
+          await this.enqueue(() => this.failGeneration(generation, error.message))
+          return
+        }
+      }
+      await new Promise<void>(resolveWait => {
+        let finished = false
+        const finish = (): void => {
+          if (finished) return
+          finished = true
+          clearTimeout(timer)
+          signal.removeEventListener('abort', finish)
+          resolveWait()
+        }
+        const timer = setTimeout(finish, interval)
+        timer.unref()
+        signal.addEventListener('abort', finish, { once: true })
+      })
+    }
   }
 
   private scheduleIngressCertificateCheck(generation: number, settings: FrpSettings, gateway: MobileAccessGateway): void {
@@ -702,6 +859,8 @@ export class FrpController implements RemoteProviderController {
     this.ingressCertificateTimer = undefined
     this.startupAbort?.abort()
     this.startupAbort = undefined
+    this.verificationAbort?.abort()
+    this.verificationAbort = undefined
     const child = this.child
     this.child = undefined
     const gateway = this.gatewayValue

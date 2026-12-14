@@ -575,6 +575,8 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           enabled: (frp as { enabled?: boolean }).enabled === true,
           state: String((frp as { state?: string }).state ?? 'off'),
           ...((frp as { origin?: string }).origin === undefined ? {} : { origin: (frp as { origin?: string }).origin }),
+          ...((frp as { verified?: boolean }).verified === undefined ? {} : { verified: (frp as { verified?: boolean }).verified }),
+          ...((frp as { errorCode?: string }).errorCode === undefined ? {} : { errorCode: (frp as { errorCode?: string }).errorCode }),
         },
       }),
       ...((account as { p2p?: unknown } | undefined)?.p2p === undefined ? {} : { p2p: (account as { p2p?: unknown }).p2p }),
