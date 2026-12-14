@@ -1798,6 +1798,16 @@ interface RemoteProviderStatus {
   readonly loginUrl?: string;
   readonly setupUrl?: string;
   readonly errorCode?: string;
+  /**
+   * The provider confirmed its public entry end to end.
+   *
+   * For FRP this means this machine reached its own public entry and the
+   * advertisement carried this installation's identity. It is advisory: a
+   * healthy tunnel can be perfectly reachable from the internet while the local
+   * self-check fails (NAT hairpin, split-horizon DNS, or an ISP that blocks the
+   * entry port from inside), so it never decides `ready` on its own.
+   */
+  readonly verified?: boolean;
 }
 /** Lifecycle shared by selectable remote providers. */
 interface RemoteProviderController {
@@ -1842,6 +1852,18 @@ interface FrpStatus {
   readonly state: FrpState;
   readonly origin?: string;
   readonly errorCode?: string;
+  /**
+   * The public entry answered from this machine and advertised this gateway's
+   * identity. Absent on states that never reach `ready`.
+   *
+   * It stays advisory on purpose: the tunnel is registered with frps as soon as
+   * frpc reports `start proxy success`, and the public entry is normally dialled
+   * from the internet, where NAT hairpin, split-horizon DNS, or an ISP filter at
+   * home never apply. Requiring the local self-check would report a working
+   * channel as broken and lock the desktop out of generating a remote pairing
+   * code — the exact failure this field lets the UI explain instead of hide.
+   */
+  readonly verified?: boolean;
 }
 /**
  * Explicit target of the start-up discovery self-check.
@@ -1896,6 +1918,8 @@ interface FrpControllerOptions {
   readonly maintainIngressCertificate?: (settings: FrpSettings, gateway: MobileAccessGateway) => Promise<void>;
   /** Test seam for the maintenance timer; the product uses a twelve-hour interval. */
   readonly ingressCertificateCheckMs?: number;
+  /** Test seam for the post-ready entry verification interval. */
+  readonly verifyIntervalMs?: number;
   readonly startTimeoutMs?: number;
   readonly retryIntervalMs?: number;
 }
@@ -1914,6 +1938,7 @@ export declare class FrpController implements RemoteProviderController {
   private latest;
   private queue;
   private startupAbort;
+  private verificationAbort;
   private ingressCertificateTimer;
   constructor(options: FrpControllerOptions);
   /** Restore the remembered FRP switch without changing LAN or other providers. */
@@ -1949,7 +1974,33 @@ export declare class FrpController implements RemoteProviderController {
    * until `frp_start_timeout`.
    */
   private discoveryCheck;
+  /**
+   * Decide when the channel is usable.
+   *
+   * Two independent facts can prove it:
+   * - frps accepted the proxy (`start proxy success`) — the real intranet→internet
+   *   channel exists and the public entry is owned by this installation;
+   * - the public entry answered this machine and advertised this gateway.
+   *
+   * Only the first is required. Proving reachability from the host itself is not
+   * possible on many home and small-office networks (NAT hairpin, split-horizon
+   * DNS, an ISP that filters the entry port inbound), and blocking `ready` on it
+   * used to leave the desktop unable to generate a remote pairing code at all —
+   * the remote entry was healthy for phones, broken only for the local probe.
+   * The probe keeps running after `ready` and upgrades `verified`, and a
+   * definitive identity mismatch still fails the generation: advertising another
+   * installation's entry would make every pairing fail.
+   */
   private waitForDiscovery;
+  /**
+   * Keep proving the public entry after a registration-based `ready`.
+   *
+   * Transport, TLS, and timeout failures are ignored: from the host they are not
+   * evidence about the internet. A discovery identity mismatch is evidence, and
+   * demotes the generation because pairing through another installation's entry
+   * can only end in `identityMismatch` on the phone.
+   */
+  private verifyEntry;
   private scheduleIngressCertificateCheck;
   private failGeneration;
   private stop;

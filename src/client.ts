@@ -2559,9 +2559,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       error: t('remoteError'),
     }
     const errorLabels: Record<string, string> = translatedRemoteErrors()
+    // A registration-based ready is truthful but not proof that the public entry
+    // answers from the internet. Say so instead of claiming a verified endpoint.
+    const frpUnverified = state === 'ready' && frp && data.verified === false
     remoteStatus.textContent = remoteSetupPending && needsFunnelSetup
       ? t('setupOpened')
-      : (state === 'error' ? (errorLabels[errorCode] ?? labels.error!) : (labels[state] ?? labels.error!))
+      : frpUnverified
+        ? t('frpUnverified')
+        : (state === 'error' ? (errorLabels[errorCode] ?? labels.error!) : (labels[state] ?? labels.error!))
     // Keep a just-failed action's message for this one repaint, then release it.
     if (remoteFailureText !== undefined) {
       remoteStatus.textContent = remoteFailureText
