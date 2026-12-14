@@ -564,6 +564,10 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   await caddyConfig.initialize()
   const cloudflaredTunnel = new CloudflaredTunnelStore(join(remoteDirectory, 'cloudflared'), stateDirectory)
   await cloudflaredTunnel.initialize()
+  // The LAN gateway is started later in this function; keep a lazy snapshot so
+  // `remote/status` can report both channels truthfully without coupling the
+  // remote controllers to the LAN lifecycle.
+  let lanSnapshot: () => Record<string, unknown> = () => ({ running: false })
   const disposeControlBridge = installControlBridge(ctx, stateDirectory, mobileAccess, async () => {
     // 手机端的「外出继续连接」必须先问电脑：FRP/远程通道是否真的 ready，
     // 账号是否下发了可用的 P2P 能力。没就绪就不弹，不再凭本地状态假设。
@@ -580,6 +584,27 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         },
       }),
       ...((account as { p2p?: unknown } | undefined)?.p2p === undefined ? {} : { p2p: (account as { p2p?: unknown }).p2p }),
+      lan: (() => {
+        let snapshot: Record<string, unknown>
+        try {
+          snapshot = lanSnapshot()
+        } catch {
+          return { enabled: false }
+        }
+        const origin = typeof snapshot.lanOrigin === 'string' ? snapshot.lanOrigin : undefined
+        let port: number | undefined
+        if (origin !== undefined) {
+          try {
+            const parsed = Number(new URL(origin).port)
+            if (Number.isSafeInteger(parsed) && parsed > 0) port = parsed
+          } catch { /* a malformed origin is reported as enabled without a port */ }
+        }
+        return {
+          enabled: snapshot.running === true,
+          ...(origin === undefined ? {} : { origin }),
+          ...(port === undefined ? {} : { port }),
+        }
+      })(),
     }
   })
   const unregisterBuiltin = mobileAccess.registerExtension({
@@ -887,6 +912,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       ...(lanGateway === undefined ? {} : { extensions: lanGateway.extensionStatus() }),
     }
   }
+  lanSnapshot = lanPayload
   const lanSetupPayload = async (): Promise<Record<string, unknown>> => {
     if (loaded.kind !== 'unconfigured' || preparedLanSetup !== undefined) return lanPayload()
     const networks = availableLanNetworks()
@@ -1533,6 +1559,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         if (active === undefined) throw new HttpError(409, 'gateway_stopped')
         await active.localAdminRoute(LOCAL_ADMIN_PREFIX, authenticateDesktopAdmin).handler(request, response)
       } catch (error) {
+        logger.warn('admin route %s %s denied origin=%s host=%s site=%s desktop=%s error=%s', request.method ?? '', request.url ?? '', String(request.headers.origin ?? ''), String(request.headers.host ?? ''), String(request.headers['sec-fetch-site'] ?? ''), String(authenticateDesktopAdmin(request)), String(error))
         const mapped = mapAdminError(error)
         if (response.headersSent) response.destroy()
         else sendFailure(response, mapped.status, mapped.code, false)

@@ -72,7 +72,9 @@ export async function startMember(runtime: Context['subagents'], spec: MemberSta
   const host = runtime as unknown as CreationBoundary
   if (typeof host.startActivation === 'function') {
     const { persona: _persona, toolFilter: _filter, ...request } = spec.request
-    const activation = await host.startActivation.call(runtime, { ...spec, request, delivery: 'parent' })
+    const activation = await host.startActivation.call(runtime, treeBoundary(runtime) === undefined
+      ? { ...spec, request, delivery: 'parent' as const }
+      : { provider: spec.provider, label: spec.label, ...request, signal: spec.signal, delivery: 'parent' as const })
     // Preserve native settlement as the missing-report/error fallback on both
     // fresh and resumed activations. mailbox.ts deduplicates successful reports.
     void activation.result.catch(() => undefined)
@@ -109,6 +111,46 @@ export function guardSubagentCreation(ctx: Context, check: (parent: Agent) => vo
 
 function boundary(runtime: Context['subagents']): RuntimeBoundary {
   return runtime as unknown as RuntimeBoundary
+}
+
+/**
+ * Harness 0.3 replaces the per-call FIFO with a live subagent tree manager.
+ * Older hosts simply do not expose this surface, so keep the legacy path.
+ */
+interface TreeBoundary {
+  rootOf: (agent: Agent) => unknown
+  prompt: (...args: readonly unknown[]) => unknown
+  manager: {
+    resident: Map<SessionId, { ancestors?: readonly SessionId[] }>
+    deliverToMember: (
+      root: unknown, childId: SessionId, content: ContentBlock[],
+      options: Record<string, unknown>,
+    ) => Promise<MessageId>
+    dispose: (...args: readonly unknown[]) => unknown
+  }
+}
+
+function treeBoundary(runtime: Context['subagents']): TreeBoundary | undefined {
+  const tree = runtime as unknown as Partial<TreeBoundary>
+  if (typeof tree.rootOf !== 'function' || typeof tree.prompt !== 'function') return undefined
+  if (typeof tree.manager?.deliverToMember !== 'function' || typeof tree.manager.dispose !== 'function') return undefined
+  if (!(tree.manager.resident instanceof Map)) return undefined
+  return tree as TreeBoundary
+}
+
+function deliverTreePrompt(
+  runtime: Context['subagents'], tree: TreeBoundary, parent: Agent, childId: SessionId,
+  content: ContentBlock[], source: MessageSource, signal: AbortSignal, delivery: 'queue' | 'steer',
+): Promise<MessageId> {
+  const root = tree.rootOf.call(runtime, parent)
+  return tree.manager.deliverToMember.call(tree.manager, root, childId, content, {
+    source, signal, delivery,
+    authorize: () => {
+      if (tree.rootOf.call(runtime, parent) !== root) {
+        throw new SubagentError('MetasteerTeams caller left its subagent tree', 'UNAUTHORIZED')
+      }
+    },
+  })
 }
 
 function unsupported(detail: string): never {
@@ -236,7 +278,17 @@ export function installContinuableMemberSetup(ctx: Context, setup: Setup): void 
     })
     return
   }
-  if ((typeof runtime[hostPromptQueue] !== 'function' && typeof runtime[hostPromptDeliver] !== 'function') || typeof runtime.sendMessage !== 'function') {
+  if (treeBoundary(ctx.subagents) === undefined && ((typeof runtime[hostPromptQueue] !== 'function' && typeof runtime[hostPromptDeliver] !== 'function') || typeof runtime.sendMessage !== 'function')) {
+    const probe = ctx.subagents as unknown as Record<string, unknown>
+    const manager = probe.manager as Record<string, unknown> | undefined
+    ctx.logger.warn('metasteer-teams: subagent shape %s', JSON.stringify({
+      keys: Object.keys(probe),
+      proto: Object.getOwnPropertyNames(Object.getPrototypeOf(probe)),
+      manager: manager === undefined ? null : Object.keys(manager),
+      resident: manager?.resident instanceof Map ? 'Map' : typeof manager?.resident,
+      rootOf: typeof probe.rootOf,
+      prompt: typeof probe.prompt,
+    }))
     return unsupported('missing continuable setup and modern host queue')
   }
   const installed = new WeakSet<Agent>()
@@ -300,6 +352,8 @@ export async function queueMemberPrompt(
 ): Promise<MessageId> {
   const host = boundary(runtime)
   const source = metasteerTeamsSource({ kind: 'metasteer-teams' }, observedSessionFormatVersion(parent))
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) return deliverTreePrompt(runtime, tree, parent, childId, content, source, signal, 'queue')
   if (typeof host.followup === 'function') {
     return host.followup.call(runtime, parent, childId, content, { source, signal })
   }
@@ -317,6 +371,8 @@ export async function steerMemberPrompt(
 ): Promise<MessageId> {
   const host = boundary(runtime)
   const source = metasteerTeamsSource({ kind: 'metasteer-teams' }, observedSessionFormatVersion(live ?? parent))
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) return deliverTreePrompt(runtime, tree, parent, childId, content, source, signal, 'steer')
   const deliver = host[hostPromptDeliver]
   if (typeof deliver === 'function') return deliver.call(runtime, parent, childId, content, source, signal, 'steer')
   if (typeof host.sendMessage === 'function') return host.sendMessage.call(runtime, parent, childId, content, { signal })
@@ -336,6 +392,29 @@ export function guardSubagentDelivery(
   ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>,
 ): void {
   const runtime = ctx.subagents
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) {
+    const manager = tree.manager
+    ctx.effect(() => {
+      const original = manager.deliverToMember
+      const descriptor = Object.getOwnPropertyDescriptor(manager, 'deliverToMember')
+      let active = true
+      const guarded: typeof manager.deliverToMember = async (root, childId, content, options) => {
+        if (active && await isRetired(root as Agent, childId)) {
+          throw new SubagentError(`MetasteerTeams member "${childId}" was retired and cannot be resumed`, 'NOT_RESUMABLE')
+        }
+        return original.call(manager, root, childId, content, options)
+      }
+      manager.deliverToMember = guarded
+      return () => {
+        active = false
+        if (Object.getOwnPropertyDescriptor(manager, 'deliverToMember')?.value !== guarded) return
+        if (descriptor === undefined) Reflect.deleteProperty(manager, 'deliverToMember')
+        else Object.defineProperty(manager, 'deliverToMember', descriptor)
+      }
+    }, 'metasteer-teams: tree retired-member guard')
+    return
+  }
   const host = boundary(runtime)
   const legacy = host.followup
   const queue = host[hostPromptQueue]

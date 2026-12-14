@@ -380,6 +380,19 @@ export class FrpController implements RemoteProviderController {
   private startupAbort: AbortController | undefined
   private verificationAbort: AbortController | undefined
   private ingressCertificateTimer: NodeJS.Timeout | undefined
+  /** Restart timer for transient FRP failures (host restart, frps still holding the old proxy). */
+  private retryTimer: NodeJS.Timeout | undefined
+  private retryAttempt = 0
+  private static readonly RETRY_DELAYS_SECONDS = [2, 5, 10, 20, 30] as const
+  /** Failures that can heal without the user touching settings. */
+  private static readonly RETRYABLE_CODES: ReadonlySet<string> = new Set([
+    'frp_start_timeout',
+    'frp_proxy_name_in_use',
+    'frp_remote_port_in_use',
+    'frp_stopped',
+    'frp_exited',
+    'frp_vhost_probe_failed',
+  ])
 
   constructor(private readonly options: FrpControllerOptions) {
     if (!isAbsolute(options.executable)) throw new Error('frpc executable path must be absolute')
@@ -479,8 +492,38 @@ export class FrpController implements RemoteProviderController {
   }
 
   private publish(status: FrpStatus): void {
+    if (status.state === 'ready') {
+      this.retryAttempt = 0
+      clearTimeout(this.retryTimer)
+      this.retryTimer = undefined
+    }
     this.latest = publicStatus(status)
     try { this.options.onStatus?.(this.status()) } catch { /* UI observation cannot own runtime state. */ }
+  }
+
+  /**
+   * Keep trying after transient failures.
+   *
+   * A host restart is the normal case this exists for: frps can still hold the
+   * previous proxy name (or a TCP entry port) for a few seconds while the new
+   * process starts, and the home network may not be routable yet. Without a
+   * retry the channel stayed in `error` until the user toggled remote access,
+   * which is exactly the "restart then re-pair" complaint. Configuration and
+   * certificate problems are not retried: those need a real fix.
+   */
+  private scheduleRetry(code: string): void {
+    if (this.retryTimer !== undefined || this.disposed || !this.enabled) return
+    if (!FrpController.RETRYABLE_CODES.has(code)) return
+    const delays = FrpController.RETRY_DELAYS_SECONDS
+    const delay = delays[Math.min(this.retryAttempt, delays.length - 1)]!
+    this.retryAttempt += 1
+    const timer = setTimeout(() => {
+      this.retryTimer = undefined
+      if (this.disposed || !this.enabled) return
+      void this.enqueue(() => this.start())
+    }, delay * 1_000)
+    timer.unref()
+    this.retryTimer = timer
   }
 
   private async start(): Promise<void> {
@@ -780,15 +823,26 @@ export class FrpController implements RemoteProviderController {
   ): Promise<void> {
     const probe = this.options.probeDiscovery ?? defaultProbeDiscovery
     const interval = this.options.verifyIntervalMs ?? ENTRY_VERIFY_MS
+    // 公网入口可能在 frpc 进程仍存活时静默失效（VPS 重载、运营商断流、
+    // frps 侧代理被清理）。只在首次探测后停止监视会把“已就绪”永久留在
+    // 界面上，手机随后配对/重连全部超时。这里持续复检，并连续失败后
+    // 重建 frpc 与代理注册，做到真实自愈而不是只报一次状态。
+    let failures = 0
+    let observed = false
     while (!signal.aborted && generation === this.generation && this.enabled) {
       try {
         if (await probe(target, advertisedInstanceId, signal)) {
-          await this.enqueue(async () => {
-            if (generation !== this.generation || signal.aborted || !this.enabled) return
-            if (this.latest.state !== 'ready') return
-            this.publish({ enabled: true, state: 'ready', origin: publicOrigin, verified: true })
-          })
-          return
+          failures = 0
+          if (!observed) {
+            observed = true
+            await this.enqueue(async () => {
+              if (generation !== this.generation || signal.aborted || !this.enabled) return
+              if (this.latest.state !== 'ready') return
+              this.publish({ enabled: true, state: 'ready', origin: publicOrigin, verified: true })
+            })
+          }
+        } else {
+          failures += 1
         }
       } catch (error) {
         if (signal.aborted) return
@@ -797,6 +851,15 @@ export class FrpController implements RemoteProviderController {
           await this.enqueue(() => this.failGeneration(generation, error.message))
           return
         }
+        failures += 1
+      }
+      if (failures >= 3) {
+        await this.enqueue(async () => {
+          if (generation !== this.generation || signal.aborted || !this.enabled) return
+          await this.stop()
+          await this.start()
+        })
+        return
       }
       await new Promise<void>(resolveWait => {
         let finished = false
@@ -846,11 +909,16 @@ export class FrpController implements RemoteProviderController {
   private async failGeneration(generation: number, code: string): Promise<void> {
     if (generation !== this.generation) return
     await this.stopProcessAndGateway()
-    if (this.enabled) this.publish({ enabled: true, state: 'error', errorCode: code })
+    if (!this.enabled) return
+    this.publish({ enabled: true, state: 'error', errorCode: code })
+    this.scheduleRetry(code)
   }
 
   private async stop(): Promise<void> {
     ++this.generation
+    clearTimeout(this.retryTimer)
+    this.retryTimer = undefined
+    this.retryAttempt = 0
     await this.stopProcessAndGateway()
   }
 

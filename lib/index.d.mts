@@ -48,7 +48,9 @@ export declare class JsonDeviceStore implements DeviceStore {
   private readonly maximumDevices;
   constructor(file: string, maximumDevices?: number);
   load(): Promise<DeviceSnapshot>;
+  private readSnapshot;
   save(snapshot: DeviceSnapshot): Promise<void>;
+  private writeSnapshot;
 }
 /** In-memory store useful for embedding and deterministic tests. */
 export declare class MemoryDeviceStore implements DeviceStore {
@@ -1940,6 +1942,12 @@ export declare class FrpController implements RemoteProviderController {
   private startupAbort;
   private verificationAbort;
   private ingressCertificateTimer;
+  /** Restart timer for transient FRP failures (host restart, frps still holding the old proxy). */
+  private retryTimer;
+  private retryAttempt;
+  private static readonly RETRY_DELAYS_SECONDS;
+  /** Failures that can heal without the user touching settings. */
+  private static readonly RETRYABLE_CODES;
   constructor(options: FrpControllerOptions);
   /** Restore the remembered FRP switch without changing LAN or other providers. */
   initialize(initialState?: MobileAccessControlState): Promise<void>;
@@ -1960,6 +1968,17 @@ export declare class FrpController implements RemoteProviderController {
   close(): Promise<void>;
   private enqueue;
   private publish;
+  /**
+   * Keep trying after transient failures.
+   *
+   * A host restart is the normal case this exists for: frps can still hold the
+   * previous proxy name (or a TCP entry port) for a few seconds while the new
+   * process starts, and the home network may not be routable yet. Without a
+   * retry the channel stayed in `error` until the user toggled remote access,
+   * which is exactly the "restart then re-pair" complaint. Configuration and
+   * certificate problems are not retried: those need a real fix.
+   */
+  private scheduleRetry;
   private start;
   /**
    * Derive the self-check target and trust anchor for the effective entry.

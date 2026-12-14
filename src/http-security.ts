@@ -249,7 +249,15 @@ export function assertLocalAdminTrust(
   const site = request.headers['sec-fetch-site']
   if (site !== undefined && site !== 'same-origin' && site !== 'none') throw new HttpError(403, 'forbidden')
   const origin = request.headers.origin
-  if (origin !== undefined) {
+  const desktopOrigin = origin === DESKTOP_ADMIN_MARKER
+  let desktopVerified = false
+  if (desktopOrigin) {
+    // DSH Desktop 0.3 keeps its dsh-app://app Origin on both GET and POST.
+    // The renderer cannot be authenticated by an HTTP authority comparison,
+    // so rely on the Host connection's own authenticated request check.
+    desktopVerified = authenticateDesktop()
+    if (!desktopVerified) throw new HttpError(403, 'forbidden')
+  } else if (origin !== undefined) {
     try {
       const parsed = new URL(origin)
       if (parsed.host.toLowerCase() !== host.authority || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
@@ -264,10 +272,10 @@ export function assertLocalAdminTrust(
   // this plugin's non-simple request header. An unrelated browser origin cannot
   // send that header through CORS; a local process could already forge Origin.
   const desktopForward = site === undefined && request.headers[DESKTOP_ADMIN_HEADER] === DESKTOP_ADMIN_MARKER
-  if (requireBrowserOrigin && origin === undefined && !(desktopForward && authenticateDesktop())) {
+  if (requireBrowserOrigin && !desktopVerified && origin === undefined && !(desktopForward && authenticateDesktop())) {
     throw new HttpError(403, 'forbidden')
   }
-  if (requireBrowserOrigin && site !== undefined && site !== 'same-origin') {
+  if (requireBrowserOrigin && !desktopVerified && site !== undefined && site !== 'same-origin') {
     throw new HttpError(403, 'forbidden')
   }
 }

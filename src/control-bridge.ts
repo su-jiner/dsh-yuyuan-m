@@ -41,6 +41,12 @@ export interface ControlBridgeRemoteStatus {
     readonly errorCode?: string
   }
   readonly p2p?: unknown
+  /** LAN gateway state, so the app can offer “LAN first, remote as backup” truthfully. */
+  readonly lan?: {
+    readonly enabled: boolean
+    readonly origin?: string
+    readonly port?: number
+  }
 }
 
 interface PendingApproval {
@@ -1283,6 +1289,13 @@ export function installControlBridge(
                   ...(frp.errorCode === undefined ? {} : { errorCode: frp.errorCode }),
                 },
             p2p: { supported: p2pSupported, available: p2pAvailable },
+            lan: status?.lan === undefined
+              ? { enabled: false }
+              : {
+                  enabled: status.lan.enabled === true,
+                  ...(status.lan.origin === undefined ? {} : { origin: status.lan.origin }),
+                  ...(status.lan.port === undefined ? {} : { port: status.lan.port }),
+                },
             checkedAt: Date.now(),
           })
         },

@@ -119,20 +119,31 @@ export class JsonDeviceStore implements DeviceStore {
   constructor(private readonly file: string, private readonly maximumDevices = 256) {}
 
   async load(): Promise<DeviceSnapshot> {
-    let stat
-    try {
-      stat = await lstat(this.file)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Object.freeze({ version: 1, devices: Object.freeze([]) })
-      throw error
+    const primary = await this.readSnapshot(this.file).catch(() => undefined)
+    if (primary !== undefined) return primary
+    // A crash or disk error must not delete every pairing. The backup is written
+    // after each successful save and is only consulted when the primary file is
+    // unreadable; if it parses, it becomes the primary again.
+    const backup = await this.readSnapshot(`${this.file}.bak`).catch(() => undefined)
+    if (backup === undefined) {
+      const missing = await lstat(this.file).then(() => false, error =>
+        (error as NodeJS.ErrnoException).code === 'ENOENT')
+      if (missing) return Object.freeze({ version: 1, devices: Object.freeze([]) })
+      throw new Error('device state is unreadable and no usable backup exists')
     }
+    await this.writeSnapshot(backup)
+    return backup
+  }
+
+  private async readSnapshot(file: string): Promise<DeviceSnapshot> {
+    const stat = await lstat(file)
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
       throw new Error('device state must be a regular file no larger than 1 MiB')
     }
-    await restrictPrivateFile(this.file)
+    await restrictPrivateFile(file)
     let parsed: unknown
     try {
-      parsed = JSON.parse(await readFile(this.file, 'utf8')) as unknown
+      parsed = JSON.parse(await readFile(file, 'utf8')) as unknown
     } catch (error) {
       throw new Error('device state is not valid JSON', { cause: error })
     }
@@ -140,6 +151,11 @@ export class JsonDeviceStore implements DeviceStore {
   }
 
   async save(snapshot: DeviceSnapshot): Promise<void> {
+    const validated = snapshotForSave(snapshot, this.maximumDevices)
+    await this.writeSnapshot(validated)
+  }
+
+  private async writeSnapshot(snapshot: DeviceSnapshot): Promise<void> {
     const validated = snapshotForSave(snapshot, this.maximumDevices)
     const directory = dirname(this.file)
     await mkdir(directory, { recursive: true, mode: 0o700 })
@@ -151,9 +167,14 @@ export class JsonDeviceStore implements DeviceStore {
     }
     const temporary = join(directory, `.${basename(this.file)}.${randomBytes(12).toString('hex')}.tmp`)
     try {
-      await writeFile(temporary, `${JSON.stringify(validated)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
+      const encoded = `${JSON.stringify(validated)}\n`
+      await writeFile(temporary, encoded, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
       await rename(temporary, this.file)
       await restrictPrivateFile(this.file)
+      // Mirror the committed snapshot. Pairing data is the one thing a restart
+      // must never lose, so a corrupted primary can always fall back to it.
+      await writeFile(`${this.file}.bak`, encoded, { encoding: 'utf8', flag: 'w', mode: 0o600 })
+      await restrictPrivateFile(`${this.file}.bak`)
     } catch (error) {
       try {
         await rm(temporary, { force: true })

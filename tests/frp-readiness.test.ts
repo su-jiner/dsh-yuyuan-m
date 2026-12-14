@@ -149,6 +149,27 @@ describe('FRP readiness', () => {
     }
   })
 
+  it('retries by itself after a transient start failure instead of staying in error', async () => {
+    let launches = 0
+    const controller = await controllerWith(fakeChild(), async () => false, {
+      startTimeoutMs: 60,
+      launchClient: () => {
+        launches += 1
+        return fakeChild() as never
+      },
+    })
+    try {
+      await controller.initialize()
+      await until(() => controller.status().state === 'error')
+      expect(controller.status().errorCode).toBe('frp_start_timeout')
+      expect(launches).toBe(1)
+      // First backoff step is 2 s; the retry must not need a user action.
+      await until(() => launches >= 2, 5_000)
+    } finally {
+      await controller.close()
+    }
+  })
+
   it('fails the generation on a definitive discovery identity mismatch', async () => {
     const child = fakeChild()
     const controller = await controllerWith(child, async () => {
