@@ -173,8 +173,11 @@ export class JsonDeviceStore implements DeviceStore {
       await restrictPrivateFile(this.file)
       // Mirror the committed snapshot. Pairing data is the one thing a restart
       // must never lose, so a corrupted primary can always fall back to it.
-      await writeFile(`${this.file}.bak`, encoded, { encoding: 'utf8', flag: 'w', mode: 0o600 })
-      await restrictPrivateFile(`${this.file}.bak`)
+      // A failed mirror must not turn a committed save into a reported failure.
+      try {
+        await writeFile(`${this.file}.bak`, encoded, { encoding: 'utf8', flag: 'w', mode: 0o600 })
+        await restrictPrivateFile(`${this.file}.bak`)
+      } catch { /* keep the committed primary; the next save retries the mirror */ }
     } catch (error) {
       try {
         await rm(temporary, { force: true })
