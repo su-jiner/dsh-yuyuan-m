@@ -8,6 +8,7 @@
 import { bundledAccountServerUrls } from './bundled-server.js'
 import { hostname } from 'node:os'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { request as httpsRequest } from 'node:https'
 import { dirname, join } from 'node:path'
 import { WebSocket } from 'ws'
 type WeriftPeerConnection = import('werift').RTCPeerConnection
@@ -135,7 +136,13 @@ export class MetasteerAccountManager {
   private readonly stateFile: string
   private readonly instanceId: string
   private readonly displayHostName: string
+  private readonly platform: string
+  private readonly version: string
   private readonly accountServerUrls: readonly string[]
+
+  private readonly localOrigin: string | undefined
+  private readonly upstreamAuthenticatedUrl: string | undefined
+  private readonly mobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
 
   constructor(options: {
     readonly stateFile: string
@@ -145,6 +152,7 @@ export class MetasteerAccountManager {
     readonly version?: string
     readonly localOrigin?: string
     readonly upstreamAuthenticatedUrl?: string
+    readonly mobileGateway?: () => { readonly origin: string; readonly caFile: string } | undefined
     readonly serverUrl?: string
     readonly serverUrls?: readonly string[]
   }) {
@@ -155,14 +163,10 @@ export class MetasteerAccountManager {
     this.version = options.version ?? '0.0.1'
     this.localOrigin = options.localOrigin
     this.upstreamAuthenticatedUrl = options.upstreamAuthenticatedUrl
+    this.mobileGateway = options.mobileGateway
     const configured = options.serverUrls ?? (options.serverUrl === undefined ? undefined : [options.serverUrl])
     this.accountServerUrls = configured === undefined ? bundledAccountServerUrls() : configured
   }
-
-  private readonly platform: string
-  private readonly version: string
-  private readonly localOrigin: string | undefined
-  private readonly upstreamAuthenticatedUrl: string | undefined
 
   async initialize(): Promise<void> {
     this.state = await readAccountState(this.stateFile)
@@ -373,6 +377,7 @@ export class MetasteerAccountManager {
       hostToken: state.hostToken,
       ...(state.iceServers === undefined ? {} : { iceServers: state.iceServers }),
       ...(this.localOrigin === undefined ? {} : { localOrigin: this.localOrigin }),
+      ...(this.mobileGateway === undefined ? {} : { mobileGateway: this.mobileGateway }),
       ...(this.upstreamAuthenticatedUrl === undefined ? {} : { upstreamAuthenticatedUrl: this.upstreamAuthenticatedUrl }),
     })
     this.link.start()
@@ -442,6 +447,11 @@ interface HostLinkOptions {
   readonly iceServers?: readonly unknown[]
   readonly localOrigin?: string
   readonly upstreamAuthenticatedUrl?: string
+  /**
+   * 本机移动网关的 loopback 入口。P2P relay 收到 `/mobile-access/*` 时转发到这里，
+   * 让手机在没有局域网、也没有 FRP 的情况下仍能走服务端 P2P 完成配对与 API 调用。
+   */
+  readonly mobileGateway?: () => { readonly origin: string; readonly caFile: string } | undefined
 }
 
 /** Minimal Host WebSocket link: presence, reconnect and WebRTC per-session bridge. */
@@ -679,6 +689,10 @@ export class MetasteerHostLink {
       this.sendData(session, { type: 'http.response', id, status: 405, error: 'method_not_allowed' })
       return
     }
+    if (path === '/mobile-access' || path.startsWith('/mobile-access/') || this.options.mobileGateway?.() !== undefined) {
+      await this.handleMobileGatewayFrame(session, id, method, path, frame)
+      return
+    }
     const origin = this.options.localOrigin
     if (origin === undefined) {
       this.sendData(session, { type: 'http.response', id, status: 503, error: 'local_origin_unconfigured' })
@@ -720,6 +734,84 @@ export class MetasteerHostLink {
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
     })
+  }
+
+  /**
+   * P2P 数据面：把手机发来的 HTTP 帧转给本机移动网关。
+   *
+   * 必须走网关而不是 DSH 的 loopback origin，因为网关负责原生会话、CSRF、设备撤销
+   * 和 `/api` 上游鉴权；直接落到 DSH 会绕过这些检查，既不安全也不完整。
+   * 证书只信任本机网关自己签发的 CA，不做 `rejectUnauthorized: false` 之类的降级。
+   */
+  private async handleMobileGatewayFrame(
+    session: HostPeerSession,
+    id: string,
+    method: string,
+    path: string,
+    frame: Record<string, unknown>,
+  ): Promise<void> {
+    const target = this.options.mobileGateway?.()
+    if (target === undefined) {
+      this.sendData(session, { type: 'http.response', id, status: 503, error: 'mobile_gateway_unavailable' })
+      return
+    }
+    let ca: Buffer
+    try {
+      ca = await readFile(target.caFile)
+    } catch {
+      this.sendData(session, { type: 'http.response', id, status: 503, error: 'mobile_gateway_ca_unavailable' })
+      return
+    }
+    const headers = sanitizeRequestHeaders(frame.headers)
+    const rawHeaders = typeof frame.headers === 'object' && frame.headers !== null ? frame.headers as Record<string, unknown> : {}
+    if (typeof rawHeaders.cookie === 'string' && rawHeaders.cookie.length <= 8192) headers.cookie = rawHeaders.cookie
+    // 网关强制同源校验；手机原来的 Origin 是局域网/FRP 入口，这里改写成 loopback 入口。
+    headers.origin = target.origin
+    const body = typeof frame.bodyBase64 === 'string' && frame.bodyBase64 !== ''
+      ? Buffer.from(frame.bodyBase64, 'base64')
+      : undefined
+    if (body !== undefined) headers['content-length'] = String(body.byteLength)
+    const url = new URL(path, target.origin)
+    try {
+      const response = await new Promise<{ status: number; headers: Record<string, string>; body: Buffer }>((resolve, reject) => {
+        const request = httpsRequest(url, {
+          method,
+          headers,
+          ca,
+          rejectUnauthorized: true,
+          timeout: 30_000,
+        }, incoming => {
+          const chunks: Buffer[] = []
+          incoming.on('data', (chunk: Buffer | string) => {
+            chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+          })
+          incoming.on('end', () => {
+            const responseHeaders: Record<string, string> = {}
+            for (const [name, value] of Object.entries(incoming.headers)) {
+              if (value === undefined) continue
+              const lower = name.toLowerCase()
+              if (['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'set-cookie'].includes(lower)) continue
+              responseHeaders[lower] = Array.isArray(value) ? value.join(', ') : value
+            }
+            resolve({ status: incoming.statusCode ?? 502, headers: responseHeaders, body: Buffer.concat(chunks) })
+          })
+        })
+        request.on('timeout', () => request.destroy(new Error('mobile_gateway_timeout')))
+        request.on('error', reject)
+        if (body !== undefined && method !== 'HEAD') request.write(body)
+        request.end()
+      })
+      this.sendData(session, {
+        type: 'http.response', id, status: response.status,
+        headers: response.headers,
+        bodyBase64: response.body.toString('base64'),
+      })
+    } catch (error) {
+      this.sendData(session, {
+        type: 'http.response', id, status: 502,
+        error: error instanceof Error ? error.message : 'mobile_gateway_failed',
+      })
+    }
   }
 
   private async getUpstreamCookie(force = false): Promise<string | undefined> {

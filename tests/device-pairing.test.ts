@@ -52,4 +52,24 @@ describe('pairing metadata', () => {
     expect(device?.platform).toBe('ios')
     expect(device?.createdAt).toBe(10_000)
   })
+
+  it('re-pairing the same app install updates one device row instead of stacking duplicates', async () => {
+    const store = new MemoryStore()
+    const access = controller(store)
+    await access.initialize()
+    const clientInstance = '0123456789abcdef0123456789abcdef'
+
+    const firstWindow = await access.openPairing()
+    const first = await access.pair('127.0.0.1', firstWindow.token, '潇潇的 iPhone', 'iPhone 17 Pro', 'ios', clientInstance)
+    const secondWindow = await access.openPairing()
+    const second = await access.pair('127.0.0.1', secondWindow.token, '潇潇的 iPhone（新名称）', 'iPhone 17 Pro', 'ios', clientInstance)
+
+    const devices = access.listDevices()
+    expect(devices).toHaveLength(1)
+    expect(devices[0]?.id).toBe(first.deviceId)
+    expect(devices[0]?.id).toBe(second.deviceId)
+    expect(devices[0]?.label).toBe('潇潇的 iPhone（新名称）')
+    expect(store.snapshot.devices).toHaveLength(1)
+    expect(store.snapshot.devices[0]?.clientInstance).toBe(clientInstance)
+  })
 })

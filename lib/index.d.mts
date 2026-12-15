@@ -2465,7 +2465,12 @@ export declare class MetasteerAccountManager {
   private readonly stateFile;
   private readonly instanceId;
   private readonly displayHostName;
+  private readonly platform;
+  private readonly version;
   private readonly accountServerUrls;
+  private readonly localOrigin;
+  private readonly upstreamAuthenticatedUrl;
+  private readonly mobileGateway;
   constructor(options: {
     readonly stateFile: string;
     readonly instanceId: string;
@@ -2474,13 +2479,13 @@ export declare class MetasteerAccountManager {
     readonly version?: string;
     readonly localOrigin?: string;
     readonly upstreamAuthenticatedUrl?: string;
+    readonly mobileGateway?: () => {
+      readonly origin: string;
+      readonly caFile: string;
+    } | undefined;
     readonly serverUrl?: string;
     readonly serverUrls?: readonly string[];
   });
-  private readonly platform;
-  private readonly version;
-  private readonly localOrigin;
-  private readonly upstreamAuthenticatedUrl;
   initialize(): Promise<void>;
   close(): Promise<void>;
   /** Begin a QR login. The endpoint comes only from the encrypted package. */
@@ -2504,6 +2509,14 @@ interface HostLinkOptions {
   readonly iceServers?: readonly unknown[];
   readonly localOrigin?: string;
   readonly upstreamAuthenticatedUrl?: string;
+  /**
+   * 本机移动网关的 loopback 入口。P2P relay 收到 `/mobile-access/*` 时转发到这里，
+   * 让手机在没有局域网、也没有 FRP 的情况下仍能走服务端 P2P 完成配对与 API 调用。
+   */
+  readonly mobileGateway?: () => {
+    readonly origin: string;
+    readonly caFile: string;
+  } | undefined;
 }
 /** Minimal Host WebSocket link: presence, reconnect and WebRTC per-session bridge. */
 export declare class MetasteerHostLink {
@@ -2529,6 +2542,14 @@ export declare class MetasteerHostLink {
   private handleFrame;
   private handleHttpFrame;
   private fetchLocal;
+  /**
+   * P2P 数据面：把手机发来的 HTTP 帧转给本机移动网关。
+   *
+   * 必须走网关而不是 DSH 的 loopback origin，因为网关负责原生会话、CSRF、设备撤销
+   * 和 `/api` 上游鉴权；直接落到 DSH 会绕过这些检查，既不安全也不完整。
+   * 证书只信任本机网关自己签发的 CA，不做 `rejectUnauthorized: false` 之类的降级。
+   */
+  private handleMobileGatewayFrame;
   private getUpstreamCookie;
   private handleWsOpen;
   private sendLocalWsFrame;

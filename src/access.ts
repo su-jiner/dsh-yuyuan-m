@@ -312,7 +312,10 @@ export class AccessController {
   /** Limit invalid guesses by peer without letting them consume a valid one-time secret's admission. */
   private rejectPairingAttempt(sourceKey: string, now: number): never {
     if (!this.pairLimiter.take(sourceKey, now)) throw new AccessError(429, 'rate_limited')
-    throw new AccessError(401, 'authentication_failed')
+    // A wrong or already-used one-time pairing secret is not an expired session.
+    // Keep the wire code distinct so the app can tell the user to generate a new
+    // QR/key instead of silently retrying the same unusable credential forever.
+    throw new AccessError(401, 'pairing_expired')
   }
 
   /** Consume the pairing window exactly once and persist only the device-token digest. */
@@ -447,10 +450,13 @@ export class AccessController {
   }
 
   private requireDevice(deviceToken: string, now: number): StoredDevice {
-    if (deviceToken.length > 512) throw new AccessError(401, 'authentication_failed')
+    if (deviceToken.length > 512) throw new AccessError(401, 'device_unknown')
     const tokenDigest = digest(deviceToken)
     const device = this.devices.find(candidate => timingSafeEqual(Buffer.from(candidate.tokenDigest, 'hex'), tokenDigest))
-    if (device === undefined) throw new AccessError(401, 'authentication_failed')
+    // A device token that is not in the persisted device list is terminal for
+    // auto-renewal: retrying the same token can never succeed. Keep it distinct
+    // from a revoked/expired device so the app can clear the stale local session.
+    if (device === undefined) throw new AccessError(401, 'device_unknown')
     if (device.revokedAt !== undefined) throw new AccessError(401, 'device_revoked')
     if (device.expiresAt <= now) throw new AccessError(401, 'device_expired')
     return device

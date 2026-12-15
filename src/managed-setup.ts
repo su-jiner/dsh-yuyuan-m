@@ -476,12 +476,46 @@ export async function issueServerCertificate(
   await installServerCertificatePair(output, server.cert, server.private)
 }
 
-/** Sign and atomically install a server leaf for the interface's current address. */
+/**
+ * True when the installed leaf is still a valid certificate for this CA and
+ * every address the managed listener serves.
+ *
+ * The old implementation re-signed a fresh leaf on every boot. That silently
+ * rotated the public key and broke every already-paired phone's leaf pin, which
+ * surfaced as "TLS connects, then every console request fails". A leaf only
+ * needs replacing when it is missing, expired, signed by a different CA, or no
+ * longer covers the current LAN address.
+ */
+async function installedServerCertificateReusable(setup: ManagedSetup, address: string): Promise<boolean> {
+  try {
+    const [certPem, keyPem, caPem] = await Promise.all([
+      readFile(setup.tls.certFile, 'utf8'),
+      readFile(setup.tls.keyFile, 'utf8'),
+      readFile(setup.tls.caCertFile, 'utf8'),
+    ])
+    const [cert, ca] = [new X509Certificate(certPem), new X509Certificate(caPem)]
+    const now = Date.now()
+    if (Date.parse(cert.validFrom) > now + 60_000) return false
+    // Re-sign two weeks before expiry so a running host never serves a dead leaf.
+    if (Date.parse(cert.validTo) <= now + 14 * 24 * 60 * 60_000) return false
+    if (cert.ca || !cert.checkIssued(ca) || !cert.verify(ca.publicKey)) return false
+    if (cert.checkIP(address) === undefined || cert.checkIP('127.0.0.1') === undefined) return false
+    if (cert.checkHost('localhost') === undefined) return false
+    const certPublic = cert.publicKey.export({ format: 'der', type: 'spki' })
+    const keyPublic = createPublicKey(createPrivateKey(keyPem)).export({ format: 'der', type: 'spki' })
+    return certPublic.equals(keyPublic)
+  } catch {
+    return false
+  }
+}
+
+/** Ensure a server leaf exists for the interface's current address, reusing a valid one. */
 export async function refreshManagedServerCertificate(setup: ManagedSetup, address: string): Promise<void> {
   // The managed listener binds 0.0.0.0, so the same certificate must cover the
   // LAN address used by other devices and the loopback address used by this
   // machine's browser. Without 127.0.0.1 the desktop browser would see a
   // hostname mismatch even though the listener is reachable.
+  if (await installedServerCertificateReusable(setup, address)) return
   await issueServerCertificate(
     { caCertFile: setup.tls.caCertFile, caKeyFile: setup.tls.caKeyFile },
     {

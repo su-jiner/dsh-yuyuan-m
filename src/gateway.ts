@@ -3449,7 +3449,7 @@ export class MobileAccessGateway {
             // The QR code is an enhancement; a failed render must not waste an opened window.
             let qrSvg = ''
             try {
-              qrSvg = await QRCode.toString(appPairUrl, { type: 'svg', margin: 1 })
+              qrSvg = await QRCode.toString(appPairUrl, { type: 'svg', margin: 1, color: { dark: '#eef7f0', light: '#00000000' } })
             } catch {
               // keep qrSvg empty
             }

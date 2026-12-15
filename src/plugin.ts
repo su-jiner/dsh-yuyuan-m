@@ -540,11 +540,14 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const frpIdentity = await loadOrCreateInstallationId(join(stateDirectory, 'installation-id'))
   const p2pLocalOrigin = `http://127.0.0.1:${String(ctx.webServer.port)}`
   const p2pUpstreamAuthUrl = upstreamAuthenticatedUrl(ctx, new URL(p2pLocalOrigin))
+  // 网关在账号管理器之后创建；这里用 getter，保证 P2P 帧到达时拿到当前真实监听端口。
+  let p2pMobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
   const metasteerAccount = new MetasteerAccountManager({
     stateFile: join(stateDirectory, 'metasteer-account.json'),
     instanceId: frpIdentity,
     version: DSH_MOBILE_VERSION,
     localOrigin: p2pLocalOrigin,
+    mobileGateway: () => p2pMobileGateway?.(),
     ...(p2pUpstreamAuthUrl === undefined ? {} : { upstreamAuthenticatedUrl: p2pUpstreamAuthUrl }),
   })
   try {
@@ -638,6 +641,18 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const clientModulePreferences = new ClientModulePreferenceStore(join(stateDirectory, 'client-modules.json'), template.excludedClientModules)
   await clientModulePreferences.initialize()
   let lanGateway: MobileAccessGateway | undefined
+  p2pMobileGateway = () => {
+    if (lanGateway === undefined) return undefined
+    try {
+      const port = lanGateway.address().port
+      if (lanGateway.config.tls.mode !== 'provided') return undefined
+      const caFile = lanGateway.config.tls.caFile
+      if (caFile === undefined) return undefined
+      return { origin: `https://127.0.0.1:${String(port)}`, caFile }
+    } catch {
+      return undefined
+    }
+  }
   let preparedLanSetup: ManagedLanSetupResult | undefined
   let trustedNetworksRestartRequired = false
   let trustedNetworksWrite: Promise<void> = Promise.resolve()
@@ -1145,7 +1160,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/status` && request.method === 'GET') {
           const account = await metasteerAccount.status()
           const qrSvg = account.status === 'pending' && typeof account.qrPayload === 'string'
-            ? await QRCode.toString(account.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' })
+            ? await QRCode.toString(account.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#101613', light: '#00000000' } })
             : undefined
           sendJson(response, 200, qrSvg === undefined ? account : { ...account, qrSvg }, false)
           return
@@ -1156,7 +1171,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           await readJsonObject(request, 4096)
           try {
             const started = await metasteerAccount.start()
-            const qrSvg = await QRCode.toString(started.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' })
+            const qrSvg = await QRCode.toString(started.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#101613', light: '#00000000' } })
             sendJson(response, 200, { ...started, qrSvg }, false)
           } catch (error) {
             if (error instanceof MetasteerAccountError) throw new HttpError(error.status >= 400 && error.status <= 599 ? error.status : 400, error.code)
