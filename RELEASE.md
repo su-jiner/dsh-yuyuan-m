@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.5**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.0**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.2.5-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.2.5-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.2.5-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.2.5-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.3.0-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.3.0-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.3.0-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.3.0-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,23 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.2.5-macos.tar.gz
-cd dsh-yuyuan-m-0.2.5-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.3.0-macos.tar.gz
+cd dsh-yuyuan-m-0.3.0-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.3.0 变更
+
+- **面板从零重做**：访问面板改为 940×680 的左侧连接导航 + 右侧单一工作区，不再使用三栏，也不再把每一块内容套进圆角卡片。导航、页头、状态、设备历史共用一条垂直基线。
+- **新的视觉语言**：暖纸底 `#f3f1e9`、墨黑正文、深玉绿强调，配细线分隔与等宽小标签；移除彩色状态胶囊、渐变、玻璃拟态和大面积阴影。状态改为侧栏中的三行安静文本与圆点。
+- **配对区**：二维码仍是唯一主角，178px 透明码直接浮在纸面，无白底、无光晕；普通/二次元/漫画三套随机样式改为深玉、莓红、赭石三种高对比墨色，浅色面板上仍可扫描。主操作只有一个深绿「复制 App 配对密钥」。
+- **设备历史**：局域网设备改为双列账本，设备名、最近连接、撤销操作按列对齐；远程设备保留独立子视图，入口放在配对区下方；所有记录继续读取真实 `devices.json` / `remote/devices.json`。
+- **远程与诊断**：远程通道改为三列索引，自建 FRP 继续保留；配置页、连接状态、诊断分组与 WebSocket 路径全部压平为细线列表，不再出现旧版圆角卡片与巨型状态图标。
+- **功能不变**：局域网、远程 FRP、P2P、账号连接、随机二维码样式、真实设备历史、诊断、复制配对密钥与撤销设备均保留原有行为。
+- **质量**：`npm run typecheck` 通过；15 个测试文件、45 项通过，1 项 live 集成测试按环境跳过。
 
 ## 0.2.5 变更
 
@@ -92,7 +102,7 @@ sh installer/build-release.sh
 ## 发布流程
 
 1. `npm run check:version` 确认 `package.json` 与 `package-lock.json` 版本一致。
-2. `npm test`，当前基线 14 个测试文件、42 项通过、1 项 live 集成测试按环境跳过。
+2. `npm test`，当前基线 15 个测试文件、45 项通过、1 项 live 集成测试按环境跳过。
 3. `npm pack` 后执行 `sh installer/build-release.sh`。
 4. 提交并推送 `main`，创建并推送 `v<ver>` tag。
 5. `gh release create v<ver>` 上传四个平台包与 `SHA256SUMS`。
@@ -104,7 +114,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.2.5/dsh-yuyuan-m-0.2.5-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.0/dsh-yuyuan-m-0.3.0-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 
