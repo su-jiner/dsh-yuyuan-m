@@ -1,20 +1,20 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.1**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.2**。
 
 ## 下载
 
 - GitHub Release：<https://github.com/su-jiner/dsh-yuyuan-m/releases>
 - GitHub 源码仓库：<https://github.com/su-jiner/dsh-yuyuan-m>
 
-仓库当前为私有仓库，下载 Release 附件需要登录有权限的 GitHub 账号。
+仓库已于 2026-12-15 公开，Release 附件可匿名下载；源码以 **AGPL-3.0-only** 发布。
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.2.1-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.2.1-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.2.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.2.1-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.2.2-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.2.2-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.2.2-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.2.2-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,20 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.2.1-macos.tar.gz
-cd dsh-yuyuan-m-0.2.1-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.2.2-macos.tar.gz
+cd dsh-yuyuan-m-0.2.2-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.2.2 变更
+
+- **iOS 展示图**：README 头图与正文图集更新为 iOS 0.0.2 的 iPhone、iPad、Apple Watch 与 iPhone Duo 界面；手机/平板图来自 App Store 0.0.2 截图，手表图为 46mm 模拟器实拍，均按演示数据标注。
+- **文档校准**：补充 iOS 0.0.2（构建 2026121401）、最低 iOS 17.0、Apple Watch 与 iPhone Duo 支持说明；修正 iOS Bridge 为 WKWebView `WKScriptMessageHandler`，并移除公开仓库中不可访问的私有 iOS 仓库链接。
+- **许可证**：源码与 npm 包统一改为 **AGPL-3.0-only**，替换根目录 `LICENSE` 为 GNU 官方 AGPLv3 全文，并同步 README / CONTRIBUTING / 包元数据。
+- **公开状态**：Release 附件可匿名下载；0.2.1 的 FRP 公网入口异常继续按 VPS／网络侧问题跟踪，不记为通过。
 
 ## 0.2.1 变更
 
@@ -41,7 +48,7 @@ cd dsh-yuyuan-m-0.2.1-macos && ./install.sh
 - **兼容旧数据**：状态目录继续使用 `~/.dsh/yuyuan-host`，已配对设备、TLS 证书和远程设置无需重新生成；安装器会先卸载 `dsh-mobile-apple` / `yuyuan-host` 旧包，避免重复注册网关。
 - **DSH 0.3**：适配 `0.3.0-rc.2` 的 tree-boundary 子代理契约，`metasteer-teams` 与 `metasteer-context` 正常加载。
 - **桌面管理**：修复 DSH 0.3 下本地管理请求被误判 `forbidden`，二维码刷新、复制配对链接恢复。
-- **FRP 自愈**：frpc 异常退出或 DSH 重启后自动重连；实测两次重启均在 5 秒内恢复公网入口。
+- **FRP 自愈**：frpc 异常退出或 DSH 重启后自动重连；0.2.0 发布时实测两次重启均在 5 秒内恢复公网入口。2026-12-14 升级 0.2.1 后公网入口无响应，独立诊断代理同样失败，当前按 VPS／网络侧异常跟踪，不把这次状态记为通过。
 - **连接体验**：局域网直连时检测真实远程通道，按需弹出「同时保持外网可用」；直接远程连接不反向要求局域网优先。
 - **组件布局**：修复中号组件胶囊左侧越界，主机名、统计胶囊与大号顶部胶囊均限制在卡片内。
 
@@ -79,7 +86,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.2.0/dsh-yuyuan-m-0.2.0-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.2.2/dsh-yuyuan-m-0.2.2-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

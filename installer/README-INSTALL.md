@@ -37,7 +37,7 @@ GitHub Release：<https://github.com/su-jiner/dsh-yuyuan-m/releases>
 ## 手动安装（备用）
 
 ```sh
-dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.1.tgz
+dsh plugin --profile web add file:./dsh-yuyuan-m-0.2.2.tgz
 dsh plugin --profile web exec dsh-yuyuan-m setup
 ```
 

@@ -37,4 +37,4 @@ npm run check:version  # 发布版本一致性
 
 ## 许可
 
-提交即表示同意以 Apache-2.0 许可发布，见 [LICENSE](LICENSE)。
+提交即表示同意以 AGPL-3.0-only 许可发布，见 [LICENSE](LICENSE)。

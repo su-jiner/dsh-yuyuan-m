@@ -1,12 +1,14 @@
 # DeepSeek Harness Android App
 
+> 本目录只保留 Android 发布元数据，不包含 Android 工程源码；下方构建章节继承自上游文档，不能在本仓库直接执行。
+
 [English](README.md) · [返回项目首页](../../README.md)
 
 DeepSeek Harness 是这个社区维护的 Android WebView App 的显示名称。它直接打开插件提供的已认证 HTTPS 页面，不打包另一套 DSH 前端；App 与手机浏览器获得相同的 DSH 功能，以及电脑端配置的移动页面定制。
 
 当前正式 App 为 **0.6.5**；构建号为 81。npm 插件与 Android App 独立编号、独立更新；插件升级不代表需要重新安装 APK。此次改进见 [0.6.5 更新](#065-更新)。
 
-支持 Android 10 及以上系统。iOS 本地实验不属于已发布或受支持的客户端。
+支持 Android 10 及以上系统。iOS 客户端由独立的 Metasteer iOS 工程维护，不由本 Android 模块构建。
 
 ## 安装与配对
 
@@ -128,4 +130,4 @@ Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。正式发布沿�
 - App 0.6.4 的 Debug 构建在同一 WebView 中覆盖文档替换／刷新、拒绝旧选择、接收受控 PNG 字节并形成已解码草稿预览；还检查了暂停导航及 HTTP 204 后选择器的可用性。更早的检查覆盖模型菜单返回、旋转保留草稿／引用／图片、已知撤销、重新配对、图标选择与列表顺序，均未发送模型请求。
 - 这些观察不代表最终 0.6.5／构建 81 正式签名 APK 已完成真机验收，也不覆盖所有公网提供方、远程 60 秒期限、保留活动草稿的完整原生恢复、HyperOS／旧 WebView 或所有屏幕／手势组合。自签 FRP 尚无真实 VPS 加手机的端到端验收记录；权限授予不代表语音转写成功，进程终止后的状态恢复也不作保证。
 
-Apache-2.0 licensed. See [LICENSE](../../LICENSE).
+AGPL-3.0-only licensed. See [LICENSE](../../LICENSE).
