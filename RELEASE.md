@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.4**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.5**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.2.4-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.2.4-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.2.4-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.2.4-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.2.5-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.2.5-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.2.5-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.2.5-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,15 +22,15 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.2.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.2.4-macos.tar.gz
-cd dsh-yuyuan-m-0.2.4-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.2.5-macos.tar.gz
+cd dsh-yuyuan-m-0.2.5-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
 
-## 0.2.4 变更
+## 0.2.5 变更
 
 - **二维码真实分型**：不再只换颜色。普通款使用标准方形码点与方形取景框；二次元款使用圆点码点、圆角取景框与圆形中心；漫画款使用菱形码点、切角取景框与菱形中心。三款均保留 1:1:3:1:1 取景比例，132px 下经 Vision 逐款解码成功。
 - **白底彻底移除**：删除二维码容器 `::before` 的白色光晕底板与覆盖码点的风格角标，码点直接透明浮在深色面板上，不再出现白色方块。
@@ -104,7 +104,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.2.4/dsh-yuyuan-m-0.2.4-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.2.5/dsh-yuyuan-m-0.2.5-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

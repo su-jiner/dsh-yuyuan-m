@@ -16,6 +16,7 @@ export type DiagnosticReason =
   | 'lan-ready' | 'lan-off'
   | 'firewall-ready' | 'firewall-missing' | 'firewall-unknown'
   | 'remote-off' | 'remote-ready' | 'remote-origin-ready' | 'remote-rate-limited' | 'remote-fake-ip' | 'remote-unreachable'
+  | 'remote-frp-registered'
   | 'remote-needs-login' | 'remote-connecting' | 'remote-controller-error'
   | 'competing-remote-channel'
   | 'account-linked' | 'account-offline' | 'account-disconnected' | 'account-pending'
@@ -631,6 +632,17 @@ export async function collectConnectionDiagnostics(
         'Tailscale 地址被当前 VPN 或 DNS 代理接管，但 TLS 链路未建立。',
         '切换 VPN 节点或代理模式；仍失败时改用 cpolar。',
         facts,
+      ))
+    } else if (snapshot.remote.provider === 'frp') {
+      // `ready` for the self-hosted FRP transport means frps accepted and kept
+      // this installation's proxy registration. The local loopback probe can
+      // still time out on NAT hairpin, split-horizon DNS, or an HTTP relay that
+      // does not carry the entry port — the phone's path is unaffected. Report
+      // that distinction instead of turning a working channel into an error.
+      checks.push(check(
+        'remote', 'info', 'remote-frp-registered', '远程通道',
+        'frps 已接受当前 Host 的代理注册；本机回环复检未通过，手机可经公网地址直接连接。',
+        '若手机仍无法连接，检查 frps 的公网端口与安全组。', facts,
       ))
     } else {
       checks.push(check('remote', 'error', 'remote-unreachable', '远程通道', '提供方显示已就绪，但公共地址暂不可达。', '点击“重新连接”；仍失败时检查提供方状态。', facts))
