@@ -990,9 +990,13 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         }
       : undefined
     const accountView = await metasteerAccount.status().catch(() => undefined)
+    // A third-party index-injection listener can fail without breaking the app;
+    // diagnostics must still load instead of surfacing an opaque 500.
+    let indexInjections: ReturnType<typeof ctx.webServer.collectIndexInjections> | undefined
+    try { indexInjections = ctx.webServer.collectIndexInjections() } catch { indexInjections = undefined }
     return collectConnectionDiagnostics({
       dshVersion,
-      competingRemoteChannelBoot: hasCompetingRemoteChannelBoot(ctx.webServer.collectIndexInjections?.() ?? []),
+      ...(indexInjections === undefined ? {} : { competingRemoteChannelBoot: hasCompetingRemoteChannelBoot(indexInjections) }),
       lan: {
         configured: loaded.kind !== 'unconfigured' || preparedLanSetup !== undefined,
         running: lanController.isRunning(),

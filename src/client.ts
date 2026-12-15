@@ -1870,7 +1870,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   // One pairing secret backs both the visible QR and the copy buttons. Opening
   // a second secret would silently invalidate the QR a phone is already
   // scanning, which is exactly the "扫码后提示过期" failure users hit.
-  var activeLanPairing: { appKey: string; pairUrl: string; expiresAt: number; qrSvg: string } | undefined
+  var activeLanPairing: { appKey: string; pairUrl: string; expiresAt: number; qrSvg: string; qrStyles?: Record<string, string> } | undefined
   let localOrigin = ''
   let lanOrigin = ''
   let lanConfigured = true
@@ -2173,7 +2173,16 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       lanSetupConfigure.disabled = lanRestartRequired || lanSetupSelect.options.length === 0
     })
   })
-  const showQr = (svg: string, target: HTMLDivElement = qrBox): void => {
+  const readQrVariants = (value: unknown): Record<string, string> | undefined => {
+    if (typeof value !== 'object' || value === null) return undefined
+    const source = value as Record<string, unknown>
+    const variants: Record<string, string> = {}
+    for (const style of ['plain', 'anime', 'manga']) {
+      if (typeof source[style] === 'string' && source[style] !== '') variants[style] = source[style]
+    }
+    return Object.keys(variants).length === 0 ? undefined : variants
+  }
+  const showQr = (svg: string, target: HTMLDivElement = qrBox, variants?: Record<string, string>): void => {
     pairSecret.hidden = true
     target.replaceChildren()
     delete target.dataset.qrStyle
@@ -2187,13 +2196,14 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     // LAN and remote codes come from the gateway already in a light-mint ink so
     // they can float on the dark panel without a white plate. Strip any plate
     // the renderer still emits; account codes keep their dark ink on white.
-    const transparentSvg = svg
-      .replace(/fill="#ffffff"/giu, 'fill="none"')
-      .replace(/fill="#fff"/giu, 'fill="none"')
-      .replace(/fill="white"/giu, 'fill="none"')
     const qrStyles = ['plain', 'anime', 'manga'] as const
     const qrStyle = qrStyles[Math.floor(Math.random() * qrStyles.length)] ?? 'plain'
     target.dataset.qrStyle = qrStyle
+    const chosenSvg = variants?.[qrStyle] ?? svg
+    const transparentSvg = chosenSvg
+      .replace(/fill="#ffffff"/giu, 'fill="none"')
+      .replace(/fill="#fff"/giu, 'fill="none"')
+      .replace(/fill="white"/giu, 'fill="none"')
     const qrInk = qrStyle === 'anime' ? '#ffc7dc' : qrStyle === 'manga' ? '#f0dfb0' : '#8fe3b8'
     const renderedSvg = transparentSvg.replace(/#eef7f0/giu, qrInk)
     const image = element('img')
@@ -2231,14 +2241,16 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         status.textContent = t('keyGenerationFailed')
         return
       }
+      const qrStyles = readQrVariants(data.qrStyles)
       pairingExpiresAt = expiresAt
       activeLanPairing = {
         appKey: typeof data.appKey === 'string' ? data.appKey : '',
         pairUrl: typeof data.pairUrl === 'string' ? data.pairUrl : '',
         expiresAt,
         qrSvg: svg,
+        ...(qrStyles === undefined ? {} : { qrStyles }),
       }
-      showQr(svg)
+      showQr(svg, qrBox, qrStyles)
       status.textContent = ''
       window.setTimeout(() => loadDevices(true), 1_200)
     } catch (error) {
@@ -2302,9 +2314,10 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       const pairUrl = typeof data.pairUrl === 'string' ? data.pairUrl : ''
       const qrSvg = typeof data.qrSvg === 'string' ? data.qrSvg : ''
       const expiresAt = typeof data.expiresAt === 'number' && data.expiresAt > Date.now() ? data.expiresAt : Date.now() + 90_000
+      const qrStyles = readQrVariants(data.qrStyles)
       pairingExpiresAt = expiresAt
-      activeLanPairing = { appKey, pairUrl, expiresAt, qrSvg }
-      showQr(qrSvg)
+      activeLanPairing = { appKey, pairUrl, expiresAt, qrSvg, ...(qrStyles === undefined ? {} : { qrStyles }) }
+      showQr(qrSvg, qrBox, qrStyles)
       const value = target === 'key' ? appKey : pairUrl
       if (value === '') { status.textContent = t('keyGenerationFailed'); return }
       // navigator.clipboard is denied in the DSH desktop webview, so always go
@@ -2336,6 +2349,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         pairUrl: activeLanPairing.pairUrl,
         expiresAt: activeLanPairing.expiresAt,
         qrSvg: activeLanPairing.qrSvg,
+        ...(activeLanPairing.qrStyles === undefined ? {} : { qrStyles: activeLanPairing.qrStyles }),
       }).finally(() => { pair.disabled = !running; linkPair.disabled = !running })
       return
     }
@@ -3848,7 +3862,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const openRemotePairing = (): Promise<void> => controlRequestJson('/api/mobile-access/remote/pairing/open', { method: 'POST', body: '{}' }).then(async data => {
     const pairUrl = typeof data.pairUrl === 'string' ? data.pairUrl : ''
     const expiresAt = typeof data.expiresAt === 'number' && Number.isFinite(data.expiresAt) ? data.expiresAt : 0
-    showQr(typeof data.qrSvg === 'string' ? data.qrSvg : '', remoteQr)
+    showQr(typeof data.qrSvg === 'string' ? data.qrSvg : '', remoteQr, readQrVariants(data.qrStyles))
     if (pairUrl === '') { remoteStatus.textContent = t('keyGenerationFailed'); return }
     // QR and copy actions share the same one-time pairing window. Re-copying
     // cannot invalidate a QR that the phone may already be scanning.
@@ -6341,6 +6355,8 @@ export const CONTROL_V3_STYLES = `
 .dsh-mobile-control__qr[data-qr-style="manga"]{border:1px solid rgb(238 232 218 / 30%)!important;border-radius:8px!important;background:repeating-linear-gradient(45deg,rgb(255 255 255 / 3%) 0 1px,transparent 1px 7px)!important;box-shadow:none!important}
 .dsh-mobile-control__qr[data-qr-style="manga"] img{filter:contrast(1.12) drop-shadow(0 0 9px rgb(240 223 176 / 20%))}
 .dsh-mobile-control__qr[data-qr-style="manga"]::after{background:rgb(36 31 16 / 62%);color:#f0dfb0;content:"漫画"}
+/* The pairing code floats directly on the panel: no white plate, no badge covering modules. */
+.dsh-mobile-control__qr::before,.dsh-mobile-control__qr::after{display:none!important;content:none!important}
 
 .dsh-mobile-control__pair-note{order:3;margin:0;padding:0 2px;color:var(--mst-muted);font:400 10.5px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}
 .dsh-mobile-control__manage-row{display:none!important}

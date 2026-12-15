@@ -2,6 +2,14 @@
 
 完整发布说明与安装包见 [RELEASE.md](RELEASE.md) 和 [GitHub Releases](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 
+## 0.2.4
+
+- 配对二维码改为三套真实码点结构：普通方形、二次元圆点与圆角取景框、漫画菱形与切角取景框；132px 下三款均可被 Vision 解码。
+- 彻底移除二维码白色光晕底板与覆盖码点的风格角标，码点直接透明浮在面板上。
+- 修复第三方 `webserver/index-inject` 监听抛错导致诊断接口 500 / `internal_error` 的问题；诊断现在跳过该可选检查并正常返回报告。
+- 使用新二维码完成 iOS 模拟器局域网与自建 FRP 远程真实配对，设备历史时间实际更新；远程 `health` 与 `metadata` 均为 200。
+- `npm run typecheck` 通过；15 个测试文件 45 项通过，1 项 live 测试按环境跳过。
+
 ## 0.2.3
 
 - 移动访问面板改为 800×600 单栏控制台，移除三栏与多余按钮，配对卡压缩到 148px，二维码 132px。

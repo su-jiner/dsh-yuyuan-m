@@ -24,7 +24,7 @@ import { promisify } from 'node:util'
 import { createGzip, gzip } from 'node:zlib'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import Bonjour from 'bonjour-service'
-import * as QRCode from 'qrcode'
+import { styledQrVariants } from './qr-style.js'
 import {
   AccessController,
   AccessError,
@@ -3448,8 +3448,10 @@ export class MobileAccessGateway {
             const appPairUrl = pairUrl
             // The QR code is an enhancement; a failed render must not waste an opened window.
             let qrSvg = ''
+            let qrStyles: Record<string, string> | undefined
             try {
-              qrSvg = await QRCode.toString(appPairUrl, { type: 'svg', margin: 1, color: { dark: '#eef7f0', light: '#00000000' } })
+              qrStyles = styledQrVariants(appPairUrl)
+              qrSvg = qrStyles.plain ?? ''
             } catch {
               // keep qrSvg empty
             }
@@ -3459,6 +3461,7 @@ export class MobileAccessGateway {
               pairUrl,
               appPairUrl,
               qrSvg,
+              ...(qrStyles === undefined ? {} : { qrStyles }),
             }, false)
             return
           }
