@@ -9359,6 +9359,11 @@ export const CONTROL_V5_STYLES = `
 }
 
 
+/* The hidden attribute owns the panel's visibility. The class above sets display:flex, which
+   has higher specificity than the user agent's [hidden] rule; without this
+   guard the panel renders open on first paint and the close button looks dead. */
+#dsh-mobile-control-panel[hidden]{display:none!important}
+
 `;
 
 
