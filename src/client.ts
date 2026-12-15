@@ -22,6 +22,7 @@ import { pickBrowserFiles } from './browser-file-picker.js'
 import { createMobileAssetLoadReporter, ownsMobileCustomization, readMobileAssetText, type MobileAssetLoadFailure } from './mobile-custom-assets.js'
 import { EXTENSION_LIMITS, LEGACY_CUSTOM_ASSET_LIMIT } from './extension-limits.js'
 import { HOST_BRAND_DATA_URI } from './brand-asset.js'
+import { MASCOT_DATA_URI } from './mascot-asset.js'
 import { HOST_AVATAR_DATA_URIS } from './account-avatars.js'
 
 export { DIAGNOSTIC_REASON_MESSAGES, LOCALIZED_DIAGNOSTIC_COPY, MOBILE_CONTROL_MESSAGES } from './client-messages.js'
@@ -1713,7 +1714,15 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   }
   applyAccountAvatar(accountAvatarVariant)
   const accountView = element('div', 'dsh-mobile-control__view is-account is-stack'); accountView.hidden = true
-  accountView.append(accountSection, accountBenefits, accountFooter)
+  const accountCompanion = element('div', 'dsh-mobile-control__account-companion')
+  const accountCompanionArt = element('img', 'dsh-mobile-control__account-companion-art')
+  accountCompanionArt.src = MASCOT_DATA_URI; accountCompanionArt.alt = ''; accountCompanionArt.draggable = false; accountCompanionArt.decoding = 'async'
+  const accountCompanionCopy = element('div', 'dsh-mobile-control__account-companion-copy')
+  const accountCompanionTitle = element('strong'); accountCompanionTitle.textContent = '手机回到这台电脑'
+  const accountCompanionHint = element('span'); accountCompanionHint.textContent = '扫码登录后，账号会绑定当前工作区，不会把密钥留在手机上。'
+  accountCompanionCopy.append(accountCompanionTitle, accountCompanionHint)
+  accountCompanion.append(accountCompanionArt, accountCompanionCopy)
+  accountView.append(accountSection, accountBenefits, accountCompanion, accountFooter)
   const diagnosticsView = element('div', 'dsh-mobile-control__view is-diagnostics is-stack'); diagnosticsView.hidden = true
   const diagnosticsIntro = element('p', 'dsh-mobile-control__intro'); diagnosticsIntro.textContent = t('diagnosticsIntro')
   const diagnosticsSummary = element('section', 'dsh-mobile-control__diagnostic-summary is-idle'); diagnosticsSummary.setAttribute('aria-live', 'polite')
@@ -1822,9 +1831,11 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const remoteRailHint = element('p', 'dsh-mobile-control__remote-rail-hint'); remoteRailHint.textContent = '生成远程二维码后，用 App 扫码即可在外网连接。'
   remoteRailHead.append(remoteRailTitle, remoteRailHint)
   const remoteQrEmpty = element('div', 'dsh-mobile-control__remote-qr-empty')
+  const remoteQrEmptyArt = element('img', 'dsh-mobile-control__remote-qr-empty-art')
+  remoteQrEmptyArt.src = MASCOT_DATA_URI; remoteQrEmptyArt.alt = ''; remoteQrEmptyArt.draggable = false; remoteQrEmptyArt.decoding = 'async'
   const remoteQrEmptyTitle = element('strong', 'dsh-mobile-control__remote-qr-empty-title'); remoteQrEmptyTitle.textContent = '尚未生成二维码'
   const remoteQrEmptyHint = element('span', 'dsh-mobile-control__remote-qr-empty-hint'); remoteQrEmptyHint.textContent = '选择通道并保存配置，再生成一次性配对码。'
-  remoteQrEmpty.append(remoteQrEmptyTitle, remoteQrEmptyHint)
+  remoteQrEmpty.append(remoteQrEmptyArt, remoteQrEmptyTitle, remoteQrEmptyHint)
   const remoteSteps = element('div', 'dsh-mobile-control__pair-steps')
   const remoteStepsTitle = element('span', 'dsh-mobile-control__pair-steps-title'); remoteStepsTitle.textContent = '使用步骤'
   remoteSteps.append(remoteStepsTitle)
@@ -1881,12 +1892,19 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const sidebarFootLocal = element('span'); sidebarFootLocal.textContent = '局域网优先'
   const sidebarFootMark = element('span'); sidebarFootMark.textContent = 'DSH RELAY'
   sidebarFoot.append(sidebarFootLocal, sidebarFootMark)
+  const sidebarArt = element('div', 'dsh-mobile-control__sidebar-art')
+  const sidebarNote = element('span', 'dsh-mobile-control__sidebar-note'); sidebarNote.textContent = '我在这台电脑里'; sidebarNote.setAttribute('aria-hidden', 'true')
+  const sidebarMascot = element('img', 'dsh-mobile-control__sidebar-mascot')
+  sidebarMascot.src = MASCOT_DATA_URI; sidebarMascot.alt = ''; sidebarMascot.draggable = false; sidebarMascot.decoding = 'async'
+  sidebarArt.append(sidebarNote, sidebarMascot)
   const sidebar = element('aside', 'dsh-mobile-control__sidebar')
-  sidebar.append(sidebarLabel, topbar, sidebarFoot)
+  sidebar.append(sidebarLabel, topbar, sidebarArt, sidebarFoot)
   const workspace = element('div', 'dsh-mobile-control__workspace')
   workspace.append(releaseNotice, updateCard, extensionRecovery.section, lanView, remoteView, accountView, diagnosticsView)
+  const panelArt = element('img', 'dsh-mobile-control__panel-art')
+  panelArt.src = MASCOT_DATA_URI; panelArt.alt = ''; panelArt.draggable = false; panelArt.decoding = 'async'; panelArt.setAttribute('aria-hidden', 'true')
   const shell = element('div', 'dsh-mobile-control__shell')
-  shell.append(sidebar, workspace)
+  shell.append(sidebar, workspace, panelArt)
   panel.append(header, shell); root.append(panel)
   // DSH 的“解除卡顿”会重建插件客户端；旧实例可能没走 dispose，直接 append 会留下
   // 两个可交互的驭元面板（重复按钮、重复轮询）。挂载前先清掉同类的旧根节点。
@@ -8118,6 +8136,346 @@ export const CONTROL_V4_STYLES = `
 #dsh-mobile-control-panel .dsh-mobile-control__view[hidden]{display:none!important}
 `;
 
+export const CONTROL_V5_STYLES = `
+/* ============================================================
+   Yuyuan Control 0.3.1 — compact companion console.
+   The left rail is a real index, not an empty column: nav and
+   live state sit together, the Q companion owns the remaining
+   space. The work area stays typographic and quiet.
+   ============================================================ */
+
+#dsh-mobile-control-panel{
+  width:min(860px,calc(100vw - 28px))!important;
+  height:min(620px,calc(100vh - 28px))!important;
+  max-height:min(620px,calc(100vh - 28px))!important;
+  border-radius:16px!important;
+  background:#f2f0e8!important;
+  box-shadow:0 26px 72px rgb(18 21 15 / 26%),0 2px 7px rgb(18 21 15 / 8%)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__header{
+  height:58px!important;min-height:58px!important;
+  padding:0 18px!important;gap:10px!important;
+  background:#f8f6ef!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__brand-mark{
+  width:30px!important;height:30px!important;
+  overflow:hidden!important;border:1px solid #22261d!important;
+  border-radius:9px!important;background:#1b1f18!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__brand-image{
+  display:block!important;width:100%!important;height:100%!important;
+  object-fit:cover!important;object-position:center!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__brand-terminal{display:none!important}
+#dsh-mobile-control-panel .dsh-mobile-control__header-copy h2{font-size:15px!important;letter-spacing:-.025em!important}
+#dsh-mobile-control-panel .dsh-mobile-control__header-meta{font-size:7px!important;letter-spacing:.13em!important;margin-top:3px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-entry,
+#dsh-mobile-control-panel .dsh-mobile-control__close{height:27px!important;min-height:27px!important;border-radius:4px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-entry{font-size:10px!important;padding:0 9px!important}
+
+/* shell: compact rail, one quiet work surface */
+#dsh-mobile-control-panel .dsh-mobile-control__shell{
+  position:relative!important;
+  grid-template-columns:190px minmax(0,1fr)!important;
+  overflow:hidden!important;
+  background:#f2f0e8!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar{
+  position:relative!important;z-index:2!important;
+  padding:17px 11px 10px!important;
+  gap:0!important;
+  background:#ece9df!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-label{
+  margin:0 0 8px!important;padding:0 9px!important;
+  color:#8c9184!important;font-size:7.5px!important;letter-spacing:.16em!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__topbar{
+  flex:0 0 auto!important;gap:14px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__tab{
+  min-height:32px!important;gap:9px!important;padding:0 9px!important;
+  border-radius:4px!important;font-size:12px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__tab::before{
+  width:15px!important;font-size:7.5px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__tab.is-active{
+  background:#f8f6ef!important;
+  box-shadow:inset 2px 0 0 var(--mst-leaf)!important;
+}
+
+/* live state sits directly under the nav — no empty red gap */
+#dsh-mobile-control-panel .dsh-mobile-control__overview{
+  margin:8px 0 0!important;padding:11px 0 0!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-head{
+  margin:0 0 4px!important;padding:0 9px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-eyebrow{font-size:7px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-title{font-size:9.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-tile{padding:5px 9px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-label{font-size:9px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-value{font-size:10.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__overview-refresh{width:20px!important;height:20px!important;min-width:20px!important}
+
+/* the Q companion belongs to the rail, not to a floating card */
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-art{
+  position:relative!important;display:flex!important;
+  flex:1 1 auto!important;min-height:0!important;
+  align-items:flex-end!important;justify-content:center!important;
+  margin:4px -2px 0!important;padding:0 0 8px!important;overflow:hidden!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-art::before{
+  position:absolute!important;right:2px!important;bottom:-16px!important;left:2px!important;
+  height:118px!important;border-radius:50% 50% 0 0!important;
+  background:radial-gradient(ellipse at 50% 70%,rgb(227 236 227 / 75%) 0%,rgb(227 236 227 / 22%) 54%,transparent 74%)!important;
+  content:""!important;pointer-events:none!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-note{
+  position:absolute!important;top:2px!important;left:50%!important;z-index:2!important;
+  max-width:100%!important;padding:4px 8px!important;
+  border:1px solid #d5d1c3!important;border-radius:8px 8px 8px 2px!important;
+  background:#f8f6ef!important;color:#71776a!important;
+  font:400 9px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+  white-space:nowrap!important;transform:translateX(-50%)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-note::after{
+  position:absolute!important;bottom:-4px!important;left:22px!important;
+  width:7px!important;height:7px!important;
+  border-right:1px solid #d5d1c3!important;border-bottom:1px solid #d5d1c3!important;
+  background:#f8f6ef!important;content:""!important;transform:rotate(45deg)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-mascot{
+  position:relative!important;z-index:1!important;display:block!important;
+  width:168px!important;height:168px!important;max-width:100%!important;max-height:168px!important;
+  object-fit:contain!important;object-position:bottom center!important;
+  filter:drop-shadow(0 8px 16px rgb(28 44 32 / 9%))!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__sidebar-foot{
+  margin:5px 0 0!important;padding:8px 9px 0!important;font-size:7.5px!important;
+}
+
+/* work area: more measure, less decoration */
+#dsh-mobile-control-panel .dsh-mobile-control__workspace{
+  position:relative!important;z-index:1!important;
+  padding:20px 28px 18px!important;background:transparent!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__panel-art{
+  position:absolute!important;z-index:0!important;
+  right:-12px!important;bottom:-18px!important;width:292px!important;height:auto!important;
+  opacity:.055!important;pointer-events:none!important;user-select:none!important;
+  filter:saturate(.72)!important;
+  -webkit-mask-image:linear-gradient(to top,#000 0 52%,transparent 88%)!important;
+  mask-image:linear-gradient(to top,#000 0 52%,transparent 88%)!important;
+}
+#dsh-mobile-control-panel:has(.dsh-mobile-control__view.is-account:not([hidden])) .dsh-mobile-control__panel-art{opacity:0!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pane-head{margin:0 0 14px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pane-head::before{margin:0 0 6px!important;font-size:7.5px!important;letter-spacing:.15em!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pane-title,
+#dsh-mobile-control-panel .dsh-mobile-control__remote-title,
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostics-title,
+#dsh-mobile-control-panel .dsh-mobile-control__account-title{
+  font-size:26px!important;line-height:1.16!important;letter-spacing:-.04em!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__pane-hint{
+  max-width:50ch!important;margin:6px 0 0!important;font-size:11.5px!important;line-height:1.55!important;
+}
+
+/* LAN: the QR is a tool, not a poster */
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card{
+  grid-template-columns:minmax(0,1fr) 172px!important;
+  gap:0 24px!important;
+  padding:14px 0 11px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card-title{font-size:14.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card-hint{font-size:11px!important;margin-top:4px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__qr-hint{font-size:9.5px!important;margin-top:8px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__status{font-size:9.5px!important;margin-top:6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__actions{margin-top:11px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__primary{
+  min-width:174px!important;height:32px!important;min-height:32px!important;
+  padding:0 13px!important;font-size:10.5px!important;border-radius:5px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__qr,
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__qr{
+  width:164px!important;max-width:164px!important;min-height:164px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__qr img,
+#dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__qr img{
+  width:150px!important;height:150px!important;max-width:150px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__qr::before{opacity:.38!important;inset:3px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__lan-card{padding:10px 0 8px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__access{
+  grid-template-columns:70px minmax(0,1fr) 24px!important;gap:10px!important;padding:3px 0!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__access-label{font-size:9.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__access-link{font-size:11px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-section{padding:12px 0 0!important;gap:3px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-section .dsh-mobile-control__devices{column-gap:28px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-section .dsh-mobile-control__device{padding:6px 0!important;gap:7px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-section .dsh-mobile-control__device:nth-child(-n+2){padding-top:1px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-label{font-size:11.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-meta{font-size:9px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__device-section-title{font-size:8px!important}
+
+/* Remote: status gets its own line, so long errors never collide with the title */
+#dsh-mobile-control-panel .dsh-mobile-control__remote-top{
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-areas:"title" "intro" "status"!important;
+  gap:3px 0!important;align-items:start!important;
+  margin:0 0 13px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-top > .dsh-mobile-control__status{
+  grid-area:status!important;max-width:100%!important;
+  margin:5px 0 0!important;padding:0!important;
+  text-align:left!important;font-size:9.5px!important;line-height:1.5!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-top > .dsh-mobile-control__status::before{
+  display:inline-block!important;width:5px!important;height:5px!important;
+  margin:0 6px 1px 0!important;border-radius:50%!important;
+  background:var(--mst-amber)!important;content:""!important;vertical-align:middle!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-top > .dsh-mobile-control__status.is-running::before{background:var(--mst-leaf)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-top > .dsh-mobile-control__status.is-error::before{background:var(--mst-red)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-intro,
+#dsh-mobile-control-panel .dsh-mobile-control__view.is-remote .dsh-mobile-control__intro{font-size:11px!important;line-height:1.55!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero{
+  grid-template-columns:minmax(0,1fr) 164px!important;
+  gap:0 24px!important;padding:13px 0 12px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero-copy{min-height:164px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-rail-head{margin:0 0 8px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-rail-title{font-size:14px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-rail-hint{font-size:10px!important;margin-top:3px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero .dsh-mobile-control__actions{gap:6px!important;margin-top:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero .dsh-mobile-control__actions button{
+  min-height:31px!important;height:31px!important;padding:0 11px!important;font-size:10px!important;border-radius:5px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero .dsh-mobile-control__access{
+  margin-top:auto!important;padding-top:7px!important;
+  grid-template-columns:64px minmax(0,1fr) 24px!important;gap:9px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-hero-qr{min-height:164px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty{
+  width:164px!important;min-height:164px!important;
+  align-items:center!important;justify-content:flex-end!important;
+  gap:2px!important;padding:9px 10px 11px!important;
+  border:1px solid var(--mst-rule)!important;border-radius:7px!important;
+  background:color-mix(in srgb,var(--mst-card) 46%,transparent)!important;
+  text-align:center!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty-art{
+  display:block!important;width:72px!important;height:72px!important;
+  margin:0 auto 2px!important;object-fit:contain!important;
+  opacity:.9!important;filter:drop-shadow(0 4px 8px rgb(24 44 30 / 8%))!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty-title{font-size:10px!important;line-height:1.35!important;color:#4a5044!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty-hint{font-size:9px!important;line-height:1.45!important;max-width:18ch!important;color:#858a7d!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-channels{padding:12px 0 0!important}
+#dsh-mobile-control-panel .dsh-mobile-control__stage-header{margin:0 0 6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__provider-choices{column-gap:18px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__provider{
+  min-width:0!important;gap:1px!important;padding:7px 0 7px 8px!important;
+  border-bottom:1px solid rgb(217 213 199 / 62%)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__provider.is-selected{
+  padding-left:8px!important;background:color-mix(in srgb,var(--mst-leaf-soft) 58%,transparent)!important;
+  box-shadow:inset 2px 0 0 var(--mst-leaf)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__provider-top strong{font-size:10.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__provider-badge{font-size:7px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__provider-section{gap:0 5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__remote-settings{margin-top:12px!important;padding-top:12px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__self-hosted{margin-top:7px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__self-hosted-summary{padding:8px 0!important}
+
+/* Account: shorter measure, footer still anchors the page */
+#dsh-mobile-control-panel .dsh-mobile-control__account-card,
+#dsh-mobile-control-panel .dsh-mobile-control__account-benefits{max-width:600px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-head{padding:0 0 12px!important;gap:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-avatar{width:34px!important;height:34px!important;min-width:34px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-title{font-size:25px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-card{gap:11px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-intro{font-size:11px!important;line-height:1.6!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-form .dsh-mobile-control__primary{
+  min-width:158px!important;height:32px!important;min-height:32px!important;
+  padding:0 13px!important;font-size:10.5px!important;border-radius:5px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-benefits{margin-top:12px!important;padding-top:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-benefit{padding:7px 0!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-companion{
+  display:flex!important;width:100%!important;max-width:600px!important;
+  align-items:center!important;gap:12px!important;
+  margin:6px 0 0!important;padding:6px 0 0!important;
+  border-top:1px solid color-mix(in srgb,var(--mst-rule) 72%,transparent)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-companion-art{
+  display:block!important;width:72px!important;height:72px!important;
+  flex:none!important;object-fit:contain!important;
+  filter:drop-shadow(0 4px 8px rgb(24 44 30 / 7%))!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-companion-copy{
+  display:flex!important;min-width:0!important;max-width:280px!important;flex-direction:column!important;gap:2px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-companion-copy strong{
+  color:#3d4337!important;font:600 10px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-companion-copy span{
+  color:#858a7d!important;font:400 9px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-footer{padding-top:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-path-line{margin-top:6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-privacy{margin:6px 0 0!important;font-size:9px!important;line-height:1.45!important}
+
+/* Diagnostics: a clean check sheet */
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-summary{padding:11px 0!important;margin-bottom:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-toolbar{margin-bottom:11px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-run,
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-copy{height:31px!important;min-height:31px!important;border-radius:5px!important;font-size:10px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-check{padding:7px 0!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-check-header strong{font-size:10.5px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__diagnostic-check-body p{font-size:9.5px!important}
+
+@container (max-width:760px){
+  #dsh-mobile-control-panel .dsh-mobile-control__shell{grid-template-columns:1fr!important;grid-template-rows:auto minmax(0,1fr)!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__sidebar{display:block!important;padding:8px 16px 7px!important;border-right:0!important;border-bottom:1px solid var(--mst-rule)!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__sidebar-label,
+  #dsh-mobile-control-panel .dsh-mobile-control__sidebar-art,
+  #dsh-mobile-control-panel .dsh-mobile-control__sidebar-foot,
+  #dsh-mobile-control-panel .dsh-mobile-control__panel-art{display:none!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__topbar{display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__switcher{flex:1!important;flex-direction:row!important;gap:2px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__tab{width:auto!important;min-height:29px!important;padding:0 10px!important;font-size:11px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__topbar .dsh-mobile-control__tab::before{display:none!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__overview{display:none!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__workspace{padding:16px 18px 20px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-hero,
+  #dsh-mobile-control-panel .dsh-mobile-control__pair-card{grid-template-columns:minmax(0,1fr) 156px!important;gap:0 18px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-hero-qr,
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty,
+  #dsh-mobile-control-panel .dsh-mobile-control__qr,
+  #dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__qr{width:150px!important;max-width:150px!important;min-height:150px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__qr img,
+  #dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__qr img{width:136px!important;height:136px!important;max-width:136px!important}
+}
+@media (max-width:620px){
+  #dsh-mobile-control-panel{width:calc(100vw - 16px)!important;height:calc(100vh - 16px)!important;max-height:calc(100vh - 16px)!important;border-radius:10px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__header{height:54px!important;min-height:54px!important;padding:0 13px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__workspace{padding:14px 13px 18px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__pair-card,
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-hero{display:flex!important;flex-direction:column!important;gap:12px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__pair-card .dsh-mobile-control__qr,
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-hero-qr{order:2!important;align-self:flex-start!important;justify-self:start!important;margin-top:2px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty{width:150px!important;min-height:150px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__remote-qr-empty-art{width:62px!important;height:62px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__device-section .dsh-mobile-control__devices{grid-template-columns:1fr!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__device-section .dsh-mobile-control__device:nth-child(2){border-top:1px solid rgb(217 213 199 / 72%)!important;padding-top:6px!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__provider-choices{grid-template-columns:1fr!important}
+}
+`;
+
 
 /** Mount the desktop control or mobile feature enhancements. */
 export function apply(ctx: ClientContext): void {
@@ -8131,7 +8489,7 @@ export function apply(ctx: ClientContext): void {
     const desktopAdmin = isDesktopAdminSurface(location.hostname, location.search, window.__DSH_MOBILE_FRONTEND__, location.protocol)
     const gatewayCustomization = ownsMobileCustomization(document.querySelector('meta[name="dsh-mobile-gateway"][content="authenticated"]') !== null, window.__DSH_MOBILE_FRONTEND__)
     const style = element('style'); style.dataset.plugin = 'dsh-mobile'; style.textContent = desktopAdmin
-      ? CONTROL_STYLES + CONTROL_POLISH_STYLES + CONTROL_V3_STYLES + CONTROL_V4_STYLES
+      ? CONTROL_STYLES + CONTROL_POLISH_STYLES + CONTROL_V3_STYLES + CONTROL_V4_STYLES + CONTROL_V5_STYLES
       : NATIVE_MOBILE_STYLES
     style.textContent += CLIENT_MODULE_STYLES
     document.head.append(style)
