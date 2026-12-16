@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.0**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.1**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.3.0-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.3.0-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.3.0-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.3.0-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.3.1-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.3.1-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.3.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.3.1-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,21 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.3.0-macos.tar.gz
-cd dsh-yuyuan-m-0.3.0-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.3.1-macos.tar.gz
+cd dsh-yuyuan-m-0.3.1-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.3.1 变更
+
+- **生产端点内置**：Host 插件只内置 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端打包地址一致；不再内置 `127.0.0.1` / 局域网调试地址。
+- **服务端加密包**：随插件附带 macOS arm64、Linux amd64 两个服务端二进制的 AES-256-GCM 密文；`server list` / `verify` / `extract` / `run` 可直接校验、解包、运行。
+- **连接偏好**：`remote/status` 下发局域网优先与自动重连策略，iOS 在远程优先时先切公网、失败回退本地；关闭自动重连后看门狗停止自行重试。
+- **验收**：P2P relay 与 WebRTC DataChannel 真实往返 `200 {"ok":true}`；iOS 编译通过；插件测试 16 文件 50 项通过。
+- **部署前置**：生产域名当前未部署，DNS 仍为 `198.18.1.51`；必须先按 `Metasteer/deploy/README.md` 改 DNS 并启动服务端。
 
 ## 0.3.0 变更
 
@@ -114,7 +122,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.0/dsh-yuyuan-m-0.3.0-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.1/dsh-yuyuan-m-0.3.1-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

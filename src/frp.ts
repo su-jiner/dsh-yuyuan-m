@@ -158,6 +158,8 @@ export interface FrpControllerOptions {
   readonly verifyIntervalMs?: number
   readonly startTimeoutMs?: number
   readonly retryIntervalMs?: number
+  /** Persisted user preference; when false the channel stays failed until a manual reconnect. */
+  readonly autoReconnect?: () => boolean
 }
 
 function publicStatus(status: FrpStatus): FrpStatus {
@@ -514,6 +516,7 @@ export class FrpController implements RemoteProviderController {
   private scheduleRetry(code: string): void {
     if (this.retryTimer !== undefined || this.disposed || !this.enabled) return
     if (!FrpController.RETRYABLE_CODES.has(code)) return
+    if (this.options.autoReconnect?.() === false) return
     const delays = FrpController.RETRY_DELAYS_SECONDS
     const delay = delays[Math.min(this.retryAttempt, delays.length - 1)]!
     this.retryAttempt += 1

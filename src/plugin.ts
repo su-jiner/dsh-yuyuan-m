@@ -25,6 +25,27 @@ import { buildMobileGuide, type MobileGuideState } from './mobile-guide.js'
 import { createVpsUninstallScript, deployVps, fetchVpsHostKeys, parseVpsDeploymentInput, uninstallVps } from './vps-deploy.js'
 import { TaskEventHub, watchTaskCompletions } from './task-events.js'
 import { MetasteerAccountError, MetasteerAccountManager } from './metasteer-account.js'
+import {
+  importAccountCa,
+  listAccountCa,
+  probeAccountEndpoints,
+  removeAccountCa,
+  clearAccountProbeCache,
+} from './account-server.js'
+import { bundledAccountServerUrls } from './bundled-server.js'
+import { readConnectPolicy, writeConnectPolicy } from './connect-policy.js'
+
+/**
+ * 把账号视图补成可渲染的二维码：轮询和自动换码同样要带新的 qrSvg，
+ * 否则手机上的码会停在旧值，扫码后提示“授权码无效”。
+ */
+async function accountViewWithQr<T extends { status?: string; qrPayload?: string }>(view: T): Promise<T & { qrSvg?: string }> {
+  if (view.status !== 'pending' || typeof view.qrPayload !== 'string') return view
+  const qrSvg = await QRCode.toString(view.qrPayload, {
+    type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#101613', light: '#00000000' },
+  })
+  return { ...view, qrSvg }
+}
 import { DSH_MOBILE_VERSION } from './version.js'
 import * as QRCode from 'qrcode'
 import {
@@ -500,6 +521,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const upstreamLoginUrl = upstreamAuthenticatedUrl(ctx, template.upstreamOrigin)
   const instanceId = await stableInstanceId(loaded, template)
   const stateDirectory = dirname(template.stateFile)
+  let connectPolicy = await readConnectPolicy(stateDirectory)
   const logFile = await installMobileFileLogger(ctx, stateDirectory)
   const logger = ctx.logger('dsh-mobile')
   logger.info('logging initialized file=%s', logFile)
@@ -542,12 +564,17 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const p2pUpstreamAuthUrl = upstreamAuthenticatedUrl(ctx, new URL(p2pLocalOrigin))
   // 网关在账号管理器之后创建；这里用 getter，保证 P2P 帧到达时拿到当前真实监听端口。
   let p2pMobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
+  const metasteerAccountServerUrls = (): readonly string[] => {
+    const override = process.env.MST_SERVER_URL?.trim() ?? ''
+    return override === '' ? bundledAccountServerUrls() : [override]
+  }
   const metasteerAccount = new MetasteerAccountManager({
     stateFile: join(stateDirectory, 'metasteer-account.json'),
     instanceId: frpIdentity,
     version: DSH_MOBILE_VERSION,
     localOrigin: p2pLocalOrigin,
     mobileGateway: () => p2pMobileGateway?.(),
+    serverUrls: metasteerAccountServerUrls(),
     ...(p2pUpstreamAuthUrl === undefined ? {} : { upstreamAuthenticatedUrl: p2pUpstreamAuthUrl }),
   })
   try {
@@ -578,6 +605,8 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     const account = await metasteerAccount.status().catch(() => undefined)
     const frp = remoteControllers.frp.status()
     return {
+      // 手机端可读的连接偏好；缺字段的旧 App 会继续使用本地默认值。
+      connect: { preferLan: connectPolicy.preferLan, autoReconnect: connectPolicy.autoReconnect },
       ...(frp === undefined ? {} : {
         frp: {
           enabled: (frp as { enabled?: boolean }).enabled === true,
@@ -861,6 +890,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
        * Only this module knows where the ingress material lives, so the anchor is
        * read here from the ingress directory instead of being guessed downstream.
        */
+      autoReconnect: () => connectPolicy.autoReconnect,
       resolveDiscoveryTrustAnchor: settings => readFrpIngressTrustAnchor(settings, remoteDeviceFile, stateDirectory),
       maintainIngressCertificate: async (settings, gateway) => {
         await ensureFrpIngressCertificate(settings, remoteDeviceFile, Date.now(), gateway.config.instanceId, stateDirectory)
@@ -1162,11 +1192,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           return
         }
         if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/status` && request.method === 'GET') {
-          const account = await metasteerAccount.status()
-          const qrSvg = account.status === 'pending' && typeof account.qrPayload === 'string'
-            ? await QRCode.toString(account.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#101613', light: '#00000000' } })
-            : undefined
-          sendJson(response, 200, qrSvg === undefined ? account : { ...account, qrSvg }, false)
+          sendJson(response, 200, await accountViewWithQr(await metasteerAccount.status()), false)
           return
         }
         if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/start` && request.method === 'POST') {
@@ -1175,8 +1201,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           await readJsonObject(request, 4096)
           try {
             const started = await metasteerAccount.start()
-            const qrSvg = await QRCode.toString(started.qrPayload, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M', color: { dark: '#101613', light: '#00000000' } })
-            sendJson(response, 200, { ...started, qrSvg }, false)
+            sendJson(response, 200, await accountViewWithQr(started), false)
           } catch (error) {
             if (error instanceof MetasteerAccountError) throw new HttpError(error.status >= 400 && error.status <= 599 ? error.status : 400, error.code)
             throw error
@@ -1185,7 +1210,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         }
         if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/poll` && request.method === 'POST') {
           try {
-            sendJson(response, 200, await metasteerAccount.poll(), false)
+            sendJson(response, 200, await accountViewWithQr(await metasteerAccount.poll()), false)
           } catch (error) {
             if (error instanceof MetasteerAccountError) throw new HttpError(error.status >= 400 && error.status <= 599 ? error.status : 400, error.code)
             throw error
@@ -1200,6 +1225,60 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/logout` && request.method === 'POST') {
           await readJsonObject(request, 1024)
           sendJson(response, 200, await metasteerAccount.logout(), false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/server` && request.method === 'GET') {
+          const [probes, ca] = await Promise.all([
+            probeAccountEndpoints(stateDirectory, metasteerAccountServerUrls(), { force: true }),
+            listAccountCa(stateDirectory),
+          ])
+          sendJson(response, 200, {
+            endpoints: probes.map(probe => ({
+              url: probe.url,
+              phoneReachable: probe.phoneReachable,
+              reachable: probe.reachable,
+              ...(probe.latencyMs === undefined ? {} : { latencyMs: probe.latencyMs }),
+              ...(probe.detail === undefined ? {} : { detail: probe.detail }),
+              ...(probe.tlsTrusted === undefined ? {} : { tlsTrusted: probe.tlsTrusted }),
+            })),
+            ca: ca.map(entry => ({ id: entry.id, label: entry.label, fingerprint: entry.fingerprint, createdAt: entry.createdAt })),
+          }, false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/server/ca` && request.method === 'POST') {
+          const body = await readJsonObject(request, 32 * 1024)
+          if (typeof body.pem !== 'string') throw new HttpError(400, 'bad_request')
+          try {
+            const entry = await importAccountCa(stateDirectory, body.pem, typeof body.label === 'string' ? body.label : undefined)
+            clearAccountProbeCache()
+            sendJson(response, 200, { id: entry.id, label: entry.label, fingerprint: entry.fingerprint, createdAt: entry.createdAt }, false)
+          } catch (error) {
+            if (error instanceof Error && error.message === 'account_ca_invalid') throw new HttpError(400, 'account_ca_invalid')
+            throw error
+          }
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/metasteer/server/ca/remove` && request.method === 'POST') {
+          const body = await readJsonObject(request, 4096)
+          if (typeof body.id !== 'string') throw new HttpError(400, 'bad_request')
+          const removed = await removeAccountCa(stateDirectory, body.id)
+          clearAccountProbeCache()
+          sendJson(response, 200, { removed }, false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/connect/policy` && request.method === 'GET') {
+          sendJson(response, 200, connectPolicy, false)
+          return
+        }
+        if (target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/connect/policy` && request.method === 'POST') {
+          const body = await readJsonObject(request, 4096)
+          if (body.preferLan !== undefined && typeof body.preferLan !== 'boolean') throw new HttpError(400, 'bad_request')
+          if (body.autoReconnect !== undefined && typeof body.autoReconnect !== 'boolean') throw new HttpError(400, 'bad_request')
+          connectPolicy = await writeConnectPolicy(stateDirectory, {
+            ...(typeof body.preferLan === 'boolean' ? { preferLan: body.preferLan } : {}),
+            ...(typeof body.autoReconnect === 'boolean' ? { autoReconnect: body.autoReconnect } : {}),
+          })
+          sendJson(response, 200, connectPolicy, false)
           return
         }
         if (request.method === 'GET' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/control`) {

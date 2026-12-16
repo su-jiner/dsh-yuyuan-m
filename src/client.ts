@@ -1641,6 +1641,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   accountForm.append(accountStart)
   const accountActionLine = element('div', 'dsh-mobile-control__account-action-line')
   accountActionLine.append(accountStatus, accountForm)
+  // 账号服务健康条：二维码失效时用户先看到“服务端通不通”，而不是一串 Error。
+  const accountServerStrip = element('div', 'dsh-mobile-control__account-server')
+  accountServerStrip.setAttribute('role', 'status'); accountServerStrip.setAttribute('aria-live', 'polite')
+  const accountServerDot = element('span', 'dsh-mobile-control__account-server-dot'); accountServerDot.setAttribute('aria-hidden', 'true')
+  const accountServerName = element('span', 'dsh-mobile-control__account-server-name'); accountServerName.textContent = t('accountServerTitle')
+  const accountServerEndpoint = element('span', 'dsh-mobile-control__account-server-endpoint'); accountServerEndpoint.textContent = t('accountServerChecking')
+  const accountServerActions = element('div', 'dsh-mobile-control__account-server-actions')
+  const accountServerRetry = element('button', 'dsh-mobile-control__account-server-button'); accountServerRetry.type = 'button'; accountServerRetry.textContent = t('accountServerRetry')
+  const accountServerCaToggle = element('button', 'dsh-mobile-control__account-server-button'); accountServerCaToggle.type = 'button'; accountServerCaToggle.textContent = t('accountServerCaManage'); accountServerCaToggle.setAttribute('aria-expanded', 'false')
+  accountServerActions.append(accountServerRetry, accountServerCaToggle)
+  accountServerStrip.append(accountServerDot, accountServerName, accountServerEndpoint, accountServerActions)
+  const accountServerHint = element('p', 'dsh-mobile-control__account-server-hint'); accountServerHint.hidden = true
   const accountPairing = element('div', 'dsh-mobile-control__account-pairing'); accountPairing.hidden = true
   const accountQrFrame = element('div', 'dsh-mobile-control__account-qr-frame')
   const accountQr = element('div', 'dsh-mobile-control__qr dsh-mobile-control__account-qr'); accountQr.hidden = true
@@ -1677,8 +1689,22 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const accountLogout = element('button', 'dsh-mobile-control__account-logout'); accountLogout.type = 'button'; accountLogout.textContent = t('accountLogout'); accountLogout.hidden = true
   accountProfileActions.append(accountRefresh, accountLogout)
   accountProfile.append(accountProfileHead, accountProfileNote, accountProfileActions)
+  const accountCaPanel = element('section', 'dsh-mobile-control__account-ca'); accountCaPanel.hidden = true
+  const accountCaTitle = element('h4', 'dsh-mobile-control__account-ca-title'); accountCaTitle.textContent = t('accountCaTitle')
+  const accountCaIntro = element('p', 'dsh-mobile-control__account-ca-intro'); accountCaIntro.textContent = t('accountCaIntro')
+  const accountCaInput = element('textarea', 'dsh-mobile-control__account-ca-input')
+  accountCaInput.rows = 4; accountCaInput.spellcheck = false; accountCaInput.placeholder = '-----BEGIN CERTIFICATE-----'
+  const accountCaRow = element('div', 'dsh-mobile-control__account-ca-row')
+  const accountCaFileLabel = element('label', 'dsh-mobile-control__account-server-button'); accountCaFileLabel.textContent = '选择 .pem'
+  const accountCaFile = element('input', 'dsh-mobile-control__account-ca-file'); accountCaFile.type = 'file'; accountCaFile.accept = '.pem,.crt,.cer,text/plain'
+  accountCaFileLabel.append(accountCaFile)
+  const accountCaImport = element('button', 'dsh-mobile-control__primary dsh-mobile-control__account-ca-import'); accountCaImport.type = 'button'; accountCaImport.textContent = t('accountCaImport')
+  accountCaRow.append(accountCaFileLabel, accountCaImport)
+  const accountCaStatus = element('p', 'dsh-mobile-control__account-ca-status'); accountCaStatus.hidden = true; accountCaStatus.setAttribute('role', 'status')
+  const accountCaList = element('div', 'dsh-mobile-control__account-ca-list')
+  accountCaPanel.append(accountCaTitle, accountCaIntro, accountCaInput, accountCaRow, accountCaStatus, accountCaList)
   const accountCardBody = element('div', 'dsh-mobile-control__account-card-body')
-  accountCardBody.append(accountHeader, accountActionLine, accountPairing, accountProfile)
+  accountCardBody.append(accountHeader, accountServerStrip, accountServerHint, accountActionLine, accountPairing, accountProfile, accountCaPanel)
   accountSection.append(accountCardBody)
   const accountBenefits = element('section', 'dsh-mobile-control__account-benefits')
   for (const [iconName, titleText, detailText] of [
@@ -1902,7 +1928,78 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   const settingsConfigTitle = element('h3'); settingsConfigTitle.textContent = '连接参数'
   const settingsConfigIntro = element('p'); settingsConfigIntro.textContent = '保存后会自动重启当前通道；修改只影响本机。'
   settingsConfigHead.append(settingsConfigOverline, settingsConfigTitle, settingsConfigIntro)
-  settingsConfig.append(settingsConfigHead, providerSetupBody, remoteGuide)
+  // 连接策略：与通道选择同屏，但只占两行，保存即生效。
+  const policyCard = element('section', 'dsh-mobile-control__policy')
+  const policyHead = element('div', 'dsh-mobile-control__policy-head')
+  const policyCopy = element('div')
+  const policyTitle = element('h4'); policyTitle.textContent = t('connectPolicyTitle')
+  const policyIntro = element('p'); policyIntro.textContent = t('connectPolicyIntro')
+  policyCopy.append(policyTitle, policyIntro)
+  const policyBadge = element('span', 'dsh-mobile-control__policy-badge'); policyBadge.textContent = ''; policyBadge.hidden = true
+  policyHead.append(policyCopy, policyBadge)
+  const policyRows = element('div', 'dsh-mobile-control__policy-rows')
+  const policyState = { preferLan: true, autoReconnect: true }
+  const policyControls: Array<{ key: 'preferLan' | 'autoReconnect'; button: HTMLButtonElement }> = []
+  for (const [key, label, hint] of [
+    ['preferLan', t('connectPolicyPreferLan'), t('connectPolicyPreferLanHint')],
+    ['autoReconnect', t('connectPolicyAutoReconnect'), t('connectPolicyAutoReconnectHint')],
+  ] as const) {
+    const row = element('div', 'dsh-mobile-control__policy-row'); row.title = hint
+    const text = element('div', 'dsh-mobile-control__policy-copy')
+    const name = element('strong'); name.textContent = label
+    const detail = element('span'); detail.textContent = hint
+    text.append(name, detail)
+    const button = element('button', 'dsh-mobile-control__policy-switch'); button.type = 'button'
+    button.setAttribute('role', 'switch')
+    const knob = element('span', 'dsh-mobile-control__policy-knob')
+    button.append(knob)
+    policyControls.push({ key, button })
+    row.append(text, button)
+    policyRows.append(row)
+  }
+  policyCard.append(policyHead, policyRows)
+  settingsConfig.append(policyCard, settingsConfigHead, providerSetupBody, remoteGuide)
+  let policySaveTimer: number | undefined
+  const paintPolicy = (): void => {
+    for (const control of policyControls) {
+      const on = policyState[control.key]
+      control.button.classList.toggle('is-on', on)
+      control.button.setAttribute('aria-checked', String(on))
+    }
+  }
+  const flashPolicyBadge = (): void => {
+    policyBadge.hidden = false
+    policyBadge.textContent = t('connectPolicySaved')
+    if (policySaveTimer !== undefined) window.clearTimeout(policySaveTimer)
+    policySaveTimer = window.setTimeout(() => { policyBadge.hidden = true }, 1600)
+  }
+  const savePolicy = (): void => {
+    void controlRequestJson('/api/mobile-access/connect/policy', {
+      method: 'POST',
+      body: JSON.stringify({ preferLan: policyState.preferLan, autoReconnect: policyState.autoReconnect }),
+    }).then(data => {
+      if (typeof data.preferLan === 'boolean') policyState.preferLan = data.preferLan
+      if (typeof data.autoReconnect === 'boolean') policyState.autoReconnect = data.autoReconnect
+      paintPolicy()
+      flashPolicyBadge()
+    }, () => { /* keep the optimistic state; the next open re-reads the file */ })
+  }
+  const loadPolicy = (): void => {
+    void controlRequestJson('/api/mobile-access/connect/policy').then(data => {
+      if (typeof data.preferLan === 'boolean') policyState.preferLan = data.preferLan
+      if (typeof data.autoReconnect === 'boolean') policyState.autoReconnect = data.autoReconnect
+      paintPolicy()
+    }, () => {})
+  }
+  for (const control of policyControls) {
+    control.button.addEventListener('click', () => {
+      policyState[control.key] = !policyState[control.key]
+      paintPolicy()
+      savePolicy()
+    })
+  }
+  paintPolicy()
+  loadPolicy()
   settingsBody.append(settingsChannels, settingsConfig)
   const remoteSettings = element('section', 'dsh-mobile-control__remote-settings')
   remoteSettings.id = 'dsh-mobile-remote-settings'; remoteSettings.hidden = true
@@ -1983,6 +2080,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   let accountPollTimer: number | undefined
   let accountCountdownTimer: number | undefined
   let accountCurrentCode = ''
+  let accountQrPayload = ''
   let accountApprovalUrl = ''
   let accountExpiresAt = 0
   let accountViewStatus: 'disconnected' | 'pending' | 'connected' | 'expired' = 'disconnected'
@@ -4230,6 +4328,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   void controlRequestJson('/api/mobile-access/lan/control').then(render, error => { status.textContent = t('requestFailed', { error: String(error) }) })
   loadRemote()
   loadAccountStatus()
+  loadAccountServer()
   const clearAccountPoll = (): void => {
     if (accountPollTimer !== undefined) window.clearInterval(accountPollTimer)
     accountPollTimer = undefined
@@ -4246,7 +4345,8 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const remaining = Math.max(0, accountExpiresAt - Date.now())
     const minutes = Math.floor(remaining / 60_000)
     const seconds = Math.floor((remaining % 60_000) / 1000)
-    accountExpiry.textContent = t('accountExpiresIn', { time: `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}` })
+    const stamp = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+    accountExpiry.textContent = `${t('accountExpiresIn', { time: stamp })} · ${t('accountAutoRenew')}`
     accountExpiry.classList.toggle('is-expiring', remaining <= 60_000)
   }
   const startAccountCountdown = (): void => {
@@ -4254,12 +4354,138 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     updateAccountExpiry()
     accountCountdownTimer = window.setInterval(updateAccountExpiry, 1_000)
   }
-  const accountFailure = (error: unknown): string => t('accountFailed', { error: String(error) })
+  // ---- 账号服务健康与自定义 CA（后端：/metasteer/server*） ----
+  type AccountServerProbe = { url: string; phoneReachable?: boolean; reachable?: boolean; latencyMs?: number; detail?: string; tlsTrusted?: boolean }
+  type AccountCaEntry = { id: string; label: string; fingerprint: string; createdAt: string }
+  let accountServerProbes: AccountServerProbe[] = []
+  let accountServerCaEntries: AccountCaEntry[] = []
+  const serverHost = (raw: string): string => {
+    try { return new URL(raw).host } catch { return raw }
+  }
+  const renderAccountServerStrip = (): void => {
+    const probe = accountServerProbes.find(entry => entry.reachable === true) ?? accountServerProbes[0]
+    accountServerStrip.classList.remove('is-ok', 'is-warn', 'is-bad')
+    accountServerHint.hidden = true
+    accountServerHint.textContent = ''
+    if (probe === undefined) {
+      accountServerStrip.classList.add('is-bad')
+      accountServerEndpoint.textContent = t('accountServerUnreachable')
+      accountServerHint.hidden = false
+      accountServerHint.textContent = t('accountServerDeployHint')
+      return
+    }
+    if (probe.reachable !== true) {
+      accountServerStrip.classList.add('is-bad')
+      accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${probe.tlsTrusted === false ? t('accountServerTls') : t('accountServerUnreachable')}`
+      accountServerHint.hidden = false
+      accountServerHint.textContent = probe.tlsTrusted === false ? t('accountCaIntro') : t('accountServerDeployHint')
+      return
+    }
+    if (probe.phoneReachable === false) {
+      accountServerStrip.classList.add('is-warn')
+      accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${t('accountServerLocalOnly')}`
+      return
+    }
+    accountServerStrip.classList.add('is-ok')
+    accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${t('accountServerReachable', { ms: String(probe.latencyMs ?? 0) })}`
+  }
+  const renderAccountCaList = (): void => {
+    accountCaList.replaceChildren()
+    if (accountServerCaEntries.length === 0) {
+      const empty = element('p', 'dsh-mobile-control__account-ca-empty'); empty.textContent = t('accountCaEmpty')
+      accountCaList.append(empty)
+      return
+    }
+    for (const entry of accountServerCaEntries) {
+      const row = element('div', 'dsh-mobile-control__account-ca-item')
+      const copy = element('div', 'dsh-mobile-control__account-ca-item-copy')
+      const label = element('strong'); label.textContent = entry.label
+      const fingerprint = element('code'); fingerprint.textContent = entry.fingerprint.replace(/(.{2})/g, '$1 ').trim().toUpperCase()
+      copy.append(label, fingerprint)
+      const remove = element('button', 'dsh-mobile-control__account-server-button'); remove.type = 'button'; remove.textContent = t('accountCaRemove')
+      remove.addEventListener('click', () => {
+        remove.disabled = true
+        void controlRequestJson('/api/mobile-access/metasteer/server/ca/remove', { method: 'POST', body: JSON.stringify({ id: entry.id }) }).then(() => loadAccountServer(), error => {
+          remove.disabled = false
+          accountCaStatus.hidden = false
+          accountCaStatus.textContent = t('requestFailed', { error: String(error) })
+        })
+      })
+      row.append(copy, remove)
+      accountCaList.append(row)
+    }
+  }
+  function loadAccountServer(): void {
+    accountServerStrip.classList.remove('is-ok', 'is-warn', 'is-bad')
+    void controlRequestJson('/api/mobile-access/metasteer/server').then(data => {
+      accountServerProbes = Array.isArray(data.endpoints) ? data.endpoints as AccountServerProbe[] : []
+      accountServerCaEntries = Array.isArray(data.ca) ? data.ca as AccountCaEntry[] : []
+      renderAccountServerStrip()
+      renderAccountCaList()
+    }, error => {
+      accountServerProbes = []
+      renderAccountServerStrip()
+      accountServerHint.hidden = false
+      accountServerHint.textContent = t('requestFailed', { error: String(error) })
+    })
+  }
+  accountServerRetry.addEventListener('click', () => { accountServerRetry.disabled = true; loadAccountServer(); window.setTimeout(() => { accountServerRetry.disabled = false }, 1200) })
+  accountServerCaToggle.addEventListener('click', () => {
+    accountCaPanel.hidden = !accountCaPanel.hidden
+    accountServerCaToggle.setAttribute('aria-expanded', String(!accountCaPanel.hidden))
+    if (!accountCaPanel.hidden) accountCaInput.focus()
+  })
+  accountCaFile.addEventListener('change', () => {
+    const file = accountCaFile.files?.[0]
+    if (file === undefined) return
+    void file.text().then(text => { accountCaInput.value = text })
+  })
+  accountCaImport.addEventListener('click', () => {
+    const pem = accountCaInput.value.trim()
+    if (pem === '') { accountCaStatus.hidden = false; accountCaStatus.textContent = t('accountCaInvalid'); return }
+    accountCaImport.disabled = true
+    accountCaStatus.hidden = true
+    void controlRequestJson('/api/mobile-access/metasteer/server/ca', { method: 'POST', body: JSON.stringify({ pem, label: 'account-ca' }) }).then(() => {
+      accountCaInput.value = ''
+      accountCaStatus.hidden = false
+      accountCaStatus.textContent = t('accountCaImported')
+      loadAccountServer()
+    }, error => {
+      accountCaStatus.hidden = false
+      accountCaStatus.textContent = String(error).includes('account_ca_invalid') ? t('accountCaInvalid') : t('requestFailed', { error: String(error) })
+    }).finally(() => { accountCaImport.disabled = false })
+  })
+  const accountFailure = (error: unknown): string => {
+    const raw = String(error)
+    if (raw.includes('network_error')) return t('accountFailed', { error: t('accountServerUnreachable') })
+    if (raw.includes('tls_untrusted')) return t('accountFailed', { error: t('accountServerTls') })
+    return t('accountFailed', { error: raw })
+  }
   const renderAccount = (data: Record<string, unknown>): void => {
     const rawStatus = typeof data.status === 'string' ? data.status : 'disconnected'
     const status: 'disconnected' | 'pending' | 'connected' | 'expired' = rawStatus === 'pending' || rawStatus === 'connected' || rawStatus === 'expired' ? rawStatus : 'disconnected'
     accountViewStatus = status
     accountPending = status === 'pending'
+    const viewServer = typeof data.server === 'object' && data.server !== null ? data.server as { url?: string; phoneReachable?: boolean } : undefined
+    const transient = data.warning === 'network_transient'
+    // 掉线时探测失败会留下红色状态条；服务恢复后的第一次成功轮询要把它刷新回来。
+    if (transient || (status === 'pending' && accountServerStrip.classList.contains('is-bad'))) loadAccountServer()
+    if (!transient && viewServer?.url !== undefined && viewServer.url !== '') {
+      const probeLatency = accountServerProbes.find(entry => entry.url === viewServer.url)?.latencyMs
+      accountServerProbes = [{
+        url: viewServer.url,
+        reachable: true,
+        ...(viewServer.phoneReachable === undefined ? {} : { phoneReachable: viewServer.phoneReachable }),
+        ...(probeLatency === undefined ? {} : { latencyMs: probeLatency }),
+      }]
+      if (data.warning === 'server_local_only') {
+        accountServerStrip.classList.remove('is-ok', 'is-bad')
+        accountServerStrip.classList.add('is-warn')
+        accountServerEndpoint.textContent = `${serverHost(viewServer.url)} · ${t('accountServerLocalOnly')}`
+      } else if (!accountServerStrip.classList.contains('is-bad')) {
+        renderAccountServerStrip()
+      }
+    }
     if (status === 'connected') { clearAccountPoll(); clearAccountCountdown() }
     accountHeader.hidden = status === 'connected'
     accountStart.hidden = status === 'connected'
@@ -4267,6 +4493,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     accountStart.disabled = accountBusy || accountPending
     accountStart.textContent = status === 'expired' || status === 'pending' ? t('accountRestart') : t('accountStart')
     accountForm.hidden = status === 'connected' || status === 'pending'
+    accountActionLine.hidden = status === 'connected' || status === 'pending'
     accountPairing.hidden = status !== 'pending'
     accountProfile.hidden = status !== 'connected'
     accountProfileNote.hidden = true
@@ -4315,10 +4542,15 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       accountCopyCode.disabled = code === ''
       accountOpenApproval.hidden = approvalUrl === ''
       if (approvalUrl !== '') accountOpenApproval.href = approvalUrl
-      accountStatus.hidden = true
-      accountStatus.textContent = t('accountPending')
+      accountStatus.hidden = !transient
+      accountStatus.textContent = transient ? t('accountNetworkTransient') : t('accountPending')
       const qrSvg = typeof data.qrSvg === 'string' ? data.qrSvg : ''
-      if (qrSvg !== '') showQr(qrSvg, accountQr)
+      const qrPayload = typeof data.qrPayload === 'string' ? data.qrPayload : ''
+      // 轮询每 3 秒回来一次；同一个码不要重绘，否则二维码会一直闪。
+      if (qrSvg !== '' && qrPayload !== accountQrPayload) {
+        accountQrPayload = qrPayload
+        showQr(qrSvg, accountQr)
+      }
       accountExpiry.hidden = false
       startAccountCountdown()
       overviewAccountValue.textContent = t('overviewPending')
@@ -4330,6 +4562,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       clearAccountPoll()
       clearAccountCountdown()
       accountPending = false
+      accountQrPayload = ''
       accountQr.hidden = true
       accountExpiry.hidden = true
       accountCodeValue.textContent = '—'
@@ -4345,17 +4578,15 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     clearAccountPoll()
     clearAccountCountdown()
     accountPending = false
+    accountQrPayload = ''
     accountQr.hidden = true
     accountExpiry.hidden = true
     accountCodeValue.textContent = '—'
     accountCopyCode.disabled = true
     accountOpenApproval.hidden = true
     accountStart.textContent = t('accountStart')
-    accountStatus.hidden = true
-    accountStatus.textContent = typeof data.error === 'string' ? accountFailure(data.error) : ''
-    if (typeof data.error === 'string' && data.error !== '') {
-      accountStatus.hidden = false
-    }
+    accountStatus.hidden = false
+    accountStatus.textContent = typeof data.error === 'string' && data.error !== '' ? accountFailure(data.error) : t('accountIdleHint')
     overviewAccountValue.textContent = t('overviewNoAccount')
     overviewAccountMeta.textContent = t('overviewAccountHint')
   }
@@ -4377,12 +4608,12 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     void controlRequestJson('/api/mobile-access/metasteer/poll', { method: 'POST', body: '{}' }).then(data => {
       const view = data as Record<string, unknown>
       renderAccount(view)
-      if (view.status === 'pending') accountStatus.textContent = t('accountPolling')
+      if (view.status === 'pending' && view.warning !== 'network_transient') accountStatus.textContent = t('accountPolling')
     }, error => {
-      accountPending = false
-      clearAccountPoll()
+      // 网络抖动不该终止扫码：保留二维码与轮询，等服务端恢复后继续。
       accountStatus.hidden = false
-      accountStatus.textContent = accountFailure(error)
+      accountStatus.textContent = t('accountNetworkTransient')
+      loadAccountServer()
     })
   }
   function startAccountPolling(): void {
@@ -4395,6 +4626,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     accountStatus.hidden = false
     accountStatus.textContent = t('accountPolling')
     if (accountQr.querySelector('img') !== null) accountQr.replaceChildren()
+    accountQrPayload = ''
     accountQr.hidden = true
     void controlRequestJson('/api/mobile-access/metasteer/start', {
       method: 'POST', body: '{}',
@@ -8113,6 +8345,7 @@ export const CONTROL_V4_STYLES = `
   flex-direction:column!important;
   gap:10px!important;
 }
+#dsh-mobile-control-panel .dsh-mobile-control__account-benefits{display:none!important}
 #dsh-mobile-control-panel .dsh-mobile-control__account-companion{
   display:flex!important;
   width:100%!important;
@@ -8164,6 +8397,7 @@ export const CONTROL_V4_STYLES = `
 #dsh-mobile-control-panel .dsh-mobile-control__account-connection-badge{
   padding:2px 5px!important;border-radius:3px!important;font-size:7.5px!important;
 }
+#dsh-mobile-control-panel .dsh-mobile-control__account-action-line[hidden]{display:none!important}
 #dsh-mobile-control-panel .dsh-mobile-control__account-action-line{
   display:flex!important;
   min-height:38px!important;
@@ -8816,6 +9050,7 @@ export const CONTROL_V5_STYLES = `
 /* A quiet character watermark fills the lower account field without becoming a second hero. */
 #dsh-mobile-control-panel .dsh-mobile-control__view.is-account{position:relative!important}
 #dsh-mobile-control-panel .dsh-mobile-control__account-watermark{
+  display:none!important;
   position:absolute!important;right:26px!important;bottom:10px!important;
   width:128px!important;height:156px!important;object-fit:contain!important;object-position:center bottom!important;
   opacity:.075!important;pointer-events:none!important;filter:grayscale(.18)!important;z-index:0!important;
@@ -8853,6 +9088,7 @@ export const CONTROL_V5_STYLES = `
   display:none!important;
 }
 #dsh-mobile-control-panel .dsh-mobile-control__settings-mascot{
+  display:none!important;
   position:absolute!important;
   top:6px!important;
   right:2px!important;
@@ -8869,8 +9105,8 @@ export const CONTROL_V5_STYLES = `
   display:flex!important;
   align-items:flex-end!important;
   justify-content:space-between!important;
-  gap:20px!important;
-  padding:4px 2px 12px!important;
+  gap:16px!important;
+  padding:2px 2px 10px!important;
   border-bottom:1px solid #ded9ca!important;
 }
 #dsh-mobile-control-panel .dsh-mobile-control__settings-hero-main{min-width:0!important}
@@ -8883,7 +9119,7 @@ export const CONTROL_V5_STYLES = `
 #dsh-mobile-control-panel .dsh-mobile-control__settings-hero h3{
   margin:0!important;
   color:#181b16!important;
-  font:650 21px/1.1 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+  font:650 19px/1.15 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
   letter-spacing:-.02em!important;
 }
 #dsh-mobile-control-panel .dsh-mobile-control__settings-hero-main > p:last-child{
@@ -8956,7 +9192,7 @@ export const CONTROL_V5_STYLES = `
   grid-column:1/-1!important;
   display:flex!important;
   flex-direction:column!important;
-  gap:6px!important;
+  gap:5px!important;
   margin-top:10px!important;
 }
 #dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider{
@@ -9095,7 +9331,7 @@ export const CONTROL_V5_STYLES = `
 #dsh-mobile-control-panel .dsh-mobile-control__settings-config{
   max-height:none!important;
   overflow:visible!important;
-  padding:16px 18px 18px!important;
+  padding:12px 14px 14px!important;
   border:1px solid #ded9c9!important;
   border-radius:14px!important;
   background:#fffdf8!important;
@@ -9358,11 +9594,139 @@ export const CONTROL_V5_STYLES = `
   #dsh-mobile-control-panel .dsh-mobile-control__settings-mascot{opacity:.04!important;width:110px!important;height:110px!important}
 }
 
+/* Account-service health strip + certificate drawer. */
+#dsh-mobile-control-panel .dsh-mobile-control__account-server{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  flex-wrap:wrap!important;
+  min-height:34px!important;
+  padding:8px 0!important;
+  border-top:1px solid rgb(217 213 199 / 60%)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-dot{
+  width:6px!important;height:6px!important;flex:none!important;border-radius:50%!important;
+  background:#b3b7aa!important;box-shadow:0 0 0 3px rgb(179 183 170 / 14%)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server.is-ok .dsh-mobile-control__account-server-dot{background:#4f8b5e!important;box-shadow:0 0 0 3px rgb(79 139 94 / 14%)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server.is-warn .dsh-mobile-control__account-server-dot{background:#b07a2f!important;box-shadow:0 0 0 3px rgb(176 122 47 / 14%)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server.is-bad .dsh-mobile-control__account-server-dot{background:#b9553f!important;box-shadow:0 0 0 3px rgb(185 85 63 / 14%)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-name{
+  flex:none!important;color:#6c7263!important;
+  font:600 10px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+  letter-spacing:.02em!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-endpoint{
+  min-width:0!important;flex:1 1 160px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  color:#5f6557!important;font:400 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server.is-bad .dsh-mobile-control__account-server-endpoint{color:#9d4b39!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server.is-warn .dsh-mobile-control__account-server-endpoint{color:#8a631f!important;white-space:normal!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-actions{display:flex!important;flex:none!important;gap:6px!important;margin-left:auto!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  height:24px!important;padding:0 8px!important;border:1px solid var(--mst-rule)!important;border-radius:5px!important;
+  background:var(--mst-card)!important;color:#5c6355!important;cursor:pointer!important;
+  font:500 9.5px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+  white-space:nowrap!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-button:hover{border-color:#b9c2b2!important;background:#f7f8f1!important;color:#2f3a2c!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-button:disabled{opacity:.5!important;cursor:default!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-server-hint{
+  margin:-2px 0 0!important;padding:0 0 8px!important;color:#8a6a4a!important;
+  font:400 10px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca[hidden]{display:none!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca{
+  display:grid!important;gap:8px!important;margin-top:2px!important;padding:12px 0 2px!important;
+  border-top:1px dashed var(--mst-rule)!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-title{margin:0!important;color:#343b30!important;font:600 11.5px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-intro{margin:0!important;color:#828879!important;font:400 10px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-input{
+  width:100%!important;min-height:78px!important;padding:9px 10px!important;box-sizing:border-box!important;resize:vertical!important;
+  border:1px solid var(--mst-rule)!important;border-radius:7px!important;background:#fbfbf5!important;color:#3c4337!important;
+  font:400 9.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace!important;outline:none!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-input:focus{border-color:#9fb495!important;box-shadow:0 0 0 3px rgb(95 143 85 / 10%)!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-row{display:flex!important;align-items:center!important;gap:8px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-file{display:none!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-import{height:28px!important;min-height:28px!important;padding:0 12px!important;font-size:10px!important;border-radius:5px!important;margin-left:auto!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-status{margin:0!important;color:#4f755d!important;font:400 10px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-list{display:grid!important;gap:6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-empty{margin:0!important;color:#9aa08f!important;font:400 9.5px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-item{
+  display:flex!important;align-items:center!important;gap:10px!important;padding:7px 9px!important;
+  border:1px solid rgb(217 213 199 / 70%)!important;border-radius:6px!important;background:#fafaf3!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-item-copy{display:flex!important;min-width:0!important;flex:1!important;flex-direction:column!important;gap:2px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-item-copy strong{color:#3d4337!important;font:600 10px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__account-ca-item-copy code{
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;color:#8b9182!important;
+  font:400 8.5px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace!important;
+}
+
+/* Connection policy: one calm band above the parameter form. */
+#dsh-mobile-control-panel .dsh-mobile-control__policy{
+  display:flex!important;align-items:center!important;gap:18px!important;
+  margin:0 0 12px!important;padding:9px 0 11px!important;
+  border:0!important;border-bottom:1px solid rgb(217 213 199 / 60%)!important;border-radius:0!important;background:transparent!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-head{display:flex!important;flex-direction:column!important;gap:2px!important;flex:0 0 auto!important;min-width:0!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-head h4{margin:0!important;color:#2f362c!important;font:600 11.5px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-head p{margin:0!important;color:#939988!important;font:400 9px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-badge{
+  order:3!important;flex:none!important;padding:2px 6px!important;border-radius:4px!important;background:#e8f0e2!important;color:#4c6f45!important;
+  font:500 9px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-rows{display:flex!important;align-items:center!important;gap:16px!important;margin:0 0 0 auto!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-row{
+  display:flex!important;align-items:center!important;gap:7px!important;padding:0!important;border:0!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-copy{display:block!important;min-width:0!important;flex:none!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-copy strong{display:block!important;color:#404739!important;font:500 10px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif!important;white-space:nowrap!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-copy span{display:none!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-switch{
+  position:relative!important;display:inline-flex!important;align-items:center!important;flex:none!important;
+  width:30px!important;height:18px!important;padding:0!important;border:0!important;border-radius:9px!important;
+  background:#d6dacd!important;cursor:pointer!important;transition:background .16s ease!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-switch.is-on{background:#5f8f55!important}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-knob{
+  position:absolute!important;top:3px!important;left:3px!important;width:12px!important;height:12px!important;border-radius:50%!important;
+  background:#fff!important;box-shadow:0 1px 3px rgb(30 40 26 / 22%)!important;transition:transform .16s ease!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__policy-switch.is-on .dsh-mobile-control__policy-knob{transform:translateX(12px)!important}
+
+/* Compact two-column channel picker: smaller cards, no long single-file stack. */
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-choices{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider{
+  min-height:42px!important;padding:9px 11px!important;border-radius:9px!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-top{gap:6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-top strong{font-size:11px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-badge{font-size:8px!important;padding:1px 4px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__self-hosted{grid-column:1/-1!important}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__self-hosted[open] .dsh-mobile-control__self-hosted-body{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding-top:6px!important}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-description{
+  display:none!important;
+}
+#dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider[aria-pressed="true"] .dsh-mobile-control__provider-description{
+  display:block!important;margin-top:3px!important;font-size:9px!important;line-height:1.45!important;
+  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important;
+}
+@container (max-width:560px){
+  #dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__provider-choices{grid-template-columns:minmax(0,1fr)!important}
+  #dsh-mobile-control-panel .dsh-mobile-control__settings-channels .dsh-mobile-control__self-hosted[open] .dsh-mobile-control__self-hosted-body{grid-template-columns:minmax(0,1fr)!important}
+}
 
 /* The hidden attribute owns the panel's visibility. The class above sets display:flex, which
    has higher specificity than the user agent's [hidden] rule; without this
    guard the panel renders open on first paint and the close button looks dead. */
 #dsh-mobile-control-panel[hidden]{display:none!important}
+
 
 `;
 

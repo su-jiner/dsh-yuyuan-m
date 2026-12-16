@@ -2,6 +2,7 @@ import { X509Certificate } from "node:crypto";
 import z from "@deepseek-ai/schemastery";
 import { ChildProcessWithoutNullStreams } from "node:child_process";
 import { IncomingMessage } from "node:http";
+import { Agent } from "node:https";
 import { Readable } from "node:stream";
 import { Context, Service } from "@deepseek-ai/cordis";
 import { WebRoute } from "@deepseek-ai/dsh-host-webserver";
@@ -1924,6 +1925,8 @@ interface FrpControllerOptions {
   readonly verifyIntervalMs?: number;
   readonly startTimeoutMs?: number;
   readonly retryIntervalMs?: number;
+  /** Persisted user preference; when false the channel stays failed until a manual reconnect. */
+  readonly autoReconnect?: () => boolean;
 }
 /** Owns frpc, its generation-specific configuration, and the remote gateway. */
 export declare class FrpController implements RemoteProviderController {
@@ -2389,6 +2392,21 @@ export declare class CloudflaredController implements RemoteProviderController {
   private stopProcessAndGateway;
 }
 //#endregion
+//#region src/account-server.d.ts
+interface AccountEndpoint {
+  readonly url: string;
+  readonly host: string;
+  readonly loopback: boolean;
+  /** 手机在同一网络/公网能否打开该地址。 */
+  readonly phoneReachable: boolean;
+}
+interface AccountEndpointProbe extends AccountEndpoint {
+  readonly reachable: boolean;
+  readonly latencyMs?: number;
+  readonly tlsTrusted?: boolean;
+  readonly detail?: string;
+}
+//#endregion
 //#region src/metasteer-account.d.ts
 interface MetasteerAccountUser {
   readonly id: string;
@@ -2449,6 +2467,16 @@ interface MetasteerAccountView {
   readonly verificationUriComplete?: string;
   readonly qrPayload?: string;
   readonly expiresAt?: number;
+  readonly remainingMs?: number;
+  /** Active account-server endpoint and whether a phone can actually open the QR origin. */
+  readonly server?: {
+    readonly url: string;
+    readonly phoneReachable: boolean;
+    readonly tlsTrusted: boolean;
+    readonly latencyMs?: number;
+  };
+  /** Non-fatal condition the user should see (e.g. LAN-only server, transient network). */
+  readonly warning?: 'server_local_only' | 'network_transient';
   readonly error?: string;
 }
 export declare class MetasteerAccountError extends Error {
@@ -2468,6 +2496,7 @@ export declare class MetasteerAccountManager {
   private readonly platform;
   private readonly version;
   private readonly accountServerUrls;
+  private lastProbe;
   private readonly localOrigin;
   private readonly upstreamAuthenticatedUrl;
   private readonly mobileGateway;
@@ -2489,9 +2518,11 @@ export declare class MetasteerAccountManager {
   initialize(): Promise<void>;
   close(): Promise<void>;
   /** Begin a QR login. The endpoint comes only from the encrypted package. */
-  start(): Promise<MetasteerAccountStart>;
+  start(): Promise<MetasteerAccountView>;
   /** Poll after the phone approves. Returns pending until the code is approved. */
   poll(): Promise<MetasteerAccountView>;
+  /** Live endpoint reachability, used by the account page’s “服务端” strip. */
+  serverStatus(): Promise<readonly AccountEndpointProbe[]>;
   status(): Promise<MetasteerAccountView>;
   logout(): Promise<MetasteerAccountView>;
   /** Abandon a QR login locally. The one-time code still expires on the server. */

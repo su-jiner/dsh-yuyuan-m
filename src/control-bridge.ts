@@ -41,6 +41,11 @@ export interface ControlBridgeRemoteStatus {
     readonly errorCode?: string
   }
   readonly p2p?: unknown
+  /** Saved phone-side connection preference; missing means the legacy default (LAN first). */
+  readonly connect?: {
+    readonly preferLan?: boolean
+    readonly autoReconnect?: boolean
+  }
   /** LAN gateway state, so the app can offer “LAN first, remote as backup” truthfully. */
   readonly lan?: {
     readonly enabled: boolean
@@ -1282,6 +1287,10 @@ export function installControlBridge(
             ok: true,
             remoteReady,
             reason,
+            connect: {
+              preferLan: status?.connect?.preferLan !== false,
+              autoReconnect: status?.connect?.autoReconnect !== false,
+            },
             frp: frp === undefined
               ? { enabled: false, state: 'off' }
               : {

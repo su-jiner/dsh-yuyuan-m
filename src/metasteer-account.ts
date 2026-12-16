@@ -5,6 +5,14 @@
 // 设备授权采用 OAuth Device Grant 风格：Host 展示二维码，手机审批，
 // Host 轮询一次性兑换用户令牌与 Host 令牌，然后连接 Host WebSocket。
 // ==============================================================================
+import {
+  accountNetworkErrorCode,
+  accountRequest,
+  isTlsTrustError,
+  probeAccountEndpoints,
+  type AccountEndpointProbe,
+  type AccountRequestInit,
+} from './account-server.js'
 import { bundledAccountServerUrls } from './bundled-server.js'
 import { hostname } from 'node:os'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -78,6 +86,16 @@ export interface MetasteerAccountView {
   readonly verificationUriComplete?: string
   readonly qrPayload?: string
   readonly expiresAt?: number
+  readonly remainingMs?: number
+  /** Active account-server endpoint and whether a phone can actually open the QR origin. */
+  readonly server?: {
+    readonly url: string
+    readonly phoneReachable: boolean
+    readonly tlsTrusted: boolean
+    readonly latencyMs?: number
+  }
+  /** Non-fatal condition the user should see (e.g. LAN-only server, transient network). */
+  readonly warning?: 'server_local_only' | 'network_transient'
   readonly error?: string
 }
 
@@ -107,6 +125,8 @@ interface DeviceTokenResponse {
 
 interface PendingDevice {
   readonly serverUrl: string
+  readonly phoneReachable: boolean
+  readonly tlsTrusted: boolean
   readonly deviceCode: string
   readonly userCode: string
   readonly verificationUri: string
@@ -139,6 +159,7 @@ export class MetasteerAccountManager {
   private readonly platform: string
   private readonly version: string
   private readonly accountServerUrls: readonly string[]
+  private lastProbe: AccountEndpointProbe | undefined
 
   private readonly localOrigin: string | undefined
   private readonly upstreamAuthenticatedUrl: string | undefined
@@ -193,14 +214,17 @@ export class MetasteerAccountManager {
   }
 
   /** Begin a QR login. The endpoint comes only from the encrypted package. */
-  async start(): Promise<MetasteerAccountStart> {
+  async start(): Promise<MetasteerAccountView> {
+    const probes = await probeAccountEndpoints(this.stateFile, this.accountServerUrls, { force: true })
+    const candidates = [...probes.filter(probe => probe.reachable), ...probes.filter(probe => !probe.reachable)]
     let serverUrl: string | undefined
+    let chosen: AccountEndpointProbe | undefined
     let data: DeviceStartResponse | undefined
     let lastError: unknown
-    for (const candidate of this.accountServerUrls) {
+    for (const probe of candidates) {
       try {
-        const normalized = normalizeServerUrl(candidate)
-        data = await requestJSON<DeviceStartResponse>(normalized, '/api/v1/auth/device/start', {
+        const normalized = normalizeServerUrl(probe.url)
+        data = await requestJSON<DeviceStartResponse>(this.stateFile, normalized, '/api/v1/auth/device/start', {
           method: 'POST',
           body: JSON.stringify({
             clientName: 'DSH Host',
@@ -211,19 +235,28 @@ export class MetasteerAccountManager {
           }),
         })
         serverUrl = normalized
+        chosen = probe
         break
       } catch (error) {
         lastError = error
         if (error instanceof MetasteerAccountError && error.status >= 400 && error.status < 500) throw error
       }
     }
-    if (serverUrl === undefined || data === undefined) {
+    if (serverUrl === undefined || data === undefined || chosen === undefined) {
       if (lastError instanceof MetasteerAccountError) throw lastError
-      throw new MetasteerAccountError('network_error', '无法连接内置服务端', 0)
+      const first = probes[0]
+      throw new MetasteerAccountError(
+        'network_error',
+        first === undefined ? '没有配置账号服务端地址' : `无法连接账号服务端 ${first.url}`,
+        0,
+      )
     }
+    this.lastProbe = chosen
     const expiresAt = Date.now() + Math.max(60, data.expiresIn) * 1000
     this.pending = {
       serverUrl,
+      phoneReachable: chosen.phoneReachable,
+      tlsTrusted: chosen.tlsTrusted !== false,
       deviceCode: data.deviceCode,
       userCode: data.userCode,
       verificationUri: data.verificationUri,
@@ -232,15 +265,8 @@ export class MetasteerAccountManager {
       expiresAt,
       interval: Math.max(2, data.interval ?? 4),
     }
-    return {
-      serverUrl,
-      userCode: data.userCode,
-      verificationUri: data.verificationUri,
-      verificationUriComplete: data.verificationUriComplete,
-      qrPayload: this.pending.qrPayload,
-      expiresAt,
-      interval: this.pending.interval,
-    }
+    // 直接返回可用视图：二维码首帧就能显示，不必等第一次轮询。
+    return this.view('pending')
   }
 
   /** Poll after the phone approves. Returns pending until the code is approved. */
@@ -248,11 +274,18 @@ export class MetasteerAccountManager {
     const pending = this.pending
     if (pending === undefined) return this.view('disconnected')
     if (Date.now() >= pending.expiresAt) {
-      this.pending = undefined
-      return this.view('expired', '二维码已过期，请重新生成')
+      // The server code lives for ten minutes. Rotating automatically keeps the
+      // QR alive instead of dropping the user on a dead “expired” screen.
+      try {
+        await this.start()
+        return this.view('pending')
+      } catch {
+        this.pending = undefined
+        return this.view('expired', '二维码已过期，请重新生成')
+      }
     }
     try {
-      const data = await requestJSON<DeviceTokenResponse>(pending.serverUrl, '/api/v1/auth/device/token', {
+      const data = await requestJSON<DeviceTokenResponse>(this.stateFile, pending.serverUrl, '/api/v1/auth/device/token', {
         method: 'POST',
         body: JSON.stringify({ deviceCode: pending.deviceCode }),
       })
@@ -280,6 +313,9 @@ export class MetasteerAccountManager {
       if (error instanceof MetasteerAccountError && error.code === 'authorization_pending') {
         return this.view('pending')
       }
+      if (error instanceof MetasteerAccountError && error.code === 'slow_down') {
+        return this.view('pending')
+      }
       if (error instanceof MetasteerAccountError && error.code === 'access_denied') {
         this.pending = undefined
         return this.view('disconnected', '手机端拒绝了本次登录')
@@ -288,8 +324,22 @@ export class MetasteerAccountManager {
         this.pending = undefined
         return this.view('expired', '二维码已过期，请重新生成')
       }
+      // A Wi-Fi hiccup must not destroy a QR the user is about to scan: keep
+      // polling and surface a soft warning instead of throwing.
+      if (error instanceof MetasteerAccountError && (error.code === 'network_error' || isTlsTrustError(error))) {
+        return { ...this.view('pending'), warning: 'network_transient' }
+      }
       throw error
     }
+  }
+
+  /** Live endpoint reachability, used by the account page’s “服务端” strip. */
+  async serverStatus(): Promise<readonly AccountEndpointProbe[]> {
+    const probes = await probeAccountEndpoints(this.stateFile, this.accountServerUrls, { force: true })
+    if (this.pending !== undefined) {
+      this.lastProbe = probes.find(probe => probe.url === this.pending?.serverUrl) ?? this.lastProbe
+    }
+    return probes
   }
 
   async status(): Promise<MetasteerAccountView> {
@@ -308,7 +358,7 @@ export class MetasteerAccountManager {
     this.state = undefined
     await rm(this.stateFile, { force: true }).catch(() => undefined)
     if (state !== undefined) {
-      await requestJSON<unknown>(state.serverUrl, '/api/v1/auth/logout', {
+      await requestJSON<unknown>(this.stateFile, state.serverUrl, '/api/v1/auth/logout', {
         method: 'POST',
         body: JSON.stringify({ refreshToken: state.refreshToken }),
       }).catch(() => undefined)
@@ -324,7 +374,7 @@ export class MetasteerAccountManager {
     if (pending !== undefined) {
       // Best-effort: the QR must stop working immediately, but a transient
       // network failure must not trap the user in the pending screen.
-      await requestJSON<unknown>(pending.serverUrl, '/api/v1/auth/device/cancel', {
+      await requestJSON<unknown>(this.stateFile, pending.serverUrl, '/api/v1/auth/device/cancel', {
         method: 'POST',
         body: JSON.stringify({ deviceCode: pending.deviceCode }),
       }).catch(() => undefined)
@@ -347,6 +397,14 @@ export class MetasteerAccountManager {
           verificationUriComplete: pending.verificationUriComplete,
           qrPayload: pending.qrPayload,
           expiresAt: pending.expiresAt,
+          remainingMs: Math.max(0, pending.expiresAt - Date.now()),
+          server: {
+            url: pending.serverUrl,
+            phoneReachable: pending.phoneReachable,
+            tlsTrusted: pending.tlsTrusted,
+            ...(this.lastProbe?.latencyMs === undefined ? {} : { latencyMs: this.lastProbe.latencyMs }),
+          },
+          ...(pending.phoneReachable ? {} : { warning: 'server_local_only' as const }),
         }),
         ...(error === undefined ? {} : { error }),
       }
@@ -360,6 +418,7 @@ export class MetasteerAccountManager {
       connection: this.link?.stats() ?? { online: false, sessions: 0, relaySessions: 0 },
       ...(state.p2p === undefined ? {} : { p2p: state.p2p }),
       expiresAt: state.accessExpiresAt,
+      remainingMs: Math.max(0, state.accessExpiresAt - Date.now()),
       ...(error === undefined ? {} : { error }),
     }
   }
@@ -390,7 +449,7 @@ export class MetasteerAccountManager {
     if (this.refreshing !== undefined) return this.refreshing
     this.refreshing = (async () => {
       try {
-        const data = await requestJSON<DeviceTokenResponse>(state.serverUrl, '/api/v1/auth/refresh', {
+        const data = await requestJSON<DeviceTokenResponse>(this.stateFile, state.serverUrl, '/api/v1/auth/refresh', {
           method: 'POST',
           body: JSON.stringify({ refreshToken: state.refreshToken }),
         })
@@ -950,29 +1009,29 @@ function sanitizeResponseHeaders(headers: Headers): Record<string, string> {
   })
   return out
 }
-async function requestJSON<T>(serverUrl: string, path: string, init: RequestInit): Promise<T> {
+async function requestJSON<T>(stateFile: string, serverUrl: string, path: string, init: AccountRequestInit): Promise<T> {
   const url = serverUrl + path
-  let response: Response
+  let result
   try {
-    response = await fetch(url, {
-      ...init,
-      headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
-      signal: AbortSignal.timeout(20_000),
-    })
+    result = await accountRequest(stateFile, url, init)
   } catch (error) {
-    throw new MetasteerAccountError('network_error', `无法连接 ${serverUrl}`, 0)
+    if (isTlsTrustError(error)) {
+      throw new MetasteerAccountError('tls_untrusted', `账号服务端证书不受信任：${serverUrl}`, 0)
+    }
+    const code = accountNetworkErrorCode(error)
+    throw new MetasteerAccountError('network_error', `无法连接 ${serverUrl}（${code}）`, 0)
   }
   let payload: unknown
-  try { payload = await response.json() } catch { payload = undefined }
-  if (!response.ok) {
+  try { payload = JSON.parse(result.text) } catch { payload = undefined }
+  if (result.status < 200 || result.status >= 300) {
     const record = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {}
     const error = typeof record.error === 'object' && record.error !== null ? record.error as Record<string, unknown> : {}
     const code = typeof error.code === 'string' ? error.code : 'request_failed'
-    const message = typeof error.message === 'string' ? error.message : `请求失败（HTTP ${response.status}）`
-    throw new MetasteerAccountError(code, message, response.status)
+    const message = typeof error.message === 'string' ? error.message : `请求失败（HTTP ${result.status}）`
+    throw new MetasteerAccountError(code, message, result.status)
   }
   if (typeof payload !== 'object' || payload === null || (payload as Record<string, unknown>).ok !== true) {
-    throw new MetasteerAccountError('invalid_response', '服务端返回格式不正确', response.status)
+    throw new MetasteerAccountError('invalid_response', '服务端返回格式不正确', result.status)
   }
   return (payload as Record<string, unknown>).data as T
 }

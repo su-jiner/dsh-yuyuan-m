@@ -1,11 +1,20 @@
 #!/usr/bin/env node
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { preferredLanInterfaceNames, selectLanNetwork } from './managed-setup.js'
 import { prepareManagedLanSetup, removeWindowsFirewall } from './lan-setup.js'
 import { assertExtensionId } from './extensions.js'
 import { restrictPrivateFile } from './private-file.js'
+import {
+  bundledServerPlatforms,
+  bundledServerVersion,
+  currentServerPlatform,
+  defaultServerRuntimeDirectory,
+  extractBundledServer,
+  readBundledServerBinary,
+} from './server-binary.js'
 import { LEGACY_STATE_DIRECTORY } from './state-migration.js'
 
 interface SetupOptions {
@@ -153,6 +162,105 @@ async function extensionCommand(args: readonly string[]): Promise<void> {
   await createExtensionScaffold(join(dshHome(), 'yuyuan-host', 'extensions'), id, name)
 }
 
+interface ServerOptions {
+  readonly platform: string
+  readonly out?: string
+  readonly config?: string
+}
+
+function serverPlatform(value: string | undefined): string {
+  const platform = value ?? currentServerPlatform()
+  if (!bundledServerPlatforms().includes(platform)) {
+    throw new Error(`unsupported server platform: ${platform}; packaged: ${bundledServerPlatforms().join(', ')}`)
+  }
+  return platform
+}
+
+function parseServerOptions(args: readonly string[]): ServerOptions {
+  let platform: string | undefined
+  let out: string | undefined
+  let config: string | undefined
+  for (let index = 0; index < args.length; index += 1) {
+    const name = args[index]
+    const value = args[index + 1]
+    if (name === '--platform' && value !== undefined) { platform = value; index += 1; continue }
+    if (name === '--out' && value !== undefined) { out = value; index += 1; continue }
+    if (name === '--config' && value !== undefined) { config = value; index += 1; continue }
+    throw new Error(`unknown server option: ${name ?? ''}`)
+  }
+  return {
+    platform: serverPlatform(platform),
+    ...(out === undefined ? {} : { out }),
+    ...(config === undefined ? {} : { config }),
+  }
+}
+
+async function serverCommand(args: readonly string[]): Promise<void> {
+  const [subcommand = 'list', ...rest] = args
+  if (subcommand === 'list') {
+    const current = currentServerPlatform()
+    console.log(`server payload ${bundledServerVersion()} (${bundledServerPlatforms().length} platform(s))`)
+    for (const platform of bundledServerPlatforms()) {
+      console.log(`  ${platform}${platform === current ? '  ← this Host' : ''}`)
+    }
+    return
+  }
+  if (subcommand === 'verify') {
+    const options = parseServerOptions(rest)
+    const binary = await readBundledServerBinary(options.platform)
+    console.log(`verified ${options.platform}: ${binary.byteLength} bytes, SHA-256 OK`)
+    return
+  }
+  if (subcommand === 'extract') {
+    const options = parseServerOptions(rest)
+    const target = options.out === undefined
+      ? resolve(`metasteer-api-${options.platform}`)
+      : resolve(options.out)
+    const result = await extractBundledServer(options.platform, target)
+    console.log(`extracted ${result.platform} ${result.version}: ${result.path}`)
+    console.log(`size ${result.size}, sha256 ${result.sha256}`)
+    return
+  }
+  if (subcommand === 'run') {
+    const options = parseServerOptions(rest)
+    if (options.config === undefined) throw new Error('server run requires --config <metasteer.config.json>')
+    const config = resolve(options.config)
+    const info = await stat(config).catch(() => undefined)
+    if (info === undefined || !info.isFile()) throw new Error(`config file not found: ${config}`)
+    const runtime = defaultServerRuntimeDirectory(dshHome())
+    const result = await extractBundledServer(options.platform, join(runtime, `metasteer-api-${options.platform}`))
+    console.log(`starting embedded Metasteer server ${result.version} (${result.platform})`)
+    console.log(`config: ${config}`)
+    const child = spawn(result.path, [], {
+      cwd: resolve(config, '..'),
+      env: { ...process.env, CONFIG_FILE: config },
+      stdio: 'inherit',
+    })
+    let stopping = false
+    const stop = (signal: NodeJS.Signals): void => {
+      if (stopping) return
+      stopping = true
+      child.kill(signal)
+    }
+    const onSigint = (): void => stop('SIGINT')
+    const onSigterm = (): void => stop('SIGTERM')
+    process.on('SIGINT', onSigint)
+    process.on('SIGTERM', onSigterm)
+    const code = await new Promise<number>((resolveCode, reject) => {
+      child.once('error', reject)
+      child.once('close', (exitCode, signal) => {
+        if (signal !== null && exitCode === null) resolveCode(0)
+        else resolveCode(exitCode ?? 1)
+      })
+    })
+    process.off('SIGINT', onSigint)
+    process.off('SIGTERM', onSigterm)
+    if (code !== 0) process.exitCode = code
+    return
+  }
+  throw new Error(`unknown server command: ${subcommand}`)
+}
+
 async function purge(args: readonly string[]): Promise<void> {
   if (args.length !== 1 || args[0] !== '--yes') throw new Error('purge requires --yes')
   const home = dshHome()
@@ -168,6 +276,10 @@ function help(): void {
   console.log([
     'dsh-yuyuan-m setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
     'dsh-yuyuan-m extension create <id> [--name <name>]',
+    'dsh-yuyuan-m server list',
+    'dsh-yuyuan-m server verify [--platform linux-amd64]',
+    'dsh-yuyuan-m server extract [--platform linux-amd64] [--out ./metasteer-api]',
+    'dsh-yuyuan-m server run --platform linux-amd64 --config /path/data/metasteer.config.json',
     'dsh-yuyuan-m purge --yes',
     '',
     'Run through the DSH profile:',
@@ -184,6 +296,7 @@ async function main(): Promise<void> {
     }
     await setup(args)
   } else if (command === 'extension') await extensionCommand(args)
+  else if (command === 'server') await serverCommand(args)
   else if (command === 'purge') await purge(args)
   else if (command === 'help' || command === '--help' || command === '-h') help()
   else throw new Error(`unknown command: ${command}`)

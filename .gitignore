@@ -28,3 +28,6 @@ tmp-dsh-web.err.log
 /Temp/
 
 dist/
+
+# Local runtime data (embedded server backups, scratch state)
+/data/

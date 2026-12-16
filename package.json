@@ -1,6 +1,6 @@
 {
   "name": "dsh-yuyuan-m",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": false,
   "description": "dsh-yuyuan-m：DeepSeek Harness 本机设备控制插件，支持账号扫码、设备直连、局域网优先与 P2P / FRP 远程通道。",
   "type": "module",
@@ -32,6 +32,7 @@
     "apps/mobile/README.zh-CN.md",
     "assets/**/*.png",
     "assets/**/*.svg",
+    "assets/server/*.enc",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
@@ -62,7 +63,8 @@
     "test": "vitest run --pool=threads --maxWorkers=1",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "prepack": "npm run check:version && npm run build"
+    "prepack": "npm run check:version && npm run build",
+    "bundle:server": "node ./scripts/bundle-server-binary.mjs"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0"

@@ -21,6 +21,10 @@ describe('bundled account server endpoint', () => {
     }
   })
 
+  it('ships the same production origin as the iOS client', () => {
+    expect(readBundledAccountServerUrls()).toEqual(['https://metasteer.xiaoctl.ai.xyaax.com'])
+  })
+
   it('accepts an explicit development override without exposing it in the UI', () => {
     process.env.MST_SERVER_URL = 'http://127.0.0.1:18080/'
     expect(bundledAccountServerUrls()).toEqual(['http://127.0.0.1:18080'])
