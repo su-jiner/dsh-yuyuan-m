@@ -2,6 +2,16 @@
 
 完整发布说明与安装包见 [RELEASE.md](RELEASE.md) 和 [GitHub Releases](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 
+## 0.3.3
+
+- **统一设备并集存储**：新增 `src/storage.ts` 并集设备存储，LAN / 远程 FRP / 账号 P2P 所有网关共用同一份设备清单并镜像写入原两个设备文件；`AccessController.reloadDevices()` 在配对、撤销与刷新后热重载内存设备表，一处配对在任意通道立即生效，无需重启。
+- **常驻回环 P2P 网关**：`src/plugin.ts` 改为与 LAN 状态解耦的独立回环 P2P 网关，Wi‑Fi / 网卡变化不影响其存活，账号绑定后的 Host 在局域网断开时仍持续提供外网 P2P 接入。
+- **账号连接稳定性（`src/metasteer-account.ts`）**：指数退避重连（1s → 30s + 抖动）；70 秒无入站消息判定半开连接并主动断开重连；信令帧串行处理，避免 `ws.open` / `ws.message` 乱序；WebSocket 握手先占位 ID 并缓存握手期间消息；补齐同源 `Origin` / `Sec-Fetch-Site` 请求头；本地连接关闭或出错时回传 `ws.close`。
+- **稳定实例 ID**：账号管理器实例 ID 改为由 CA 指纹派生的稳定实例 ID，与 iOS 记录保持一致。
+- **面板文案**：账号面板改为「账号外网直连」说明（登录账号即绑定外网、优先 P2P 外网通道、断网自动续期、回同网切回局域网直连）。
+- **文档同步**：README 的 iOS 客户端引用更新为 0.0.2（构建 2026121602）；徽标、下载文件名与安装示例统一为 0.3.3；版本历史表新增 0.3.3 行。
+- **验收**：`npm run typecheck` 通过；`npm run build` 通过；17 个测试文件、52 项通过，1 项 live 测试按环境跳过。
+
 ## 0.3.2
 
 - **内置服务端升级 0.2.2**：`scripts/bundle-server-binary.mjs` 以 `--version 0.2.2` 重新加密 Metasteer Server 0.2.2 的 macOS arm64 与 Linux amd64 二进制，`BUNDLED_SERVER_VERSION` 由 `0.2.0` 升到 `0.2.2`，`assets/server/*.enc` 与 `src/bundled-server-binary-data.ts` 同步更新；加密校验 SHA-256 分别为 darwin-arm64 `70a09d0e5f10…`、linux-amd64 `27189cb1330d…`（完整值见清单）。

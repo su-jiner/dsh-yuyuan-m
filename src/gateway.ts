@@ -1261,6 +1261,11 @@ export class MobileAccessGateway {
   }
 
   /** Initialize durable state, validate TLS, and bind the externally reachable listener. */
+  /** Refresh paired devices written by another gateway sharing the same device file. */
+  async reloadDevices(): Promise<void> {
+    await this.access.reloadDevices()
+  }
+
   async start(): Promise<void> {
     if (this.started || this.server !== undefined) throw new Error('mobile-access gateway cannot be started twice')
     this.started = true
@@ -1668,6 +1673,7 @@ export class MobileAccessGateway {
   }
 
   private async handleRenew(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    await this.access.reloadDevices()
     await this.withDeviceRequest(
       request, this.renewFailureLimiter, this.renewDeviceLimiter, this.renewInFlight,
       async () => {
@@ -1731,6 +1737,7 @@ export class MobileAccessGateway {
   }
 
   private async handleNativeRenew(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    await this.access.reloadDevices()
     await this.withDeviceRequest(
       request, this.renewFailureLimiter, this.renewDeviceLimiter, this.renewInFlight,
       async () => {
@@ -1765,6 +1772,7 @@ export class MobileAccessGateway {
   }
 
   private async handleNativeProbe(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    await this.access.reloadDevices()
     await this.withDeviceRequest(
       request, this.probeFailureLimiter, this.probeDeviceLimiter, this.probeInFlight,
       async () => {

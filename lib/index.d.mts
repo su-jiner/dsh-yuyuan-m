@@ -162,6 +162,12 @@ export declare class AccessController {
   /** Load and validate digest-only durable state before accepting traffic. */
   initialize(): Promise<void>;
   private requireInitialized;
+  /**
+   * Re-read the durable device snapshot so pairings written by another gateway
+   * (LAN <-> remote <-> P2P share one device file) become visible without a restart.
+   * Existing in-memory sessions stay valid; revoked/expired devices drop out.
+   */
+  reloadDevices(): Promise<void>;
   private exclusive;
   private snapshot;
   private nativeIdentity;
@@ -1059,6 +1065,8 @@ export declare class MobileAccessGateway {
     has(pathname: string): boolean;
   } | undefined, blockedUpgradeLog?: BlockedUpgradePathLog | undefined, onDiscoveryDegraded?: ((source: 'broadcast' | 'mdns', code: string) => void) | undefined, clientModulePreferences?: ClientModulePreferenceStore, authFailureLog?: (entry: AuthFailureEntry) => void, httpFailureLog?: (entry: HttpFailureEntry) => void);
   /** Initialize durable state, validate TLS, and bind the externally reachable listener. */
+  /** Refresh paired devices written by another gateway sharing the same device file. */
+  reloadDevices(): Promise<void>;
   start(): Promise<void>;
   /** Install a newly signed provided leaf for future TLS handshakes without dropping sessions. */
   refreshProvidedTls(): Promise<void>;
@@ -2497,6 +2505,10 @@ export declare class MetasteerAccountManager {
   private readonly version;
   private readonly accountServerUrls;
   private lastProbe;
+  private refreshTimer;
+  private lastRefreshAttemptAt;
+  private lastRefreshFailureAt;
+  private closed;
   private readonly localOrigin;
   private readonly upstreamAuthenticatedUrl;
   private readonly mobileGateway;
@@ -2517,6 +2529,14 @@ export declare class MetasteerAccountManager {
   });
   initialize(): Promise<void>;
   close(): Promise<void>;
+  /**
+   * Keep the Host account token fresh even when the settings panel is closed.
+   * Tokens are short-lived; without this timer an idle Host would let the access
+   * token expire and then fail its next refresh during a network hiccup.
+   */
+  private startRefreshMaintenance;
+  /** Restart the link after a refresh that delivered a new Host token or WS URL. */
+  private linkParametersChanged;
   /** Begin a QR login. The endpoint comes only from the encrypted package. */
   start(): Promise<MetasteerAccountView>;
   /** Poll after the phone approves. Returns pending until the code is approved. */
@@ -2557,6 +2577,8 @@ export declare class MetasteerHostLink {
   private reconnectTimer;
   private closed;
   private isOnline;
+  private reconnectAttempt;
+  private lastInboundAt;
   private readonly peers;
   private upstreamCookie;
   private upstreamCookieAt;
@@ -2567,7 +2589,9 @@ export declare class MetasteerHostLink {
   start(): void;
   close(): void;
   private connect;
+  private signalQueue;
   private onSignal;
+  private handleSignal;
   private handleOffer;
   private attachDataChannel;
   private handleFrame;

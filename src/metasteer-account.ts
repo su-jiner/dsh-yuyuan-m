@@ -160,6 +160,10 @@ export class MetasteerAccountManager {
   private readonly version: string
   private readonly accountServerUrls: readonly string[]
   private lastProbe: AccountEndpointProbe | undefined
+  private refreshTimer: NodeJS.Timeout | undefined
+  private lastRefreshAttemptAt = 0
+  private lastRefreshFailureAt = 0
+  private closed = false
 
   private readonly localOrigin: string | undefined
   private readonly upstreamAuthenticatedUrl: string | undefined
@@ -190,6 +194,7 @@ export class MetasteerAccountManager {
   }
 
   async initialize(): Promise<void> {
+    this.closed = false
     this.state = await readAccountState(this.stateFile)
     if (this.state !== undefined) {
       const host = this.state.host
@@ -204,13 +209,40 @@ export class MetasteerAccountManager {
       // Bring the Host link up immediately. Token refresh is a background
       // maintenance task and must never delay DSH's own startup/auth window.
       this.startLink()
+      this.startRefreshMaintenance()
       void this.refreshIfExpiring().catch(() => undefined)
     }
   }
 
   async close(): Promise<void> {
+    this.closed = true
+    if (this.refreshTimer !== undefined) {
+      clearInterval(this.refreshTimer)
+      this.refreshTimer = undefined
+    }
     this.link?.close()
     this.link = undefined
+  }
+
+  /**
+   * Keep the Host account token fresh even when the settings panel is closed.
+   * Tokens are short-lived; without this timer an idle Host would let the access
+   * token expire and then fail its next refresh during a network hiccup.
+   */
+  private startRefreshMaintenance(): void {
+    if (this.refreshTimer !== undefined) clearInterval(this.refreshTimer)
+    this.refreshTimer = setInterval(() => {
+      if (this.closed || this.state === undefined) return
+      void this.refreshIfExpiring().catch(() => undefined)
+    }, 30_000)
+    this.refreshTimer.unref?.()
+  }
+
+  /** Restart the link after a refresh that delivered a new Host token or WS URL. */
+  private linkParametersChanged(previous: MetasteerAccountState, next: MetasteerAccountState): boolean {
+    return previous.hostToken !== next.hostToken
+      || previous.wsUrl !== next.wsUrl
+      || previous.host?.id !== next.host?.id
   }
 
   /** Begin a QR login. The endpoint comes only from the encrypted package. */
@@ -306,6 +338,7 @@ export class MetasteerAccountManager {
       }
       this.pending = undefined
       await this.save(state)
+      this.startRefreshMaintenance()
       this.startLink()
       const view = this.view('connected')
       return data.hostError === undefined ? view : { ...view, error: data.hostError }
@@ -353,6 +386,10 @@ export class MetasteerAccountManager {
   async logout(): Promise<MetasteerAccountView> {
     const state = this.state
     this.pending = undefined
+    if (this.refreshTimer !== undefined) {
+      clearInterval(this.refreshTimer)
+      this.refreshTimer = undefined
+    }
     this.link?.close()
     this.link = undefined
     this.state = undefined
@@ -445,8 +482,14 @@ export class MetasteerAccountManager {
   private async refreshIfExpiring(): Promise<MetasteerAccountState | undefined> {
     const state = this.state
     if (state === undefined) return undefined
-    if (state.accessExpiresAt > Date.now() + 90_000) return state
+    // Refresh five minutes before expiry: a failed attempt still has time to
+    // retry on the next timer tick before the access token truly expires.
+    if (state.accessExpiresAt > Date.now() + 300_000) return state
     if (this.refreshing !== undefined) return this.refreshing
+    const now = Date.now()
+    // After a transient failure do not hammer the server from every status poll.
+    if (this.lastRefreshFailureAt > 0 && now - this.lastRefreshFailureAt < 10_000) return state
+    this.lastRefreshAttemptAt = now
     this.refreshing = (async () => {
       try {
         const data = await requestJSON<DeviceTokenResponse>(this.stateFile, state.serverUrl, '/api/v1/auth/refresh', {
@@ -459,12 +502,40 @@ export class MetasteerAccountManager {
           refreshToken: data.refreshToken,
           accessExpiresAt: Date.now() + Math.max(60, data.expiresIn) * 1000,
           user: normalizeUser(data.user),
+          ...(data.host === undefined ? {} : { host: normalizeHost(data.host) }),
+          ...(data.hostToken === undefined ? {} : { hostToken: data.hostToken }),
+          ...(data.wsUrl === undefined ? {} : { wsUrl: data.wsUrl }),
+          ...(data.protocol === undefined ? {} : { protocol: data.protocol }),
+          ...(data.iceServers === undefined ? {} : { iceServers: data.iceServers }),
+          ...(data.p2p === undefined ? {} : { p2p: data.p2p }),
           savedAt: Date.now(),
         }
+        this.lastRefreshFailureAt = 0
         await this.save(next)
+        // The server may rotate the Host token / wsUrl on refresh; reconnect
+        // immediately so the P2P control channel stays authenticated.
+        if (this.state !== undefined && this.state === next && this.linkParametersChanged(state, next)) {
+          this.startLink()
+        }
         return next
       } catch (error) {
+        // Only an explicit server rejection means the refresh credential is
+        // dead. Network outages, timeouts and TLS hiccups must keep the Host
+        // logged in and its link reconnectable; otherwise going offline for a
+        // moment permanently unbinds the account and kills external P2P access.
+        const rejected = error instanceof MetasteerAccountError
+          && error.status >= 400
+          && error.status < 500
+          && error.status !== 408
+          && error.status !== 429
+        if (!rejected) {
+          this.lastRefreshFailureAt = Date.now()
+          // Keep the existing state file and link intact; the next timer tick
+          // (or the link's own reconnect) retries automatically.
+          return state
+        }
         this.state = undefined
+        this.lastRefreshFailureAt = 0
         this.link?.close()
         this.link = undefined
         await rm(this.stateFile, { force: true }).catch(() => undefined)
@@ -520,6 +591,8 @@ export class MetasteerHostLink {
   private reconnectTimer: NodeJS.Timeout | undefined
   private closed = false
   private isOnline = false
+  private reconnectAttempt = 0
+  private lastInboundAt = 0
   private readonly peers = new Map<string, HostPeerSession>()
   private upstreamCookie: string | undefined
   private upstreamCookieAt = 0
@@ -568,17 +641,31 @@ export class MetasteerHostLink {
     this.socket = socket
     socket.on('open', () => {
       this.isOnline = true
+      this.reconnectAttempt = 0
+      this.lastInboundAt = Date.now()
+      if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
       this.heartbeat = setInterval(() => {
-        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() }))
+        if (socket.readyState !== WebSocket.OPEN) return
+        // 服务端对 ping 回 pong；连续 70 秒没有任何入站（远超 30 秒心跳）判定半开连接，
+        // 主动断开触发重连，避免看起来在线实际收不到 session.invite。
+        if (Date.now() - this.lastInboundAt > 70_000) {
+          try { socket.terminate() } catch { /* close handler reconnects */ }
+          return
+        }
+        socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() }))
       }, 30_000)
     })
     socket.on('message', raw => {
+      this.lastInboundAt = Date.now()
       let message: unknown
       try { message = JSON.parse(raw.toString()) } catch { return }
       if (typeof message !== 'object' || message === null) return
       void this.onSignal(message as Record<string, unknown>)
     })
+    let finished = false
     const finish = (): void => {
+      if (finished) return
+      finished = true
       this.isOnline = false
       if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
       this.heartbeat = undefined
@@ -586,17 +673,30 @@ export class MetasteerHostLink {
       this.peers.clear()
       if (this.socket === socket) this.socket = undefined
       if (!this.closed && this.reconnectTimer === undefined) {
+        // 指数退避 1s → 30s，带抖动，网络闪断后快速恢复且不会打爆服务端。
+        const delay = Math.min(1000 * 2 ** Math.min(this.reconnectAttempt, 5), 30_000)
+        this.reconnectAttempt += 1
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = undefined
           this.connect()
-        }, 15_000)
+        }, Math.round(delay * (0.85 + Math.random() * 0.3)))
       }
     }
     socket.on('close', finish)
     socket.on('error', finish)
   }
 
-  private async onSignal(message: Record<string, unknown>): Promise<void> {
+  private signalQueue: Promise<void> = Promise.resolve()
+
+  private onSignal(message: Record<string, unknown>): Promise<void> {
+    // 逐帧串行处理：session.invite / relay(ws.open) / relay(ws.message) 必须保持到达顺序，
+    // 同时不阻塞 WebSocket 读循环。
+    const next = this.signalQueue.then(() => this.handleSignal(message)).catch(() => undefined)
+    this.signalQueue = next
+    return next
+  }
+
+  private async handleSignal(message: Record<string, unknown>): Promise<void> {
     const type = typeof message.type === 'string' ? message.type : ''
     const sessionId = typeof message.sessionId === 'string' ? message.sessionId : ''
     if (sessionId === '') return
@@ -720,8 +820,9 @@ export class MetasteerHostLink {
       }
       if (session.localWs?.readyState === WebSocket.OPEN) {
         this.sendLocalWsFrame(session, frame)
-      } else if (session.localWs !== undefined) {
-        session.wsPending.push(frame)
+      } else {
+        // ws.open 可能仍在等待上游 cookie/握手；先缓存，等 local 'open' 后按序冲刷。
+        if (session.wsPending.length < 64) session.wsPending.push(frame)
       }
       return
     }
@@ -791,7 +892,7 @@ export class MetasteerHostLink {
       method, headers: requestHeaders,
       ...(body === undefined ? {} : { body: body as unknown as BodyInit }),
       redirect: 'manual',
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(120_000),
     })
   }
 
@@ -838,7 +939,7 @@ export class MetasteerHostLink {
           headers,
           ca,
           rejectUnauthorized: true,
-          timeout: 30_000,
+          timeout: 120_000,
         }, incoming => {
           const chunks: Buffer[] = []
           incoming.on('data', (chunk: Buffer | string) => {
@@ -902,20 +1003,40 @@ export class MetasteerHostLink {
       return
     }
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    const cookie = await this.getUpstreamCookie().catch(() => undefined)
-    const protocols = Array.isArray(frame.protocols) ? frame.protocols.filter((value): value is string => typeof value === 'string') : []
-    const headers = cookie === undefined ? {} : { cookie }
-    const local = protocols.length > 0 ? new WebSocket(url, protocols, { headers }) : new WebSocket(url, { headers })
-    session.localWs = local
+    // 先占用 wsId：等待上游 cookie/握手期间到达的 ws.message 会进入 wsPending 而不是被丢弃。
+    session.localWs?.close(1000, 'replaced')
+    session.localWs = undefined
     session.wsId = id
     session.wsPending = []
+    const cookie = await this.getUpstreamCookie().catch(() => undefined)
+    if (session.wsId !== id) {
+      this.sendData(session, { type: 'ws.close', id, reason: 'superseded' })
+      return
+    }
+    const protocols = Array.isArray(frame.protocols) ? frame.protocols.filter((value): value is string => typeof value === 'string') : []
+    // 与网关升级保持同源语义：DSH 上游要求 Origin/Sec-Fetch-Site 同源，否则可能 403。
+    const headers: Record<string, string> = {
+      Origin: origin.replace(/\/$/, ''),
+      'Sec-Fetch-Site': 'same-origin',
+    }
+    if (cookie !== undefined) headers.cookie = cookie
+    let local: WebSocket
+    try {
+      local = protocols.length > 0 ? new WebSocket(url, protocols, { headers }) : new WebSocket(url, { headers })
+    } catch (error) {
+      if (session.wsId === id) { session.wsId = undefined; session.wsPending = [] }
+      this.sendData(session, { type: 'ws.close', id, reason: error instanceof Error ? error.message : 'ws_connect_failed' })
+      return
+    }
+    session.localWs = local
     local.on('open', () => {
-      if (session.wsId !== id) return
+      if (session.wsId !== id) { try { local.close(1000, 'superseded') } catch {} ; return }
       this.sendData(session, { type: 'ws.open', id })
       const pending = session.wsPending.splice(0)
       for (const queued of pending) this.sendLocalWsFrame(session, queued)
     })
     local.on('message', (data, binary) => {
+      if (session.wsId !== id) return
       const isBinary = binary === true
       const text = isBinary
         ? (Buffer.isBuffer(data) ? data.toString('base64') : Buffer.from(String(data)).toString('base64'))
@@ -925,13 +1046,20 @@ export class MetasteerHostLink {
     local.on('close', (code, reason) => {
       if (session.localWs === local) {
         session.localWs = undefined
-        session.wsId = undefined
-        session.wsPending = []
+        if (session.wsId === id) {
+          session.wsId = undefined
+          session.wsPending = []
+          this.sendData(session, { type: 'ws.close', id, code, reason: reason.toString() })
+        }
       }
-      this.sendData(session, { type: 'ws.close', id, code, reason: reason.toString() })
     })
     local.on('error', error => {
-      this.sendData(session, { type: 'ws.close', id, reason: error.message })
+      if (session.localWs === local && session.wsId === id) {
+        session.localWs = undefined
+        session.wsId = undefined
+        session.wsPending = []
+        this.sendData(session, { type: 'ws.close', id, reason: error.message })
+      }
     })
   }
 

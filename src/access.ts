@@ -225,6 +225,39 @@ export class AccessController {
     if (!this.initialized || this.closing) throw new Error('access controller is not available')
   }
 
+  /**
+   * Re-read the durable device snapshot so pairings written by another gateway
+   * (LAN <-> remote <-> P2P share one device file) become visible without a restart.
+   * Existing in-memory sessions stay valid; revoked/expired devices drop out.
+   */
+  async reloadDevices(): Promise<void> {
+    if (!this.initialized || this.closing) return
+    await this.exclusive(async () => {
+      if (this.closing) return
+      let snapshot: DeviceSnapshot
+      try {
+        snapshot = await this.store.load()
+      } catch {
+        return
+      }
+      const freshest = new Map<string, StoredDevice>()
+      for (const device of this.devices) freshest.set(device.id, device)
+      for (const device of snapshot.devices) {
+        if (device.revokedAt !== undefined) continue
+        const existing = freshest.get(device.id)
+        if (existing === undefined || device.lastSeenAt >= existing.lastSeenAt) {
+          freshest.set(device.id, device)
+        }
+      }
+      const liveDeviceIds = new Set([...this.sessions.values()].map(session => session.deviceId))
+      const next = [...snapshot.devices].filter(device => device.revokedAt === undefined)
+      for (const [id, device] of freshest) {
+        if (!next.some(candidate => candidate.id === id) && liveDeviceIds.has(id)) next.push(device)
+      }
+      this.devices = next.slice(0, this.options.maxDevices)
+    })
+  }
+
   private async exclusive<T>(operation: () => Promise<T>): Promise<T> {
     const prior = this.mutation
     let release!: () => void

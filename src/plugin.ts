@@ -17,7 +17,7 @@ import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { IncomingMessage } from 'node:http'
 import { createRequire } from 'node:module'
 import { X509Certificate } from 'node:crypto'
-import { copyFile, lstat, readFile, rm } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parseControlFile, parseGatewayConfig, type PluginConfig, type ResolvedGatewayConfig } from './config.js'
 import { collectConnectionDiagnostics, hasCompetingRemoteChannelBoot } from './diagnostics.js'
@@ -69,7 +69,7 @@ import {
   sendFailure,
   sendJson,
 } from './http-security.js'
-import { JsonDeviceStore } from './storage.js'
+import { JsonDeviceStore, UnionDeviceStore } from './storage.js'
 import { DESKTOP_ADMIN_HEADER, DESKTOP_ADMIN_MARKER } from './local-admin-host.js'
 import { BlockedUpgradePathLog, WebSocketPathStore } from './websocket-paths.js'
 import { FunnelController, funnelExecutable } from './funnel.js'
@@ -124,7 +124,9 @@ import {
 import { parseAuthority, parseCidr, probeTcpReachable } from './network.js'
 import {
   availableLanNetworks,
+  ensureManagedCa,
   isNetworkSelectionError,
+  issueServerCertificate,
   materializeManagedSetup,
   parseAdditionalTrustedNetworks,
   parseManagedSetup,
@@ -539,6 +541,14 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     log(event, fields) { logger.info('task event=%s fields=%o', event, fields) },
   })
   const remoteDirectory = join(stateDirectory, 'remote')
+  const remoteDeviceFile = join(remoteDirectory, 'devices.json')
+  // LAN and remote pairings used to live in separate files, so a phone paired
+  // over Wi-Fi was rejected by FRP/remote gateways (and P2P). One union store
+  // mirrors every pairing to both files and lets all gateways share devices.
+  const sharedDeviceStore = new UnionDeviceStore([
+    new JsonDeviceStore(template.stateFile, template.maxDevices),
+    new JsonDeviceStore(remoteDeviceFile, template.maxDevices),
+  ], template.maxDevices)
   const configuredDshHome = process.env.DSH_HOME?.trim()
   const dshHome = configuredDshHome === undefined || configuredDshHome === ''
     ? dirname(stateDirectory)
@@ -570,7 +580,9 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   }
   const metasteerAccount = new MetasteerAccountManager({
     stateFile: join(stateDirectory, 'metasteer-account.json'),
-    instanceId: frpIdentity,
+    // 与网关 CA 指纹（stableInstanceId）对齐：手机端配对时记录的 instanceId 即 CA 指纹，
+    // 这样账号名下多台 Host 时 P2P 会话能精确匹配到当前这台电脑；旧账号记录仍可按主机名匹配。
+    instanceId,
     version: DSH_MOBILE_VERSION,
     localOrigin: p2pLocalOrigin,
     mobileGateway: () => p2pMobileGateway?.(),
@@ -669,14 +681,72 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const blockedUpgradePaths = new BlockedUpgradePathLog()
   const clientModulePreferences = new ClientModulePreferenceStore(join(stateDirectory, 'client-modules.json'), template.excludedClientModules)
   await clientModulePreferences.initialize()
+  // Dedicated loopback P2P gateway. It stays up regardless of LAN setup state
+  // or network interface changes, so an account-bound Host keeps serving
+  // external P2P requests even after Wi-Fi/LAN disconnects.
+  let p2pGateway: MobileAccessGateway | undefined
+  let p2pCaFile: string | undefined
+  try {
+    const p2pTlsDirectory = join(stateDirectory, 'p2p-tls')
+    await mkdir(p2pTlsDirectory, { recursive: true, mode: 0o700 })
+    const caCertFile = join(p2pTlsDirectory, 'ca.pem')
+    const caKeyFile = join(p2pTlsDirectory, 'ca-key.pem')
+    const certFile = join(p2pTlsDirectory, 'server-cert.pem')
+    const keyFile = join(p2pTlsDirectory, 'server-key.pem')
+    await ensureManagedCa({ mode: 'managed', caCertFile, caKeyFile, certFile, keyFile })
+    await issueServerCertificate(
+      { caCertFile, caKeyFile },
+      { commonName: 'Yuyuan Host P2P', ipAddresses: ['127.0.0.1'], dnsNames: ['localhost'] },
+      { certFile, keyFile },
+    )
+    const resolved = parseGatewayConfig({
+      ...withoutSetupKeys(loaded.config),
+      upstreamOrigin: template.upstreamOrigin.origin,
+      listenHost: '127.0.0.1',
+      listenPort: 0,
+      publicAuthorities: ['127.0.0.1'],
+      allowedCidrs: ['127.0.0.0/8'],
+      stateFile: template.stateFile,
+      instanceId,
+      // No pairingCaFile: native-renew must report the paired device's own
+      // instance identity (managed CA fingerprint or FRP installation id) so a
+      // phone paired over LAN or FRP both accept the P2P renewal response.
+      tls: { mode: 'provided', certFile, keyFile },
+    })
+    const candidate = new MobileAccessGateway(
+      resolved,
+      sharedDeviceStore,
+      mobileAccess,
+      upstreamLoginUrl,
+      webSocketPaths,
+      blockedUpgradePaths,
+      undefined,
+      clientModulePreferences,
+      entry => { logger.warn('p2p auth failure %s', JSON.stringify(entry)) },
+      entry => { logger.warn('p2p http failure %s', JSON.stringify(entry)) },
+    )
+    await candidate.start()
+    p2pGateway = candidate
+    p2pCaFile = caCertFile
+    logger.info('P2P loopback gateway ready at %s', candidate.address().origin)
+  } catch (error) {
+    logger.warn('P2P loopback gateway unavailable: %s', error instanceof Error ? error.message : String(error))
+  }
   let lanGateway: MobileAccessGateway | undefined
   p2pMobileGateway = () => {
+    if (p2pGateway !== undefined && p2pCaFile !== undefined) {
+      try {
+        const port = p2pGateway.address().port
+        return { origin: `https://127.0.0.1:${String(port)}`, caFile: p2pCaFile }
+      } catch { /* fall through to the LAN gateway */ }
+    }
     if (lanGateway === undefined) return undefined
     try {
       const port = lanGateway.address().port
       if (lanGateway.config.tls.mode !== 'provided') return undefined
       const caFile = lanGateway.config.tls.caFile
-      if (caFile === undefined) return undefined
+        ?? (loaded.kind === 'managed' ? loaded.setup.tls.caCertFile : undefined)
+        ?? lanGateway.config.tls.certFile
       return { origin: `https://127.0.0.1:${String(port)}`, caFile }
     } catch {
       return undefined
@@ -693,7 +763,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     }), frpIdentity, candidateConfig.instanceId !== undefined)
     const candidate = new MobileAccessGateway(
       resolved,
-      new JsonDeviceStore(resolved.stateFile, resolved.maxDevices),
+      sharedDeviceStore,
       mobileAccess,
       upstreamLoginUrl,
       webSocketPaths,
@@ -754,7 +824,6 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     await lanControlStore.save({ version: 1, enabled: false })
   }
   const lanController = new MobileAccessGatewayController(lanControlStore, startRuntime)
-  const remoteDeviceFile = join(remoteDirectory, 'devices.json')
   const legacyCpolarDeviceFile = join(remoteDirectory, 'cpolar', 'devices.json')
   if (initialRemoteProvider === 'cpolar') {
     try {
@@ -777,7 +846,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       )
       const candidate = new MobileAccessGateway(
         resolved,
-        new JsonDeviceStore(resolved.stateFile, resolved.maxDevices),
+        sharedDeviceStore,
         mobileAccess,
         upstreamLoginUrl,
         webSocketPaths,
@@ -804,7 +873,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     const resolved = frpIngressGatewayConfig(template, settings, remoteDeviceFile, ingress)
     const candidate = new MobileAccessGateway(
       resolved,
-      new JsonDeviceStore(resolved.stateFile, resolved.maxDevices),
+      sharedDeviceStore,
       mobileAccess,
       upstreamLoginUrl,
       webSocketPaths,
@@ -823,7 +892,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const createOriginGateway = async (settings: OriginSettings): Promise<MobileAccessGateway> => {
     const resolved = originGatewayConfig(template, settings, remoteDeviceFile, remoteInstanceId, settings.listenPort, instanceId)
     const candidate = new MobileAccessGateway(
-      resolved, new JsonDeviceStore(resolved.stateFile, resolved.maxDevices), mobileAccess,
+      resolved, sharedDeviceStore, mobileAccess,
       upstreamLoginUrl, webSocketPaths, blockedUpgradePaths, undefined, clientModulePreferences,
       entry => { logger.warn('auth failure %s', JSON.stringify(entry)) },
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
@@ -907,6 +976,16 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     const controller = remoteControllers[provider]
     taskEventHub.add({ broadcastTaskEvent: event => { controller.gateway()?.broadcastTaskEvent(event) } })
   }
+  // Keep every live gateway's in-memory device table aligned with the shared
+  // union store so a pairing made on one channel works on LAN, FRP and P2P.
+  const deviceRefreshTimer = setInterval(() => {
+    void p2pGateway?.reloadDevices().catch(() => undefined)
+    void lanGateway?.reloadDevices().catch(() => undefined)
+    try {
+      void remoteController().gateway()?.reloadDevices().catch(() => undefined)
+    } catch { /* provider may still be initializing */ }
+  }, 6_000)
+  deviceRefreshTimer.unref?.()
   const remotePayload = (): Record<string, unknown> => ({ ...remoteControlPayload(
     remoteProviders.selected,
     remoteController().status(),
@@ -1761,6 +1840,10 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
             const failures = results.filter(result => result.status === 'rejected').map(result => result.reason as unknown)
             if (failures.length > 0) throw new AggregateError(failures, 'remote provider cleanup failed')
           },
+          () => {
+            clearInterval(deviceRefreshTimer)
+            return p2pGateway?.close()
+          },
           () => lanController.close(),
           () => metasteerAccount.close(),
           () => mobileAccess.stopLocal(),
@@ -1782,6 +1865,10 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           const results = await Promise.allSettled(Object.values(remoteControllers).map(controller => controller.close()))
           const failures = results.filter(result => result.status === 'rejected').map(result => result.reason as unknown)
           if (failures.length > 0) throw new AggregateError(failures, 'remote provider cleanup failed')
+        },
+        async () => {
+          clearInterval(deviceRefreshTimer)
+          await p2pGateway?.close()
         },
         () => lanController.close(),
         () => metasteerAccount.close(),

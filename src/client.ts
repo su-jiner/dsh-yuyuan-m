@@ -1740,9 +1740,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   applyAccountAvatar(accountAvatarVariant)
   const accountCompanion = element('section', 'dsh-mobile-control__account-companion')
   const accountCompanionCopy = element('div', 'dsh-mobile-control__account-companion-copy')
-  const accountCompanionEyebrow = element('span', 'dsh-mobile-control__account-companion-eyebrow'); accountCompanionEyebrow.textContent = '本机优先'
-  const accountCompanionTitle = element('strong'); accountCompanionTitle.textContent = '手机扫码，账号只绑定这台电脑'
-  const accountCompanionHint = element('span'); accountCompanionHint.textContent = '对话、工作区与模型设置跟着账号走；配对密钥留在本机，退出账号也不会断开已配对设备。'
+  const accountCompanionEyebrow = element('span', 'dsh-mobile-control__account-companion-eyebrow'); accountCompanionEyebrow.textContent = '账号外网直连'
+  const accountCompanionTitle = element('strong'); accountCompanionTitle.textContent = '登录账号即绑定外网，不依赖局域网'
+  const accountCompanionHint = element('span'); accountCompanionHint.textContent = '绑定后优先经服务端 P2P 外网通道连接；离开 Wi-Fi 或局域网断开会自动续期重连，回到同一网络时再自动切回局域网直连。'
   accountCompanionCopy.append(accountCompanionEyebrow, accountCompanionTitle, accountCompanionHint)
   const accountCompanionArt = element('img', 'dsh-mobile-control__account-companion-art')
   accountCompanionArt.src = MASCOT_DATA_URI; accountCompanionArt.alt = ''; accountCompanionArt.draggable = false; accountCompanionArt.decoding = 'async'; accountCompanionArt.setAttribute('aria-hidden', 'true')
@@ -8703,7 +8703,7 @@ export const CONTROL_V4_STYLES = `
 
 export const CONTROL_V5_STYLES = `
 /* ============================================================
-   Yuyuan Control 0.3.2 — compact companion console.
+   Yuyuan Control 0.3.3 — compact companion console.
    The left rail is a real index, not an empty column: nav and
    live state sit together, the Q companion owns the remaining
    space. The work area stays typographic and quiet.

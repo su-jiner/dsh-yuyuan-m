@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.2**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.3**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.3.2-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.3.2-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.3.2-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.3.2-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.3.3-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.3.3-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.3.3-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.3.3-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,22 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.3.2-macos.tar.gz
-cd dsh-yuyuan-m-0.3.2-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.3.3-macos.tar.gz
+cd dsh-yuyuan-m-0.3.3-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.3.3 变更
+
+- **统一设备并集存储**：LAN、远程 FRP 与账号 P2P 网关共用一份由 `src/storage.ts` 维护的并集设备清单并镜像写回原设备文件，`AccessController.reloadDevices()` 在配对、撤销与定时刷新后热重载内存设备表，一处配对全通道立即可用。
+- **常驻回环 P2P 网关**：P2P 网关不再依赖 LAN 启停或网卡状态，账号绑定的 Host 断开 Wi‑Fi / 局域网后仍持续提供外网 P2P 接入。
+- **账号连接稳定性**：指数退避重连（1s → 30s + 抖动）、70 秒无入站消息判定半开连接并主动重连、信令帧串行处理、WebSocket 握手先占位 ID 并缓存握手期间消息、补齐同源 `Origin` / `Sec-Fetch-Site` 请求头、本地连接关闭或出错时回传 `ws.close`；账号管理器实例 ID 改由 CA 指纹派生保持稳定。
+- **面板文案**：账号面板更新为「账号外网直连」，说明登录账号即绑定外网、优先经服务端 P2P 通道、离开 Wi‑Fi 自动续期重连、回到同一网络自动切回局域网直连。
+- **文档同步**：README 的 iOS 客户端引用更新为 0.0.2（构建 2026121602）；下载文件名、徽标与版本历史统一到 0.3.3。
+- **质量**：`npm run typecheck` 通过；`npm run build` 通过；17 个测试文件、52 项通过，1 项 live 测试按环境跳过。
 
 ## 0.3.2 变更
 
@@ -130,7 +139,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.2/dsh-yuyuan-m-0.3.2-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.3/dsh-yuyuan-m-0.3.3-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

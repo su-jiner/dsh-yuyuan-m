@@ -189,6 +189,53 @@ export class JsonDeviceStore implements DeviceStore {
   }
 }
 
+/**
+ * Union of the LAN and remote pairing stores.
+ *
+ * Paired phones used to be written to either `devices.json` (LAN) or
+ * `remote/devices.json` (FRP/tunnel), so a phone paired on Wi-Fi was rejected
+ * by remote gateways and vice-versa. The Host P2P gateway must accept every
+ * pairing the desktop has ever issued; it loads the union and mirrors saves
+ * back to both files so LAN, FRP and P2P all see the same device set.
+ */
+export class UnionDeviceStore implements DeviceStore {
+  constructor(private readonly stores: readonly DeviceStore[], private readonly maximumDevices = 256) {}
+
+  async load(): Promise<DeviceSnapshot> {
+    const snapshots = await Promise.all(this.stores.map(store => store.load().catch(() => undefined)))
+    const byId = new Map<string, StoredDevice>()
+    const digests = new Set<string>()
+    for (const snapshot of snapshots) {
+      if (snapshot === undefined) continue
+      for (const device of snapshot.devices) {
+        if (device.revokedAt !== undefined) continue
+        const existing = byId.get(device.id)
+        if (existing !== undefined) {
+          // Prefer the freshest row; renewal updates lastSeenAt/expiresAt.
+          if (device.lastSeenAt > existing.lastSeenAt) {
+            digests.delete(existing.tokenDigest)
+            byId.set(device.id, device)
+            digests.add(device.tokenDigest)
+          }
+          continue
+        }
+        if (digests.has(device.tokenDigest)) continue
+        if (byId.size >= this.maximumDevices) continue
+        byId.set(device.id, device)
+        digests.add(device.tokenDigest)
+      }
+    }
+    return Object.freeze({ version: 2 as const, devices: Object.freeze([...byId.values()]) })
+  }
+
+  async save(snapshot: DeviceSnapshot): Promise<void> {
+    const validated = parseDeviceSnapshot(snapshot, this.maximumDevices)
+    const results = await Promise.allSettled(this.stores.map(store => store.save(validated)))
+    const rejected = results.find(result => result.status === 'rejected') as PromiseRejectedResult | undefined
+    if (rejected !== undefined) throw rejected.reason
+  }
+}
+
 /** In-memory store useful for embedding and deterministic tests. */
 export class MemoryDeviceStore implements DeviceStore {
   private snapshot: DeviceSnapshot
