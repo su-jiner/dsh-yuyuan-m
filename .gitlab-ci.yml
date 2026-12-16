@@ -1,0 +1,47 @@
+# GitX CI · Metasteer Host Plugin
+# 由共享 GitX runner 执行（无 tag 作业）
+
+stages:
+  - check
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "api"
+
+default:
+  interruptible: true
+
+repo_sanity:
+  stage: check
+  needs: []
+  script:
+    - |
+      set -e
+      test -s README.md || { echo "README.md 缺失或为空"; exit 1; }
+      if git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!*.md' ':!*.lock' ':!*.min.js' ':!*.min.css'; then
+        echo "发现未解决的合并冲突标记"
+        exit 1
+      fi
+      echo "仓库基础检查通过"
+
+node_metadata:
+  stage: check
+  needs: []
+  script:
+    - |
+      set -e
+      node -e "const fs=require('fs');JSON.parse(fs.readFileSync('package.json','utf8'));console.log('package.json 可解析')"
+
+node_typecheck:
+  stage: check
+  needs: []
+  script:
+    - |
+      set -e
+      npm ci --ignore-scripts --no-audit --no-fund
+      npm run typecheck
+      echo "TypeScript 类型检查通过"
