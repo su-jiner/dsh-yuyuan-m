@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.1**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.2**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.3.1-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.3.1-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.3.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.3.1-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.3.2-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.3.2-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.3.2-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.3.2-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,20 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.3.1-macos.tar.gz
-cd dsh-yuyuan-m-0.3.1-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.3.2-macos.tar.gz
+cd dsh-yuyuan-m-0.3.2-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.3.2 变更
+
+- **内置服务端升级 0.2.2**：`assets/server/*.enc` 与 `src/bundled-server-binary-data.ts` 由 Metasteer Server `0.2.2` 源码重新编译并重新加密（macOS arm64 14,127,378 字节、Linux amd64 14,889,120 字节），`BUNDLED_SERVER_VERSION` 由 `0.2.0` 升到 `0.2.2`；`dsh-yuyuan-m server list|verify|extract|run` 解包即得 0.2.2 服务端。
+- **0.2.2 服务端修复随包生效**：镜像入口默认以 root 初始化并自动创建/修正 `/data`、`/data/backups`、`/data/attachments` 属主与权限，验证 UID 10001 可写后通过 `setpriv` 降权运行；`docker-compose.yml` / Compose `environment` 可完整覆盖服务端运行配置（环境变量优先于 `/data/metasteer.config.json`），支持 `METASTEER_HTTP_ADDR`、`METASTEER_DEFAULT_DOMAIN` 与自定义端口；安装向导 test-db 与 install 统一使用 yml 中 `DB_PASSWORD` / `ADMIN_PASSWORD` 默认值。
+- **文档同步**：README 的 iOS 客户端引用更新为 0.0.2（构建 2026121601）；下载文件名、徽标与版本历史表统一到 0.3.2。
+- **质量**：`npm run typecheck` 通过；`npm run build` 通过；17 个测试文件、52 项通过，1 项 live 测试按环境跳过（与 0.3.1 一致）。
 
 ## 0.3.1 变更
 
@@ -123,7 +130,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.1/dsh-yuyuan-m-0.3.1-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.2/dsh-yuyuan-m-0.3.2-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

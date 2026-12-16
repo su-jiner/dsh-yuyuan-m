@@ -2,6 +2,13 @@
 
 完整发布说明与安装包见 [RELEASE.md](RELEASE.md) 和 [GitHub Releases](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 
+## 0.3.2
+
+- **内置服务端升级 0.2.2**：`scripts/bundle-server-binary.mjs` 以 `--version 0.2.2` 重新加密 Metasteer Server 0.2.2 的 macOS arm64 与 Linux amd64 二进制，`BUNDLED_SERVER_VERSION` 由 `0.2.0` 升到 `0.2.2`，`assets/server/*.enc` 与 `src/bundled-server-binary-data.ts` 同步更新；加密校验 SHA-256 分别为 darwin-arm64 `70a09d0e5f10…`、linux-amd64 `27189cb1330d…`（完整值见清单）。
+- **0.2.2 修复随包生效**：服务端入口自动创建并修正 `/data` 挂载目录属主与权限、验证 UID 10001 可写后降权运行；Compose 环境变量可完整覆盖运行配置，支持 `METASTEER_HTTP_ADDR`、`METASTEER_DEFAULT_DOMAIN` 与自定义端口；安装向导统一使用 yml 中 `DB_PASSWORD` / `ADMIN_PASSWORD` 默认值。
+- **文档同步**：README 的 iOS 客户端引用更新为 0.0.2（构建 2026121601）；徽标、下载文件名与安装示例统一为 0.3.2；版本历史表新增 0.3.2 行。
+- **验收**：`npm run typecheck` 通过；`npm run build` 通过；17 个测试文件、52 项通过，1 项 live 测试按环境跳过。
+
 ## 0.3.1
 
 - **生产端点内置**：Host 插件 `src/bundled-server-data.ts` 重打包为单一生产 origin `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS `AccountService` / `ConsoleShell` 默认地址一致；新增测试断言，避免再次退回局域网地址。
