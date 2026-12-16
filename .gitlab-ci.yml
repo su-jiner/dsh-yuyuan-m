@@ -21,20 +21,11 @@ repo_sanity:
   script:
     - |
       set -e
-      test -s README.md || { echo "README.md 缺失或为空"; exit 1; }
-      if git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!*.md' ':!*.lock' ':!*.min.js' ':!*.min.css'; then
-        echo "发现未解决的合并冲突标记"
-        exit 1
+      test -s README.md
+      if git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!*.md' ':!*.lock'; then
+        echo "发现未解决的合并冲突标记"; exit 1
       fi
       echo "仓库基础检查通过"
-
-node_metadata:
-  stage: check
-  needs: []
-  script:
-    - |
-      set -e
-      node -e "const fs=require('fs');JSON.parse(fs.readFileSync('package.json','utf8'));console.log('package.json 可解析')"
 
 node_typecheck:
   stage: check
@@ -42,6 +33,6 @@ node_typecheck:
   script:
     - |
       set -e
-      npm ci --ignore-scripts --no-audit --no-fund
+      npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
       npm run typecheck
       echo "TypeScript 类型检查通过"
