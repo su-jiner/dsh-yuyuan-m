@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.3**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.4.2**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.3.3-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.3.3-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.3.3-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.3.3-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.4.2-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.4.2-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.4.2-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.4.2-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,29 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.3.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.3.3-macos.tar.gz
-cd dsh-yuyuan-m-0.3.3-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.4.2-macos.tar.gz
+cd dsh-yuyuan-m-0.4.2-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.4.2 变更
+
+- **发布补全**：运行时代码与 0.4.1 相同，补全 0.4.1 / 0.3.4 的版本记录与文档；重新打包并产出 macOS、Linux、Windows、Universal 四个平台发布包与 `SHA256SUMS`，GitHub Release 附件口径与 0.3.3 一致。
+- **文档同步**：README / RELEASE / CHANGELOG 的徽标、下载文件名、安装示例与版本历史表统一到 0.4.2；README 的 iOS 客户端引用更新为 0.0.2（构建 2026121701）。
+- **质量**：`npm run typecheck`、`npm run build`、`npm test` 通过（18 个测试文件 54 项通过，1 项 live 测试按环境跳过）。
+
+## 0.4.1 变更
+
+- **Harness 全量能力**：`src/control-bridge.ts` 新增受认证的 `harness/capabilities`、`harness/providers`、`harness/inspect`、`harness/rpc`、`harness/rpc/invoke`、`harness/tools`、`harness/tools/execute` 路由，汇总运行时 / 服务 / 事件 / 配置 / 热加载提供方目录；枚举官方 RPC 端点并支持通用调用；枚举全部工具（支持指定 live session）并可执行；支持 Host / Client `cordisInspect` 通用查询与完整能力快照。移动端可直接通过现有 `harnessGet` / `harnessPost` 调用。
+- **测试**：新增 `tests/harness-universal.test.ts`。
+
+## 0.3.4 变更
+
+- **统一 P2P WebSocket 网关链路**：`src/metasteer-account.ts` 的 WebSocket 打开逻辑统一经移动网关转发，校验路径与同源 Origin、携带网关 CA 与 session cookie，握手前先占位 wsId 并缓存握手期间消息，异常时回传 `ws.close`。
+- **测试**：新增 `tests/host-p2p-relay.test.ts`。
 
 ## 0.3.3 变更
 
@@ -139,7 +155,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.3/dsh-yuyuan-m-0.3.3-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.3/dsh-yuyuan-m-0.4.2-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

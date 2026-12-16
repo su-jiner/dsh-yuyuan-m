@@ -8,7 +8,7 @@
 <p align="center">在 iPhone、iPad、Apple Watch 与 iPhone Duo 上安全、实时地使用电脑中的 DeepSeek Harness。</p>
 
 <p align="center">
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.3.3-2563EB" alt="当前版本 0.3.3"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.4.2-2563EB" alt="当前版本 0.4.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0F172A" alt="AGPL-3.0-only"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="电脑端支持 macOS / Windows / Linux（含 arm64）"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/mobile-iPhone%20%7C%20iPad%20%7C%20Apple%20Watch%20%7C%20Duo-2563EB" alt="移动端支持 iPhone、iPad、Apple Watch 与 iPhone Duo"></a>
@@ -30,15 +30,15 @@
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">更新记录</a>
 </p>
 
-> dsh-yuyuan-m（驭元主机）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64）；移动端覆盖 iPhone、iPad、Apple Watch、iPhone Duo、Android、HarmonyOS 与手机浏览器。iOS 客户端当前为 **0.0.2（构建 2026121602）**，TestFlight 内部测试已上传。各端配对都会上报真实设备名与机型。
+> dsh-yuyuan-m（驭元主机）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64）；移动端覆盖 iPhone、iPad、Apple Watch、iPhone Duo、Android、HarmonyOS 与手机浏览器。iOS 客户端当前为 **0.0.2（构建 2026121701）**，TestFlight 内部测试已上传。各端配对都会上报真实设备名与机型。
 >
-> **当前版本：0.3.3**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；DSH 侧栏和面板标题显示「驭元」，底层包名与 CLI 保持 `dsh-yuyuan-m`。为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道提供 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。仓库已于 2026-12-15 公开，许可证为 **AGPL-3.0-only**。0.3.1 起访问面板使用左侧连接导航与右侧单一工作区的暖纸控制台，并内置生产服务端地址与加密服务端二进制。
+> **当前版本：0.4.2**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；DSH 侧栏和面板标题显示「驭元」，底层包名与 CLI 保持 `dsh-yuyuan-m`。为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道提供 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。仓库已于 2026-12-15 公开，许可证为 **AGPL-3.0-only**。0.3.1 起访问面板使用左侧连接导航与右侧单一工作区的暖纸控制台，并内置生产服务端地址与加密服务端二进制。
 >
 > **安装包名**：`dsh-yuyuan-m`。从旧版本升级时，安装器会先卸载 `dsh-mobile-apple` 或 `yuyuan-host` 旧包，再安装 `dsh-yuyuan-m`；已有配对数据仍从 `~/.dsh/yuyuan-host` 读取，旧包与新包不会同时注册网关。
 
 <p align="center">
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="assets/brand/app-icon-rounded.svg" alt="驭元 App 图标" width="72" height="72"></a><br>
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.3.3</strong></a><br>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.4.2</strong></a><br>
   <sub><a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">macOS / Windows / Linux · GitHub Release 附件与 SHA256</a></sub>
 </p>
 
@@ -72,10 +72,10 @@ dsh-yuyuan-m 让 iPhone、iPad、Apple Watch、iPhone Duo 或手机浏览器通�
 
 | 平台 | 包 | 操作 |
 |---|---|---|
-| macOS | `dsh-yuyuan-m-0.3.3-macos.tar.gz` | 解压后 `./install.sh` |
-| Linux | `dsh-yuyuan-m-0.3.3-linux.tar.gz` | 解压后 `./install.sh` |
-| Windows | `dsh-yuyuan-m-0.3.3-windows.zip` | 解压后双击 `install.cmd` |
-| 任意 | `dsh-yuyuan-m-0.3.3-universal.zip` | 内含三平台脚本与插件包 |
+| macOS | `dsh-yuyuan-m-0.4.2-macos.tar.gz` | 解压后 `./install.sh` |
+| Linux | `dsh-yuyuan-m-0.4.2-linux.tar.gz` | 解压后 `./install.sh` |
+| Windows | `dsh-yuyuan-m-0.4.2-windows.zip` | 解压后双击 `install.cmd` |
+| 任意 | `dsh-yuyuan-m-0.4.2-universal.zip` | 内含三平台脚本与插件包 |
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
@@ -88,7 +88,7 @@ dsh-yuyuan-m 让 iPhone、iPad、Apple Watch、iPhone Duo 或手机浏览器通�
 ### 方式三：命令行
 
 ```powershell
-dsh plugin --profile web add file:./dsh-yuyuan-m-0.3.3.tgz
+dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.2.tgz
 dsh plugin --profile web exec dsh-yuyuan-m setup
 dsh --profile web
 ```
@@ -100,7 +100,7 @@ dsh --profile web
 
 ```powershell
 pnpm install
-pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.3.3.tgz
+pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.2.tgz
 pnpm dsh plugin --profile web exec dsh-yuyuan-m setup
 pnpm dsh --profile web
 ```
@@ -113,7 +113,7 @@ pnpm dsh --profile web
 
 ### 安装手机 App
 
-iOS 客户端当前版本 **0.0.2（构建 2026121602）**，随主 App 一同打包 iPhone、iPad、Apple Watch 与 iPhone Duo 界面，0.0.2 已通过 TestFlight 内部测试分发。iOS 源码不在本仓库维护；不安装 App 也可以直接用手机浏览器打开电脑端生成的配对链接。随后按[连接教程](#连接教程)选择局域网或远程访问；手机不需要安装额外的隧道客户端。
+iOS 客户端当前版本 **0.0.2（构建 2026121701）**，随主 App 一同打包 iPhone、iPad、Apple Watch 与 iPhone Duo 界面，0.0.2 已通过 TestFlight 内部测试分发。iOS 源码不在本仓库维护；不安装 App 也可以直接用手机浏览器打开电脑端生成的配对链接。随后按[连接教程](#连接教程)选择局域网或远程访问；手机不需要安装额外的隧道客户端。
 
 | 设备 | 当前版本 | 形态 |
 | --- | --- | --- |
@@ -348,7 +348,7 @@ iOS App 是 Swift + WKWebView 原生客户端，不内置另一份网页；Apple
 
 **旧内核限制**：API 兼容实现不能修复内核无法解析的 JavaScript 语法。当前 DSH 前端包含 class static blocks，需要较新的 JavaScriptCore；iOS 17 以下的系统 WebView 可能无法解析。若设备无法升级系统，可使用已确认正常的手机浏览器访问电脑端提供的移动地址，无需清除原有 App 配对。
 
-插件 **0.3.3** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，当前工程最低要求 iOS 17.0；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
+插件 **0.4.2** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，当前工程最低要求 iOS 17.0；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
 
 ## 工作原理
 
@@ -411,9 +411,12 @@ macOS 上局域网、cloudflared、自建 FRP 与自有反向代理可用；Tail
 
 | dsh-yuyuan-m 插件 | 已验证的 DeepSeek Harness 版本与范围 |
 | --- | --- |
-| `0.3.3` | macOS + DSH `0.3.0-rc.2`：LAN / 远程 FRP / 账号 P2P 网关统一设备并集存储并热重载，一处配对全通道可用；新增常驻回环 P2P 网关，账号绑定 Host 断开局域网仍可外网接入；账号连接加入指数退避重连、70 秒半开检测、信令串行与握手消息缓存，实例 ID 由 CA 指纹派生保持稳定；README 同步 iOS `0.0.2`（构建 `2026121602`）。类型检查通过，17 个测试文件 52 项通过，1 项 live 测试按环境跳过。 |
-| `0.3.2` | macOS + DSH `0.3.0-rc.2`：内置服务端升级到 Metasteer Server `0.2.2`（`BUNDLED_SERVER_VERSION = 0.2.2`，macOS arm64 与 Linux amd64 二进制由 0.2.2 源码重新编译并重新加密进 `assets/server/`）；服务端入口自动创建并修正 `/data` 挂载目录属主、验证 UID 10001 可写后降权运行，Compose 环境变量可完整覆盖服务端配置并支持自定义监听地址与域名；README 同步 iOS `0.0.2`（构建 `2026121601`）与 0.3.2 下载文件名。类型检查通过，17 个测试文件 52 项通过，1 项 live 测试按环境跳过。 |
-| `0.3.1` | macOS + DSH `0.3.0-rc.2`：内置唯一生产服务端地址 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端完全一致；Host 插件随包附带 macOS arm64 与 Linux amd64 两个 AES-256-GCM 加密服务端二进制，`server list/verify/extract/run` 可校验、落盘与前台运行；`remote/status` 下发 `connect.preferLan` / `connect.autoReconnect`，iOS 远程优先与自动重连策略开始真实消费；新增真实 P2P relay 与 WebRTC DataChannel 验收脚本；修复访问面板首次打开自动展开、关闭按钮关不掉的问题。类型检查通过，17 个测试文件 52 项通过，1 项 live 测试按环境跳过。 |
+| `0.4.2` | macOS + DSH `0.3.0-rc.2`：不改变 0.4.1 运行时代码，补全发布文档与构建产物——README / RELEASE / CHANGELOG 的版本徽标、下载文件名与版本历史统一到 `0.4.2`，重新打包并产出 macOS / Linux / Windows / Universal 四平台发布包与 `SHA256SUMS`；README 同步 iOS `0.0.2`（构建 `2026121701`）。 |
+| `0.4.1` | macOS + DSH `0.3.0-rc.2`：`src/control-bridge.ts` 新增受认证的 Harness 全量能力路由（`harness/capabilities`、`harness/providers`、`harness/inspect`、`harness/rpc`、`harness/rpc/invoke`、`harness/tools`、`harness/tools/execute`），提供运行时/服务/事件/配置/热加载提供方目录、官方 RPC 枚举与通用调用、全部工具枚举与执行、Host/Client `cordisInspect` 通用查询与完整能力快照；移动端可直接通过现有 `harnessGet` / `harnessPost` 调用；新增 `tests/harness-universal.test.ts`。 |
+| `0.3.4` | macOS + DSH `0.3.0-rc.2`：`src/metasteer-account.ts` 将 P2P WebSocket 统一经由移动网关转发，校验请求路径与同源 Origin、携带网关 CA 与 session cookie，握手前先占位 wsId 并缓存期间消息，完整回传 `ws.close`；新增 `tests/host-p2p-relay.test.ts`。 |
+| `0.3.3` | macOS + DSH `0.3.0-rc.2`：LAN / 远程 FRP / 账号 P2P 网关统一设备并集存储并热重载，一处配对全通道可用；新增常驻回环 P2P 网关，账号绑定 Host 断开局域网仍可外网接入；账号连接加入指数退避重连、70 秒半开检测、信令串行与握手消息缓存，实例 ID 由 CA 指纹派生保持稳定；README 同步 iOS `0.0.2`（构建 `2026121602`）。类型检查通过，18 个测试文件 54 项通过，1 项 live 测试按环境跳过。 |
+| `0.3.2` | macOS + DSH `0.3.0-rc.2`：内置服务端升级到 Metasteer Server `0.2.2`（`BUNDLED_SERVER_VERSION = 0.2.2`，macOS arm64 与 Linux amd64 二进制由 0.2.2 源码重新编译并重新加密进 `assets/server/`）；服务端入口自动创建并修正 `/data` 挂载目录属主、验证 UID 10001 可写后降权运行，Compose 环境变量可完整覆盖服务端配置并支持自定义监听地址与域名；README 同步 iOS `0.0.2`（构建 `2026121601`）与 0.3.2 下载文件名。类型检查通过，18 个测试文件 54 项通过，1 项 live 测试按环境跳过。 |
+| `0.3.1` | macOS + DSH `0.3.0-rc.2`：内置唯一生产服务端地址 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端完全一致；Host 插件随包附带 macOS arm64 与 Linux amd64 两个 AES-256-GCM 加密服务端二进制，`server list/verify/extract/run` 可校验、落盘与前台运行；`remote/status` 下发 `connect.preferLan` / `connect.autoReconnect`，iOS 远程优先与自动重连策略开始真实消费；新增真实 P2P relay 与 WebRTC DataChannel 验收脚本；修复访问面板首次打开自动展开、关闭按钮关不掉的问题。类型检查通过，18 个测试文件 54 项通过，1 项 live 测试按环境跳过。 |
 | `0.3.0` | macOS + DSH `0.3.0-rc.2`：访问面板从零重做，改为 940×680 的「左侧连接导航 + 右侧单一工作区」工具控制台；暖纸、墨黑、深玉绿配色，细分隔线替代卡片堆叠与彩色胶囊；配对二维码 178px 透明高对比码，局域网设备改为双列账本，远程通道改为三列索引，诊断分组与配置页压平；保留局域网/远程 FRP/P2P/账号连接、随机二维码样式、真实设备历史与诊断。类型检查通过，15 个测试文件 45 项通过，1 项 live 测试跳过。 |
 | `0.2.5` | macOS + DSH `0.3.0-rc.2`：配对二维码改为真正不同的普通方形、二次元圆点、漫画菱形三套码点与取景框，白底完全移除、码点直接透明浮在面板上；修复第三方索引注入监听异常导致诊断页 500 的问题，诊断在失败监听存在时仍可完整运行；局域网与自建 FRP 均用新二维码完成真实配对；类型检查、15 个测试文件 45 项通过，1 项 live 测试按环境跳过。 |
 | `0.2.3` | macOS + DSH `0.3.0-rc.3`：移动访问面板改为单栏控制台，压缩配对卡与二维码，二维码按普通/二次元/漫画三色随机（形状差异在 0.2.5 完善）；设备历史改为独立子视图并自动刷新；远程状态在任意标签页每 5 秒刷新，局域网设备每 6 秒刷新；修复设备历史与实际配对记录不一致；类型检查、14 个测试文件 43 项通过、模拟器 LAN/远程真实配对验收。 |

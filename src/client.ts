@@ -8703,7 +8703,7 @@ export const CONTROL_V4_STYLES = `
 
 export const CONTROL_V5_STYLES = `
 /* ============================================================
-   Yuyuan Control 0.3.3 — compact companion console.
+   Yuyuan Control 0.4.2 — compact companion console.
    The left rail is a real index, not an empty column: nav and
    live state sit together, the Q companion owns the remaining
    space. The work area stays typographic and quiet.

@@ -2,6 +2,22 @@
 
 完整发布说明与安装包见 [RELEASE.md](RELEASE.md) 和 [GitHub Releases](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 
+## 0.4.2
+
+- **发布补全**：运行时代码与 0.4.1 相同；重新打包并产出四个平台发布包与 `SHA256SUMS`，补齐 0.4.1 / 0.3.4 / 0.4.2 的文档与版本记录。
+- **文档同步**：README / RELEASE 的徽标、下载文件名、安装示例与版本历史统一到 0.4.2；README 的 iOS 引用更新为 0.0.2（构建 2026121701）。
+- **验收**：`npm run typecheck`、`npm run build`、`npm test` 通过（18 个测试文件 54 项通过，1 项 live 测试按环境跳过）。
+
+## 0.4.1
+
+- **Harness 全量能力**：`src/control-bridge.ts` 新增受认证的 Harness 能力路由：`harness/capabilities`（完整能力快照）、`harness/providers`（运行时 / 服务 / 事件 / 配置 / 热加载提供方目录）、`harness/inspect`（Host / Client `cordisInspect` 通用查询）、`harness/rpc` 与 `harness/rpc/invoke`（官方 RPC 枚举与通用调用）、`harness/tools` 与 `harness/tools/execute`（全部工具枚举与执行，支持指定 live session）。移动端可直接通过现有 `harnessGet` / `harnessPost` 调用。
+- **测试**：新增 `tests/harness-universal.test.ts`。
+
+## 0.3.4
+
+- **统一 P2P WebSocket 网关链路**：`src/metasteer-account.ts` 将 P2P WebSocket 打开统一经由移动网关转发，校验路径与同源 Origin、携带网关 CA 与 session cookie，握手前先占位 wsId 并缓存握手期间消息，异常完整回传 `ws.close`。
+- **测试**：新增 `tests/host-p2p-relay.test.ts`。
+
 ## 0.3.3
 
 - **统一设备并集存储**：新增 `src/storage.ts` 并集设备存储，LAN / 远程 FRP / 账号 P2P 所有网关共用同一份设备清单并镜像写入原两个设备文件；`AccessController.reloadDevices()` 在配对、撤销与刷新后热重载内存设备表，一处配对在任意通道立即生效，无需重启。
