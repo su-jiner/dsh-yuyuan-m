@@ -992,45 +992,119 @@ export class MetasteerHostLink {
   private async handleWsOpen(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
     const id = typeof frame.id === 'string' ? frame.id : ''
     const path = typeof frame.path === 'string' ? frame.path : ''
-    const origin = this.options.localOrigin
-    if (id === '' || path === '' || !path.startsWith('/') || path.startsWith('//') || origin === undefined) {
+    if (id === '' || path === '' || !path.startsWith('/') || path.startsWith('//')) {
       this.sendData(session, { type: 'ws.close', id, reason: 'invalid_path' })
       return
     }
-    const url = new URL(path, origin)
-    if (url.origin !== origin) {
-      this.sendData(session, { type: 'ws.close', id, reason: 'invalid_origin' })
-      return
+    const gateway = this.options.mobileGateway?.()
+    let url: URL
+    let headers: Record<string, string>
+    let ca: Buffer | undefined
+    if (gateway !== undefined) {
+      // 与 HTTP 数据面保持同一条安全链路：P2P 的 WebSocket 也必须经过本机移动网关，
+      // 由网关执行 WS_PATHS 白名单、Origin 校验、设备会话鉴权与上游 Cookie 注入，
+      // 不能直连 DSH loopback 绕过这些检查。
+      let gatewayOrigin: URL
+      try {
+        gatewayOrigin = new URL(gateway.origin)
+      } catch {
+        this.sendData(session, { type: 'ws.close', id, reason: 'mobile_gateway_invalid_origin' })
+        return
+      }
+      url = new URL(path, gatewayOrigin.origin)
+      if (url.origin !== gatewayOrigin.origin) {
+        this.sendData(session, { type: 'ws.close', id, reason: 'invalid_origin' })
+        return
+      }
+      url.protocol = 'wss:'
+      try {
+        ca = await readFile(gateway.caFile)
+      } catch {
+        this.sendData(session, { type: 'ws.close', id, reason: 'mobile_gateway_ca_unavailable' })
+        return
+      }
+      const rawHeaders = typeof frame.headers === 'object' && frame.headers !== null
+        ? frame.headers as Record<string, unknown>
+        : {}
+      const rawCookie = rawHeaders.cookie ?? rawHeaders.Cookie
+      if (typeof rawCookie !== 'string' || rawCookie.length === 0 || rawCookie.length > 8192) {
+        this.sendData(session, { type: 'ws.close', id, reason: 'missing_session_cookie' })
+        return
+      }
+      headers = sanitizeRequestHeaders(frame.headers)
+      for (const name of ['cookie', 'origin', 'host', 'upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'sec-websocket-protocol']) {
+        delete headers[name]
+      }
+      headers.origin = gatewayOrigin.origin
+      headers['sec-fetch-site'] = 'same-origin'
+      headers.cookie = rawCookie
+    } else {
+      const origin = this.options.localOrigin
+      if (origin === undefined) {
+        this.sendData(session, { type: 'ws.close', id, reason: 'invalid_path' })
+        return
+      }
+      url = new URL(path, origin)
+      if (url.origin !== origin) {
+        this.sendData(session, { type: 'ws.close', id, reason: 'invalid_origin' })
+        return
+      }
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      const cookie = await this.getUpstreamCookie().catch(() => undefined)
+      headers = {
+        Origin: origin.replace(/\/$/, ''),
+        'Sec-Fetch-Site': 'same-origin',
+      }
+      if (cookie !== undefined) headers.cookie = cookie
     }
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    // 先占用 wsId：等待上游 cookie/握手期间到达的 ws.message 会进入 wsPending 而不是被丢弃。
+    // 先占用 wsId：等待上游握手期间到达的 ws.message 会进入 wsPending 而不是被丢弃。
     session.localWs?.close(1000, 'replaced')
     session.localWs = undefined
     session.wsId = id
     session.wsPending = []
-    const cookie = await this.getUpstreamCookie().catch(() => undefined)
     if (session.wsId !== id) {
       this.sendData(session, { type: 'ws.close', id, reason: 'superseded' })
       return
     }
-    const protocols = Array.isArray(frame.protocols) ? frame.protocols.filter((value): value is string => typeof value === 'string') : []
-    // 与网关升级保持同源语义：DSH 上游要求 Origin/Sec-Fetch-Site 同源，否则可能 403。
-    const headers: Record<string, string> = {
-      Origin: origin.replace(/\/$/, ''),
-      'Sec-Fetch-Site': 'same-origin',
+    const protocols = Array.isArray(frame.protocols)
+      ? frame.protocols.filter((value): value is string => typeof value === 'string')
+      : []
+    const options: WebSocket.ClientOptions = { headers }
+    if (ca !== undefined) {
+      options.ca = ca
+      options.rejectUnauthorized = true
     }
-    if (cookie !== undefined) headers.cookie = cookie
     let local: WebSocket
     try {
-      local = protocols.length > 0 ? new WebSocket(url, protocols, { headers }) : new WebSocket(url, { headers })
+      local = protocols.length > 0 ? new WebSocket(url, protocols, options) : new WebSocket(url, options)
     } catch (error) {
       if (session.wsId === id) { session.wsId = undefined; session.wsPending = [] }
       this.sendData(session, { type: 'ws.close', id, reason: error instanceof Error ? error.message : 'ws_connect_failed' })
       return
     }
     session.localWs = local
+    let handshakeSettled = false
+    const finish = (reason: string, code?: number): void => {
+      if (handshakeSettled) return
+      handshakeSettled = true
+      if (session.localWs === local) {
+        session.localWs = undefined
+        if (session.wsId === id) {
+          session.wsId = undefined
+          session.wsPending = []
+          if (code === undefined) this.sendData(session, { type: 'ws.close', id, reason })
+          else this.sendData(session, { type: 'ws.close', id, code, reason })
+        }
+      }
+      try { local.terminate() } catch {}
+    }
+    local.on('unexpected-response', (_request, response) => {
+      response.resume()
+      finish(`upstream_http_${response.statusCode ?? 0}`)
+    })
     local.on('open', () => {
       if (session.wsId !== id) { try { local.close(1000, 'superseded') } catch {} ; return }
+      handshakeSettled = true
       this.sendData(session, { type: 'ws.open', id })
       const pending = session.wsPending.splice(0)
       for (const queued of pending) this.sendLocalWsFrame(session, queued)
@@ -1044,6 +1118,7 @@ export class MetasteerHostLink {
       this.sendData(session, { type: 'ws.message', id, data: text, binary: isBinary })
     })
     local.on('close', (code, reason) => {
+      handshakeSettled = true
       if (session.localWs === local) {
         session.localWs = undefined
         if (session.wsId === id) {
@@ -1055,10 +1130,14 @@ export class MetasteerHostLink {
     })
     local.on('error', error => {
       if (session.localWs === local && session.wsId === id) {
-        session.localWs = undefined
-        session.wsId = undefined
-        session.wsPending = []
-        this.sendData(session, { type: 'ws.close', id, reason: error.message })
+        if (handshakeSettled) {
+          session.localWs = undefined
+          session.wsId = undefined
+          session.wsPending = []
+          this.sendData(session, { type: 'ws.close', id, reason: error.message })
+        } else {
+          finish(error.message)
+        }
       }
     })
   }
