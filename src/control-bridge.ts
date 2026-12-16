@@ -21,12 +21,14 @@ const APPROVAL_TIMEOUT_MS = 10 * 60_000
 const GIT_TIMEOUT_MS = 30_000
 const MAX_BUFFER = 32 * 1024 * 1024
 const MAX_PATHS = 500
-const CONTROL_BRIDGE_VERSION = '0.8.9'
+const CONTROL_BRIDGE_VERSION = '0.9.0'
 const CONTROL_BRIDGE_FEATURES = [
   'approvals', 'rewind', 'file-read', 'computer-images', 'agent-teams', 'dsh-context',
   'host-metrics', 'remote-status', 'approval-tool-calls', 'workspace-changes', 'workspace-state', 'workspace-create', 'workspace-delete',
   'session-delete', 'session-delete-full', 'session-unarchive', 'session-cleanup', 'providers-sync',
   'fs-browse', 'fs-search', 'fs-mkdir', 'workspace-create-outside-home', 'harness-chat',
+  'harness-catalog', 'harness-services', 'harness-events', 'harness-configs',
+  'harness-providers', 'harness-inspect', 'harness-rpc', 'harness-rpc-invoke', 'harness-tools', 'harness-tools-execute',
 ] as const
 
 /** What the host can truthfully say about its current remote entry. */
@@ -663,6 +665,133 @@ function optionalService(ctx: any, key: string): any {
     } catch {
       return undefined
     }
+  }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function harnessErrorDetail(error: unknown): Record<string, unknown> | null {
+  if (error === null || typeof error !== 'object') return null
+  const item = error as Record<string, unknown>
+  const detail: Record<string, unknown> = {}
+  if (typeof item.name === 'string') detail.name = item.name
+  if (typeof item.code === 'string') detail.code = item.code
+  if (typeof item.message === 'string') detail.message = item.message
+  if (item.details !== undefined) {
+    try {
+      detail.details = JSON.parse(JSON.stringify(item.details))
+    } catch {}
+  }
+  return Object.keys(detail).length === 0 ? null : detail
+}
+
+function harnessLiveServiceKeys(ctx: any): string[] {
+  try {
+    const reflect = optionalService(ctx, 'reflect')
+    const props = reflect?.props
+    if (props !== null && typeof props === 'object') return Object.keys(props).sort()
+  } catch {}
+  return []
+}
+
+function harnessAgent(ctx: any, sessionId: string): any {
+  try {
+    const registry = optionalService(ctx, 'agents')
+    if (registry !== undefined && typeof registry.get === 'function') return registry.get(sessionId)
+  } catch {}
+  return undefined
+}
+
+function harnessInspect(
+  ctx: any,
+  provider: string,
+  method: string,
+  input: unknown,
+  signal: AbortSignal,
+  platform: 'host' | 'client' = 'host',
+  agent?: any,
+): Promise<unknown> {
+  const inspect = optionalService(ctx, 'cordisInspect')
+  if (inspect === undefined || typeof inspect.query !== 'function') {
+    return Promise.reject(new Error('cordisInspect service is unavailable'))
+  }
+  return inspect.query(platform, provider, method, input as any, agent as any, signal)
+}
+
+function harnessJsonSafe(value: unknown, depth = 0): unknown {
+  if (depth > 8) return undefined
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'bigint') return value.toString()
+  if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol') return undefined
+  if (Array.isArray(value)) {
+    return value.map(item => harnessJsonSafe(item, depth + 1)).filter(item => item !== undefined)
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const next = harnessJsonSafe(item, depth + 1)
+      if (next !== undefined) out[key] = next
+    }
+    return out
+  }
+  return String(value)
+}
+
+function harnessToolDefinitions(ctx: any, agent?: any): Array<Record<string, unknown>> {
+  try {
+    const tools = optionalService(ctx, 'tools')
+    if (tools === undefined || typeof tools.getAll !== 'function') return []
+    const all = tools.getAll(agent) ?? []
+    return Array.from(all, (tool: any) => ({
+      name: tool.name,
+      description: tool.description ?? '',
+      parameters: harnessJsonSafe(tool.parameters ?? {}),
+      output: tool.output === undefined ? null : harnessJsonSafe(tool.output),
+      timeoutMs: tool.timeoutMs ?? null,
+      host: tool.host ?? null,
+      deferLoading: tool.deferLoading === true,
+      hasGuidance: tool.guidance !== undefined,
+      presentCall: typeof tool.presentCall === 'function',
+      presentResult: typeof tool.presentResult === 'function',
+    }))
+  } catch {
+    return []
+  }
+}
+
+function harnessRpcDescriptors(ctx: any): Array<Record<string, unknown>> {
+  try {
+    const typert = optionalService(ctx, 'typert')
+    const local = typert?.local
+    if (local === undefined || typeof local.list !== 'function') return []
+    const list = local.list() ?? []
+    return Array.from(list, (d: any) => ({
+      endpoint: `${d.namespace}/${d.method}`,
+      id: d.id,
+      service: d.service,
+      namespace: d.namespace,
+      method: d.method,
+      mode: d.mode === 'stream' ? 'stream' : 'unary',
+      invocation: d.invocation?.kind ?? 'direct',
+      parameters: Array.isArray(d.parameters)
+        ? d.parameters.map((p: any) => ({
+            name: p.name,
+            wire: p.wire ?? p.name,
+            source: p.source ?? 'json',
+            required: p.acceptsUndefined !== true,
+            description: p.description ?? null,
+            lookup: p.lookup ?? null,
+          }))
+        : [],
+      description: d.description ?? null,
+      hasUplink: d.uplink !== undefined,
+      supportsCancellation: d.cancellation !== undefined,
+    }))
+  } catch {
+    return []
   }
 }
 
@@ -1603,6 +1732,323 @@ export function installControlBridge(
           } catch (error) {
             return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
           }
+        },
+      },
+      // ── Harness 全量能力：运行时目录、官方 RPC 通用调用、全部工具枚举与执行 ──
+      {
+        method: 'GET', path: 'harness/catalog',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const inspect = optionalService(ctx, 'cordisInspect')
+          const [runtime, services, events, configs] = await Promise.all([
+            harnessInspect(ctx, 'Runtime', 'getVersion', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Service', 'listService', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Event', 'listEvents', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Config', 'listConfigs', { offset: 0, limit: 100 }, request.signal).catch(error => ({ error: errorText(error) })),
+          ])
+          const rpc = harnessRpcDescriptors(ctx)
+          const tools = harnessToolDefinitions(ctx)
+          let agents: any[] = []
+          try {
+            const registry = optionalService(ctx, 'agents')
+            if (registry !== undefined && typeof registry.list === 'function') agents = registry.list() ?? []
+          } catch {}
+          let providers: any[] = []
+          try {
+            if (inspect !== undefined && typeof inspect.list === 'function') providers = inspect.list() ?? []
+          } catch {}
+          const liveServiceKeys = harnessLiveServiceKeys(ctx)
+          const cataloguedServices = (services as any)?.services
+          const cataloguedEvents = (events as any)?.events
+          return json({
+            ok: true,
+            schemaVersion: 1,
+            generatedAt: new Date().toISOString(),
+            runtime,
+            counts: {
+              services: Array.isArray(cataloguedServices) ? cataloguedServices.length : liveServiceKeys.length,
+              liveServices: liveServiceKeys.length,
+              events: Array.isArray(cataloguedEvents) ? cataloguedEvents.length : null,
+              rpcEndpoints: rpc.length,
+              tools: tools.length,
+              liveAgents: agents.length,
+              providers: providers.length,
+            },
+            capabilities: {
+              catalog: 'harness/catalog',
+              services: 'harness/services?key=',
+              events: 'harness/events?name=',
+              configs: 'harness/configs',
+              providers: 'harness/providers',
+              inspect: 'POST harness/inspect',
+              rpc: 'harness/rpc',
+              rpcInvoke: 'POST harness/rpc/invoke',
+              tools: 'harness/tools',
+              toolsExecute: 'POST harness/tools/execute',
+              snapshot: 'harness/snapshot',
+              rawHttp: '/api（官方 Typert 网关，经主机登录态代理）',
+              rawWs: '/api/remote.mux（官方 remote.mux，支持全部 follow/cancel 流）',
+            },
+            liveServiceKeys,
+          })
+        },
+      },
+      {
+        method: 'GET', path: 'harness/services',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const key = request.query.get('key') ?? undefined
+            const result = await harnessInspect(ctx, 'Service', 'listService', key === undefined ? undefined : { service: key }, request.signal)
+            return json({ ok: true, ...(result as object) })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'harness/events',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const name = request.query.get('name') ?? undefined
+            const result = await harnessInspect(ctx, 'Event', 'listEvents', name === undefined ? undefined : { event: name }, request.signal)
+            return json({ ok: true, ...(result as object) })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'harness/configs',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const entry = request.query.get('entry') ?? undefined
+            const name = request.query.get('name') ?? undefined
+            const offsetRaw = request.query.get('offset')
+            const limitRaw = request.query.get('limit')
+            const input: Record<string, unknown> = {}
+            if (entry !== undefined) input.entry = entry
+            if (name !== undefined) input.name = name
+            if (offsetRaw !== null) input.offset = integer(Number(offsetRaw), 'offset', 0)
+            if (limitRaw !== null) input.limit = Math.min(100, integer(Number(limitRaw), 'limit', 1))
+            const result = await harnessInspect(ctx, 'Config', 'listConfigs', input, request.signal)
+            return json({ ok: true, ...(result as object) })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'harness/providers',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const inspect = optionalService(ctx, 'cordisInspect')
+          if (inspect === undefined || typeof inspect.list !== 'function') {
+            return json({ ok: false, error: 'cordisInspect service is unavailable', providers: [] }, 503)
+          }
+          return json({ ok: true, providers: inspect.list() ?? [] })
+        },
+      },
+      {
+        method: 'GET', path: 'harness/rpc',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const endpoints = harnessRpcDescriptors(ctx)
+          const endpoint = request.query.get('endpoint')
+          if (endpoint !== null && endpoint.length > 0) {
+            const found = endpoints.filter(item => item.endpoint === endpoint)
+            if (found.length === 0) return json({ ok: false, error: `RPC endpoint not found: ${endpoint}`, endpoints: [] }, 404)
+            return json({ ok: true, endpoints: found })
+          }
+          const namespace = request.query.get('namespace')
+          const filtered = namespace !== null && namespace.length > 0
+            ? endpoints.filter(item => item.namespace === namespace)
+            : endpoints
+          return json({ ok: true, count: filtered.length, endpoints: filtered })
+        },
+      },
+      {
+        method: 'GET', path: 'harness/tools',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const sessionId = request.query.get('sessionId') ?? undefined
+            const agent = sessionId === undefined ? undefined : harnessAgent(ctx, sessionId)
+            if (sessionId !== undefined && agent === undefined) {
+              return json({ ok: false, error: `live agent not found: ${sessionId}`, tools: [] }, 404)
+            }
+            const tools = harnessToolDefinitions(ctx, agent)
+            return json({ ok: true, sessionId: sessionId ?? null, count: tools.length, tools })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error), tools: [] }, 400)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'harness/tools/execute',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            const name = text(body.name, 'name', 256)
+            const callId = typeof body.callId === 'string' && body.callId.length > 0 && body.callId.length <= 256
+              ? body.callId
+              : `mobile-tool-${randomUUID()}`
+            let argsText: string
+            if (typeof body.args === 'string') {
+              JSON.parse(body.args)
+              argsText = body.args
+            } else {
+              argsText = JSON.stringify(body.args ?? {})
+            }
+            const sessionId = typeof body.sessionId === 'string' && body.sessionId.length > 0 ? body.sessionId : undefined
+            const agent = sessionId === undefined ? undefined : harnessAgent(ctx, sessionId)
+            if (sessionId !== undefined && agent === undefined) {
+              return json({ ok: false, error: `live agent not found: ${sessionId}`, callId }, 404)
+            }
+            const tools = optionalService(ctx, 'tools')
+            if (tools === undefined || typeof tools.execute !== 'function') {
+              return json({ ok: false, error: 'tools service is unavailable', callId }, 503)
+            }
+            const batch = await tools.execute({
+              calls: [{ type: 'tool-call', id: callId, name, arguments: argsText }],
+              signal: request.signal,
+              ...(agent === undefined ? {} : { agent }),
+            })
+            const outcome = batch?.results?.[0]?.result
+            return json({
+              ok: outcome !== undefined && outcome.isError !== true,
+              callId,
+              isError: outcome?.isError === true,
+              result: outcome ?? null,
+              results: batch?.results ?? [],
+              additionalContexts: batch?.additionalContexts ?? [],
+              concluded: batch?.concluded === true,
+            })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error), detail: harnessErrorDetail(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'harness/rpc/invoke',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            let namespace: string
+            let method: string
+            const endpoint = typeof body.endpoint === 'string' ? body.endpoint : ''
+            if (endpoint.includes('/')) {
+              const cut = endpoint.indexOf('/')
+              namespace = endpoint.slice(0, cut)
+              method = endpoint.slice(cut + 1)
+            } else {
+              namespace = text(body.namespace, 'namespace', 128)
+              method = text(body.method, 'method', 128)
+            }
+            if (namespace.length === 0 || method.length === 0) throw new Error('namespace/method is invalid')
+            let args: Record<string, unknown>
+            if (typeof body.args === 'string') {
+              const parsed = JSON.parse(body.args) as unknown
+              if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('args must be an object')
+              args = parsed as Record<string, unknown>
+            } else if (body.args === undefined || body.args === null) {
+              args = {}
+            } else if (typeof body.args === 'object' && !Array.isArray(body.args)) {
+              args = body.args as Record<string, unknown>
+            } else {
+              throw new Error('args must be an object')
+            }
+            const gateway = optionalService(ctx, 'typertGateway')
+            const connection = optionalService(ctx, 'connection')
+            if (gateway === undefined || typeof gateway.invoke !== 'function' || connection === undefined || typeof connection.createPeer !== 'function') {
+              return json({ ok: false, error: 'typertGateway/connection service is unavailable' }, 503)
+            }
+            const peer = connection.createPeer({ principal: { kind: 'owner' }, interactions: 'answer' })
+            try {
+              const result = await gateway.invoke({
+                namespace,
+                method,
+                args,
+                peer,
+                signal: request.signal,
+              })
+              return json({ ok: true, endpoint: `${namespace}/${method}`, result })
+            } finally {
+              await Promise.resolve(peer.dispose?.()).catch(() => undefined)
+            }
+          } catch (error) {
+            return json({ ok: false, error: errorText(error), detail: harnessErrorDetail(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'harness/inspect',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          try {
+            const body = bodyObject(request.body)
+            const platform = body.platform === 'client' ? 'client' : 'host'
+            const provider = text(body.provider, 'provider', 128)
+            const method = text(body.method, 'method', 128)
+            let input: unknown = body.input
+            if (typeof input === 'string') {
+              try { input = JSON.parse(input) } catch { throw new Error('input must be JSON') }
+            }
+            const sessionId = typeof body.sessionId === 'string' && body.sessionId.length > 0 ? body.sessionId : undefined
+            const agent = sessionId === undefined ? undefined : harnessAgent(ctx, sessionId)
+            if (platform === 'client' && agent === undefined) {
+              return json({ ok: false, error: 'client inspect requires a live sessionId / page' }, 400)
+            }
+            const result = await harnessInspect(ctx, provider, method, input, request.signal, platform, agent)
+            return json({ ok: true, platform, provider, method, result })
+          } catch (error) {
+            return json({ ok: false, error: errorText(error), detail: harnessErrorDetail(error) }, 400)
+          }
+        },
+      },
+      {
+        method: 'GET', path: 'harness/snapshot',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const [runtime, services, events, configs] = await Promise.all([
+            harnessInspect(ctx, 'Runtime', 'getVersion', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Service', 'listService', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Event', 'listEvents', undefined, request.signal).catch(error => ({ error: errorText(error) })),
+            harnessInspect(ctx, 'Config', 'listConfigs', { offset: 0, limit: 100 }, request.signal).catch(error => ({ error: errorText(error) })),
+          ])
+          let providers: any[] = []
+          try {
+            const inspect = optionalService(ctx, 'cordisInspect')
+            if (inspect !== undefined && typeof inspect.list === 'function') providers = inspect.list() ?? []
+          } catch {}
+          let agents: any[] = []
+          try {
+            const registry = optionalService(ctx, 'agents')
+            if (registry !== undefined && typeof registry.list === 'function') {
+              agents = (registry.list() ?? []).map((agent: any) => ({
+                sessionId: agent?.session?.id ?? agent?.id ?? null,
+                status: agent?.status ?? null,
+              }))
+            }
+          } catch {}
+          return json({
+            ok: true,
+            schemaVersion: 1,
+            generatedAt: new Date().toISOString(),
+            runtime,
+            liveServiceKeys: harnessLiveServiceKeys(ctx),
+            providers,
+            liveAgents: agents,
+            rpc: harnessRpcDescriptors(ctx),
+            tools: harnessToolDefinitions(ctx),
+            services,
+            events,
+            configs,
+          })
         },
       },
     ],
