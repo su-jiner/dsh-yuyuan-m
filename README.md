@@ -411,7 +411,7 @@ macOS 上局域网、cloudflared、自建 FRP 与自有反向代理可用；Tail
 
 | dsh-yuyuan-m 插件 | 已验证的 DeepSeek Harness 版本与范围 |
 | --- | --- |
-| `0.3.1` | macOS + DSH `0.3.0-rc.2`：内置唯一生产服务端地址 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端完全一致；Host 插件随包附带 macOS arm64 与 Linux amd64 两个 AES-256-GCM 加密服务端二进制，`server list/verify/extract/run` 可校验、落盘与前台运行；`remote/status` 下发 `connect.preferLan` / `connect.autoReconnect`，iOS 远程优先与自动重连策略开始真实消费；新增真实 P2P relay 与 WebRTC DataChannel 验收脚本。类型检查通过，16 个测试文件 50 项通过，1 项 live 测试按环境跳过。 |
+| `0.3.1` | macOS + DSH `0.3.0-rc.2`：内置唯一生产服务端地址 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端完全一致；Host 插件随包附带 macOS arm64 与 Linux amd64 两个 AES-256-GCM 加密服务端二进制，`server list/verify/extract/run` 可校验、落盘与前台运行；`remote/status` 下发 `connect.preferLan` / `connect.autoReconnect`，iOS 远程优先与自动重连策略开始真实消费；新增真实 P2P relay 与 WebRTC DataChannel 验收脚本；修复访问面板首次打开自动展开、关闭按钮关不掉的问题。类型检查通过，17 个测试文件 52 项通过，1 项 live 测试按环境跳过。 |
 | `0.3.0` | macOS + DSH `0.3.0-rc.2`：访问面板从零重做，改为 940×680 的「左侧连接导航 + 右侧单一工作区」工具控制台；暖纸、墨黑、深玉绿配色，细分隔线替代卡片堆叠与彩色胶囊；配对二维码 178px 透明高对比码，局域网设备改为双列账本，远程通道改为三列索引，诊断分组与配置页压平；保留局域网/远程 FRP/P2P/账号连接、随机二维码样式、真实设备历史与诊断。类型检查通过，15 个测试文件 45 项通过，1 项 live 测试跳过。 |
 | `0.2.5` | macOS + DSH `0.3.0-rc.2`：配对二维码改为真正不同的普通方形、二次元圆点、漫画菱形三套码点与取景框，白底完全移除、码点直接透明浮在面板上；修复第三方索引注入监听异常导致诊断页 500 的问题，诊断在失败监听存在时仍可完整运行；局域网与自建 FRP 均用新二维码完成真实配对；类型检查、15 个测试文件 45 项通过，1 项 live 测试按环境跳过。 |
 | `0.2.3` | macOS + DSH `0.3.0-rc.3`：移动访问面板改为单栏控制台，压缩配对卡与二维码，二维码按普通/二次元/漫画三色随机（形状差异在 0.2.5 完善）；设备历史改为独立子视图并自动刷新；远程状态在任意标签页每 5 秒刷新，局域网设备每 6 秒刷新；修复设备历史与实际配对记录不一致；类型检查、14 个测试文件 43 项通过、模拟器 LAN/远程真实配对验收。 |

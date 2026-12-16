@@ -35,7 +35,8 @@ cd dsh-yuyuan-m-0.3.1-macos && ./install.sh
 - **生产端点内置**：Host 插件只内置 `https://metasteer.xiaoctl.ai.xyaax.com`，与 iOS 客户端打包地址一致；不再内置 `127.0.0.1` / 局域网调试地址。
 - **服务端加密包**：随插件附带 macOS arm64、Linux amd64 两个服务端二进制的 AES-256-GCM 密文；`server list` / `verify` / `extract` / `run` 可直接校验、解包、运行。
 - **连接偏好**：`remote/status` 下发局域网优先与自动重连策略，iOS 在远程优先时先切公网、失败回退本地；关闭自动重连后看门狗停止自行重试。
-- **验收**：P2P relay 与 WebRTC DataChannel 真实往返 `200 {"ok":true}`；iOS 编译通过；插件测试 16 文件 50 项通过。
+- **访问面板显隐**：修复面板 `display:flex` 盖过 `[hidden]` 导致首次打开即自动展开、关闭按钮关不掉的问题；`[hidden]` 现在强制按隐藏处理，并纳入回归测试。
+- **验收**：P2P relay 与 WebRTC DataChannel 真实往返 `200 {"ok":true}`；iOS 编译通过；插件测试 17 文件 52 项通过（1 项 live 测试按环境跳过）。
 - **部署前置**：生产域名当前未部署，DNS 仍为 `198.18.1.51`；必须先按 `Metasteer/deploy/README.md` 改 DNS 并启动服务端。
 
 ## 0.3.0 变更

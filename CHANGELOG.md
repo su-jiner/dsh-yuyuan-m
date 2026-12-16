@@ -8,7 +8,8 @@
 - **加密服务端二进制**：新增 `scripts/bundle-server-binary.mjs`，把 macOS arm64 与 Linux amd64 服务端编译产物用 AES-256-GCM 加密进 `assets/server/*.enc`，密钥按平台随机生成并与全局 mask 异或后写入清单；`src/server-binary.ts` 负责解密、长度与 SHA-256 校验、`0700` 原子落盘。
 - **服务端 CLI**：`dsh-yuyuan-m server list|verify|extract|run` 可用；`server verify` 校验平台与摘要，`server extract` 输出可执行文件，`server run` 以 `CONFIG_FILE` 注入配置并前台运行。`package.json` 的 `files` 已包含 `assets/server/*.enc`。
 - **连接偏好真实消费**：`remote/status` 返回 `connect.preferLan` / `connect.autoReconnect`；iOS 解析后落盘，远程优先时先尝试公网入口再回退本地续期，关闭自动重连后看门狗不再自行恢复，但手动刷新与重新进入设备仍可连接。
-- **验收**：`npm run typecheck` 通过；16 个测试文件、50 项通过，1 项 live 测试按环境跳过；真实账号 + HostLink 的 P2P relay 与 WebRTC DataChannel 均返回 `200 {"ok":true}`；iOS `xcodebuild` 通过。
+- **访问面板显隐修复**：面板类的 `display:flex` 会盖过 `[hidden]` 的默认隐藏，导致首次加载就自动展开、关闭按钮改完属性仍关不掉；新增 `#dsh-mobile-control-panel[hidden]{display:none!important}` 兜底与 `tests/panel-visibility.test.ts` 回归。
+- **验收**：`npm run typecheck` 通过；17 个测试文件、52 项通过，1 项 live 测试按环境跳过；真实账号 + HostLink 的 P2P relay 与 WebRTC DataChannel 均返回 `200 {"ok":true}`；iOS `xcodebuild` 通过。
 - **已知限制**：生产域名当前 DNS 指向 `198.18.1.51` 且未部署，部署前客户端与插件无法连生产；加密二进制是打包层保护，不是强 DRM。
 
 ## 0.3.0
