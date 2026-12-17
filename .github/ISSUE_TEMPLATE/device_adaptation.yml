@@ -1,0 +1,86 @@
+name: Device adaptation report
+description: Report a compatibility issue or request support for a computer, phone, tablet, or smartwatch.
+title: "[Device] "
+labels:
+  - device
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for platform and watch adaptation work: macOS, Windows, Linux, iOS/iPadOS, watchOS,
+        Android, Wear OS, HarmonyOS (phone and watch), OPPO ColorOS Watch, vivo BlueOS Watch, and Xiaomi Vela.
+  - type: input
+    id: device
+    attributes:
+      label: Device and model
+      placeholder: "Apple Watch Series 12 46mm / iPhone 18 Pro / Xiaomi Watch ..."
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: "watchOS 26.2 / HarmonyOS 6.0 / Wear OS 6 / BlueOS 3 ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target platform
+      options:
+        - Apple Watch (watchOS)
+        - Apple Watch legacy watchOS
+        - Android
+        - Wear OS
+        - HarmonyOS phone
+        - HarmonyOS watch (API 10 legacy)
+        - HarmonyOS watch (next-generation)
+        - OPPO ColorOS Watch
+        - vivo BlueOS Watch
+        - Xiaomi Vela
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Current status
+      options:
+        - Not supported yet
+        - Installs but cannot connect
+        - Connects but crashes or freezes
+        - Layout or visual issue
+        - Notification or approval flow issue
+        - Voice input or avatar issue
+        - Performance issue
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Pair ...
+        2. Open ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and evidence
+      description: Include screenshots, screen recordings, crash logs, or build diagnostics with secrets removed.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Build and pairing details
+      description: Plugin version, client build number, pairing channel, and whether the device was rebooted.

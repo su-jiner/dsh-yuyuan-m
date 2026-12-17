@@ -1,0 +1,56 @@
+name: Feature request
+description: Propose a new capability or a focused improvement for the Host plugin or its clients.
+title: "[Feature] "
+labels:
+  - enhancement
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the user problem first, then the proposed behavior. English is preferred; 中文也可以。
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow gap
+      description: What are you trying to accomplish, and what blocks you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected behavior, entry point, and any compatibility constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing workarounds, other channels, or related plugins you have tried.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Primary scope
+      options:
+        - Host plugin runtime / gateway
+        - Installer / release packaging
+        - Web access panel
+        - Mobile web layout
+        - iOS / iPadOS / watchOS companion
+        - Android / Wear OS companion
+        - HarmonyOS companion
+        - Documentation / developer experience
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility and security notes
+      description: Mention affected OS versions, coexistence with official DSH plugins, or permission changes.
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to submit a pull request for this proposal.

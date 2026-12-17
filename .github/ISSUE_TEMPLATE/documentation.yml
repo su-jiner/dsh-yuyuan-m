@@ -1,0 +1,36 @@
+name: Documentation issue
+description: Report incorrect, outdated, or missing documentation, installation steps, or translations.
+title: "[Docs] "
+labels:
+  - documentation
+  - needs-triage
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Document or section
+      placeholder: "README.md · Quick start / CONTRIBUTING.md / installer/README-INSTALL.md"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - English
+        - Simplified Chinese
+        - Both / translation mismatch
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: Suggested correction
+      description: Include exact commands, version numbers, or screenshots where useful.

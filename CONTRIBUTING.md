@@ -1,64 +1,63 @@
 # Contributing
 
-本仓库是 Metasteer 的 Host 插件库，源码托管在 GitHub：<https://github.com/su-jiner/dsh-yuyuan-m>。
+[English](CONTRIBUTING.md) · [简体中文](CONTRIBUTING.zh-CN.md)
 
-## 基本原则
+This repository is the Metasteer Host plugin codebase. Primary development lives on GitHub: <https://github.com/su-jiner/dsh-yuyuan-m>; the Chinese-first internal mirror is on GitX: <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>. GitHub README, issue/PR templates, and workflows are English-first; GitX issue/MR templates and project notes are Chinese-first. Both remotes share the same code, contracts, and release artifacts.
 
-- 改动聚焦可观察行为，说明改了什么、影响了哪条连接/配对/安装路径。
-- 不把真实凭据、设备令牌、证书私钥写进代码、测试或文档。
-- 文档与代码一起更新；README、RELEASE、installer 说明不要保留过期版本号或旧仓库地址。
+## Ground rules
 
-## 本地环境
+- Keep changes focused on observable behavior and explain what changed and which login/pairing/install path is affected.
+- Never put real credentials, device tokens, or certificate private keys into code, tests, or documentation.
+- Update docs with code. README, RELEASE, and installer notes must not keep stale version numbers or old repository URLs.
 
-Node 版本以 `package.json` 的 `engines.node` 为准（`^22.19.0` 或 `>=24`）。
+## Local setup
+
+Use the Node version declared in `package.json` `engines.node` (`^22.19.0` or `>=24`).
 
 ```sh
 npm ci
-npm run build          # tsdown + 客户端 bundle 校验
+npm run build          # tsdown + client bundle verification
 npm test               # Vitest
 npm run lint           # tsc --noEmit
-npm run check:version  # 发布版本一致性
+npm run check:version  # release version consistency
 ```
 
-当前基线：22 个测试文件，含 1 项需真实环境的 live 测试默认跳过。
+Baseline: 22 test files, including one environment-dependent live test skipped by default.
 
-## 代码与注释约定
+## Repository collaboration and internationalization
 
-这套约定参考了 GB/T 8567-2006《计算机软件文档编制规范》、GB/T 25000.51-2016
-对易理解性/可维护性的要求、ISO/IEC 25010 的可维护性模型，以及 Google TypeScript
-Style Guide 和 Node.js/OWASP 的安全实践。落地时按下面的顺序取舍，别为了凑注释而注释。
+- `main` stays releasable. Use short-lived branches: `feat/*`, `fix/*`, `device/*`, `docs/*`, `chore/*`, `release/*`, and `hotfix/*`.
+- Merge through Pull Requests on GitHub or Merge Requests on GitX. Required governance, typecheck, test, and build gates must pass before merge.
+- Follow Conventional Commits (for example `fix(watch): ...`, `docs(repo): ...`); one commit should solve one clear problem.
+- Bilingual docs are paired: `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, and `RELEASE.md` are English; `*.zh-CN.md` are Simplified Chinese; `docs/governance/*.md` follows the same pattern. Update both files in the same PR/MR.
+- Use `.github/` English-first templates and English labels on GitHub; use `.gitlab/` Chinese-first templates and Chinese labels (`缺陷`, `功能`, `设备适配`, `文档`, `待分诊`) on GitX. Include platform, version, reproduction steps, and redacted evidence.
+- See [docs/governance/BRANCHING.md](docs/governance/BRANCHING.md) and [docs/governance/I18N.md](docs/governance/I18N.md) for details; run `node scripts/check-repo-governance.mjs` before submitting.
 
-1. **模块头写清职责和边界。** 每个 `src/**/*.ts(x)` 第一段用一两句中文说明“这个文件
-   负责什么、不负责什么”。协议名、错误码、字段名保留英文原样，不硬翻。
-2. **公开导出写 JSDoc。** `export` 出去的函数、类、接口至少说明参数含义、返回值、
-   失败时会抛什么错；有副作用的（写文件、起进程、改全局状态）必须单写一句。
-3. **注释解释“为什么”，不复述代码。** 优先记录踩过的坑、兼容旧版的妥协、安全边界
-   和性能取舍，例如“这里不能用 `sort`，会话上限只有几十条”“旧版会留下撤销设备
-   的 tombstone，升级时顺手清掉”。看到代码就能看懂的地方不要加 `// 循环遍历` 这类废话。
-4. **安全相关注释写明威胁模型。** 认证、Cookie/CSRF、路径穿越、符号链接、下载校验、
-   子进程参数这些位置，要说明攻击者能控制什么、失败时是拒绝还是回退，以及为什么这样
-   不会把内部路径或令牌带进错误响应/日志。
-5. **注释语气自然。** 用普通开发者平时说话的口吻，短句为主；中文里夹英文术语可以，
-   不要用模板化的“本模块旨在……”“通过……以实现……”。英文注释只保留在外部 API
-   契约或容易引起歧义的地方，同一文件内不要中英文混着写大段说明。
-6. **删掉过期注释比补注释更重要。** 改逻辑时同步改同一函数里的注释；删除的功能连同
-   对应注释一起删，不留“以前这里会……”的考古记录，除非它解释了兼容性原因。
-7. **性能优化要有证据。** 改热点路径前先看调用频率和数据结构复杂度；像限流桶清理、
-   多网关设备合并这类改动，补单元测试把边界锁住（见 `tests/rate-limiter.test.ts`）。
+## Code and comment conventions
 
-## 提交前检查
+These conventions draw on GB/T 8567-2006 (software documentation), GB/T 25000.51-2016 (understandability and maintainability), the ISO/IEC 25010 maintainability model, the Google TypeScript Style Guide, and Node.js/OWASP security practices. Apply the following in order; do not add comments for the sake of adding comments.
 
-1. `npm run check:version` 通过。
-2. `npm test` 通过。
-3. 涉及移动端布局、配对或网关的改动，补一条可复现的验证步骤。
-4. 涉及发布包时，执行 `npm pack` 与 `sh installer/build-release.sh`，确认四个产物生成。
+1. **Module headers state responsibility and boundaries.** The first paragraph of every `src/**/*.ts(x)` file uses one or two sentences to explain what the file does and does not do. Keep protocol names, error codes, and field names in English.
+2. **Public exports get JSDoc.** Exported functions, classes, and interfaces must describe parameter meanings, return values, and thrown errors; any side effects (writing files, spawning processes, mutating global state) get their own sentence.
+3. **Comments explain “why”, not “what”.** Record past pitfalls, compatibility compromises, security boundaries, and performance trade-offs — for example “do not use `sort` here; the session cap is only a few dozen” or “older versions leave device-revocation tombstones; clean them during upgrade”. Do not add noise such as `// loop through array`.
+4. **Security comments state the threat model.** For authentication, cookies/CSRF, path traversal, symlinks, download verification, and child-process arguments, say what an attacker controls, whether failure denies or falls back, and why internal paths or tokens cannot leak into error responses or logs.
+5. **Keep a natural tone.** Write like a normal developer talking in short sentences; technical English terms may stay inside Chinese text. Avoid template phrasing such as “this module aims to…” or “by means of…”. Keep large mixed-language paragraphs out of the same file.
+6. **Deleting stale comments matters more than adding new ones.** Update comments in the same function when logic changes; remove comments for deleted features instead of leaving archaeology, unless the history explains a compatibility constraint.
+7. **Performance changes need evidence.** Check call frequency and data-structure complexity before optimizing hot paths; lock edge cases with unit tests (see `tests/rate-limiter.test.ts`).
 
-## 发布
+## Pre-submit checklist
 
-版本号、tag 与发布包必须一致。发布流程见 [RELEASE.md](RELEASE.md)；安装脚本说明见 [installer/README-INSTALL.md](installer/README-INSTALL.md)。
+1. `npm run check:version` passes.
+2. `npm test` passes.
+3. Changes touching mobile layout, pairing, or the gateway include a reproducible verification step.
+4. Changes touching release packaging run `npm pack` and `sh installer/build-release.sh` and confirm all four artifacts are produced.
 
-公开下载库：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>
+## Release
 
-## 许可
+Version numbers, tags, and release archives must match. See [RELEASE.md](RELEASE.md) for the release flow and [installer/README-INSTALL.md](installer/README-INSTALL.md) for installer details.
 
-提交即表示同意以 AGPL-3.0-only 许可发布，见 [LICENSE](LICENSE)。
+Public download mirror: <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>
+
+## License
+
+By contributing, you agree that your contributions are released under AGPL-3.0-only; see [LICENSE](LICENSE).
