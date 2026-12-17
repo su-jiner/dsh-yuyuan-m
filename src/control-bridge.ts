@@ -1,5 +1,5 @@
 /**
- * Mobile control bridge shipped inside dsh-yuyuan-m (0.8.7).
+ * Mobile control bridge shipped inside dsh-yuyuan-m.
  *
  * Two capabilities that the plain HTTP RPC surface cannot express:
  *  - approval decisions: Host `approval/request` waterfall, parked until the

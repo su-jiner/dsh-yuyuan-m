@@ -6854,7 +6854,7 @@ export const CONTROL_V3_STYLES = `
 
 export const CONTROL_V4_STYLES = `
 /* ============================================================
-   Yuyuan Control 0.3 — a quiet instrument panel, not a card stack.
+   Yuyuan Control — a quiet instrument panel, not a card stack.
    Reference discipline: Linear settings, Zed editor, Raycast rows,
    NearDrop's single-purpose QR dialog. Hairlines, type, whitespace.
    ============================================================ */
@@ -8696,7 +8696,7 @@ export const CONTROL_V4_STYLES = `
 
 export const CONTROL_V5_STYLES = `
 /* ============================================================
-   Yuyuan Control 0.4.2 — compact companion console.
+   Yuyuan Control — compact companion console.
    The left rail is a real index, not an empty column: nav and
    live state sit together, the Q companion owns the remaining
    space. The work area stays typographic and quiet.

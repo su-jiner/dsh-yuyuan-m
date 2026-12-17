@@ -12,7 +12,7 @@ const manifest = createRequire(import.meta.url)('../package.json') as PackageMan
 export const DSH_MOBILE_VERSION = typeof manifest.version === 'string' ? manifest.version : 'unknown'
 
 /** Oldest Android App release supported by this plugin generation. */
-export const MINIMUM_ANDROID_APP_VERSION = '0.2.2'
+export const MINIMUM_ANDROID_APP_VERSION = '0.0.1'
 
 /** Public gateway metadata format understood by the Android App. */
 export const MOBILE_METADATA_VERSION = 1
