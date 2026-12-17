@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-17T17:43:37.101Z",
+  "updatedAt": "2026-12-17T18:00:51.294Z",
   "repo": "su-jiner/dsh-yuyuan-m",
   "version": "0.0.1",
   "stars": 0,
@@ -8,35 +8,35 @@
   "watchers": 0,
   "openIssues": 5,
   "downloads": {
-    "total": 9,
+    "total": 0,
     "byRelease": [
       {
         "tag": "v0.0.1",
-        "total": 9,
+        "total": 0,
         "assets": [
           {
             "name": "dsh-yuyuan-m-0.0.1-linux.tar.gz",
-            "downloads": 1
+            "downloads": 0
           },
           {
             "name": "dsh-yuyuan-m-0.0.1-macos.tar.gz",
-            "downloads": 1
+            "downloads": 0
           },
           {
             "name": "dsh-yuyuan-m-0.0.1-universal.zip",
-            "downloads": 1
+            "downloads": 0
           },
           {
             "name": "dsh-yuyuan-m-0.0.1-windows.zip",
-            "downloads": 2
+            "downloads": 0
           },
           {
             "name": "dsh-yuyuan-m-0.0.1.tgz",
-            "downloads": 1
+            "downloads": 0
           },
           {
             "name": "SHA256SUMS-0.0.1.txt",
-            "downloads": 3
+            "downloads": 0
           }
         ]
       }
