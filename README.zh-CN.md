@@ -20,8 +20,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0F172A?style=for-the-badge" alt="AGPL-3.0-only"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/su-jiner/dsh-yuyuan-m/ci.yml?branch=main&amp;style=for-the-badge&amp;logo=githubactions" alt="CI 状态"></a>
   <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin"><img src="https://img.shields.io/gitlab/stars/metasteer%2Fmetasteer-host-plugin?gitlab_url=https%3A%2F%2Fgitx.cn.xyaax.com&amp;style=for-the-badge&amp;logo=gitlab" alt="GitX 星标"></a>
-  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fgitx.cn.xyaax.com%2Fmetasteer%2Fmetasteer-host-plugin%2F-%2Fraw%2Fmain%2Fassets%2Fstats%2Fbadge-downloads.json&amp;style=for-the-badge" alt="发布包下载量"></a>
-  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fgitx.cn.xyaax.com%2Fmetasteer%2Fmetasteer-host-plugin%2F-%2Fraw%2Fmain%2Fassets%2Fstats%2Fbadge-views.json&amp;style=for-the-badge" alt="仓库访问量"></a>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsu-jiner%2Fdsh-yuyuan-m%2Fmain%2Fassets%2Fstats%2Fbadge-downloads.json&amp;style=for-the-badge" alt="发布包下载量"></a>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsu-jiner%2Fdsh-yuyuan-m%2Fmain%2Fassets%2Fstats%2Fbadge-views.json&amp;style=for-the-badge" alt="仓库访问量"></a>
 </p>
 
 <p align="center">
