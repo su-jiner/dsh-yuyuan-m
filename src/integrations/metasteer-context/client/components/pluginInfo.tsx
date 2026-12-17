@@ -1,3 +1,5 @@
+// 插件版本与仓库信息卡片。
+
 import type { ReactElement, ReactNode } from 'react'
 import { IconPlugin, IconSettings } from '../primitives'
 import { siDeepseek, siGithub, type SimpleIcon } from 'simple-icons'

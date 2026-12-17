@@ -1,3 +1,5 @@
+// FRP 连接方案生成：根据网络环境选择 attach 模式和端口。
+
 import {
   FRP_RESERVED_PORTS,
   resolveFrpEntryTls,

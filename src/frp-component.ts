@@ -1,3 +1,5 @@
+// FRP 固定版本二进制下载与校验清单。
+
 import { createHash, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import {

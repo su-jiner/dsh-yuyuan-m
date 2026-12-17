@@ -1,3 +1,5 @@
+// 把时间线节点渲染为一行说明文本。
+
 import type { SurfaceNode } from '../../shared/types'
 import type { ViewKit } from '../viewkit'
 

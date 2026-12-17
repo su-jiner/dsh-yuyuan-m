@@ -1,3 +1,5 @@
+// 移动访问开关与状态的持久化存储及控制器。
+
 import { randomBytes } from 'node:crypto'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'

@@ -1,3 +1,5 @@
+// 插件版本号读取，打包后从 package.json 取。
+
 import { createRequire } from 'node:module'
 
 interface PackageManifest {

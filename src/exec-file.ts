@@ -1,3 +1,5 @@
+// child_process.execFile 的 Promise 封装，统一超时与错误码。
+
 import { execFile, type ExecFileOptions } from 'node:child_process'
 
 /** Capture both output streams even when a desktop host wraps execFile without Node's promisify metadata. */

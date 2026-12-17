@@ -1,3 +1,5 @@
+// 上下文压缩阈值与预留空间计算（窗口的 80% 与 64k headroom 取较小值）。
+
 export const COMPACT_THRESHOLD_RATIO = 0.8
 
 export const COMPACT_HEADROOM_TOKENS = 65_536

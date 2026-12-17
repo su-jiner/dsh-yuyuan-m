@@ -1,3 +1,5 @@
+// FRP attach 客户端管理：注册、心跳和断开重连。
+
 import { isIP } from './ip.js'
 import {
   createFrpcToml,

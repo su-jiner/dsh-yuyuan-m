@@ -1,3 +1,5 @@
+// 底部 dock 高度测量，移动端布局用它算吸底偏移。
+
 export interface DockMeasure {
   left: number
   right: number

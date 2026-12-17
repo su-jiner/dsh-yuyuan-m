@@ -1,3 +1,5 @@
+// 耗时统计卡片：按工具/阶段汇总耗时。
+
 import { useState, type ReactElement } from 'react'
 import type { TimingSpan, TimingTotals } from '../../shared/types'
 import type { ViewKit } from '../viewkit'

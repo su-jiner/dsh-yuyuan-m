@@ -1,3 +1,5 @@
+// 插件状态目录在版本升级时的迁移。
+
 import { cp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 

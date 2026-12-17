@@ -1,3 +1,5 @@
+// 有新版插件时显示的更新提示胶囊。
+
 import type { ReactElement } from 'react'
 import { useNewerVersion } from '../latestVersion'
 import { PLUGIN_REPO } from '../meta'

@@ -1,22 +1,17 @@
 # Community bundle for the stock DSH Web profile. Installation contributes a
 # Host gateway and a browser Client face; it does not patch DSH source files.
-- id: directory-picker
-  name: '@deepseek-ai/dsh-host-directory-picker-auto'
-  disabled: true
-
+#
+# Coexistence contract:
+# - Never disable or replace stock Host/Client entries (including the adaptive
+#   `directory-picker` composition). The official adaptive picker already
+#   selects `native` or `browse` per Host at boot and owns the browser surface.
+# - Never insert a concrete directory-picker backend or surface row here;
+#   combining it with the adaptive row duplicates the `directoryPicker`
+#   service, and platform-gated `!!js` overrides are not reliable across DSH
+#   releases.
+# - This patch only appends the `dsh-yuyuan-m` Host plugin entry and its own
+#   config, so stock DSH behavior remains available on Windows, macOS, Linux.
 - insert:
-    - id: directory-picker-mobile-host
-      name: '@deepseek-ai/dsh-host-directory-picker-browse'
-      # Windows DSH Desktop supplies its own browse pair after user patches.
-      # Its `desktopProfiles` service can appear before `desktopRuntime`; keep
-      # the platform guard so a Desktop profile on macOS/Linux retains the
-      # portable in-page picker.
-      disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
-
-    - id: directory-picker-mobile-surface
-      name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'
-      disabled: !!js process.platform === 'win32' && (ctx.get('desktopRuntime')?.platform === 'win32' || ctx.get('desktopProfiles') !== undefined)
-
     - id: dsh-yuyuan-m
       name: dsh-yuyuan-m
       inject: [webServer, commands, connection]
@@ -27,4 +22,3 @@
         customCssFile: !!js dshHomePath('yuyuan-host/mobile.css')
         customScriptFile: !!js dshHomePath('yuyuan-host/mobile.js')
         initiallyEnabled: true
-

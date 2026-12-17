@@ -1,3 +1,5 @@
+// 命令分页拉取器，向上翻历史时按 beforeSeq 增量取页并做简单去重。
+
 import type { CommandRecord, CommandStatus, CommandPage } from '../shared/types'
 import { COMMANDS_ROUTE } from './apiRoutes'
 import { asRecord } from './services'

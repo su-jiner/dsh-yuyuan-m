@@ -1,3 +1,5 @@
+// 协作消息里 Agent 角色的标签和文案拼装。
+
 import type { CSSProperties, ReactElement } from 'react'
 import { avatarLabelOf, initialsOf, type CommsAgent, type CommsRole } from '../commsModel'
 import type { ViewKit } from '../viewkit'

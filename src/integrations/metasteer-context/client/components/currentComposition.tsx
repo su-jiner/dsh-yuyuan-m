@@ -1,3 +1,5 @@
+// 当前上下文构成条：system/tools/对话消息的 token 占比。
+
 import { type ReactElement } from 'react'
 import type { Headline } from '../headline'
 import type { ViewKit } from '../viewkit'

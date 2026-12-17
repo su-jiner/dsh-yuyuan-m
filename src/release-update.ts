@@ -1,3 +1,5 @@
+// 检查 npm/GitHub 新版本并在 profile 目录执行插件自更新。
+
 import { spawn, type ChildProcess } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'

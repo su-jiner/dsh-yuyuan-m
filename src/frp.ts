@@ -1,3 +1,5 @@
+// FRP 隧道控制器和探测逻辑。
+
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { lstat, rm } from 'node:fs/promises'
 import { request as httpsRequest } from 'node:https'

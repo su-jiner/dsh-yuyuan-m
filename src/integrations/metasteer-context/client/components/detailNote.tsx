@@ -1,3 +1,5 @@
+// 节点详情里的小字备注行（模型、耗时等补充信息）。
+
 import { type ReactElement } from 'react'
 import type { ViewKit } from '../viewkit'
 

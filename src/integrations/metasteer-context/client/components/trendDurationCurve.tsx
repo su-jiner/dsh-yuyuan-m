@@ -1,3 +1,5 @@
+// 轮次耗时曲线（memo 组件，只在数据变化时重绘）。
+
 import { Fragment, memo, type ReactElement } from 'react'
 
 interface DurationCurveProps {

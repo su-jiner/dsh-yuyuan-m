@@ -1,3 +1,5 @@
+// cloudflared 隧道参数与 ingress 配置生成。
+
 import { lstat, readFile } from 'node:fs/promises'
 import { isIP } from './ip.js'
 import { isAbsolute, join, resolve } from 'node:path'

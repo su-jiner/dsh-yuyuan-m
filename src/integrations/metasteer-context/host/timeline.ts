@@ -1,3 +1,5 @@
+// 时间线投影的 zod schema 与节点结构。
+
 import { z } from 'zod'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { Config, FoldBounds } from './config.js'

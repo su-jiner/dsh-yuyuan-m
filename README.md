@@ -8,7 +8,7 @@
 <p align="center">在 iPhone、iPad、Apple Watch 与 iPhone Duo 上安全、实时地使用电脑中的 DeepSeek Harness。</p>
 
 <p align="center">
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.4.2-2563EB" alt="当前版本 0.4.2"></a>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/version-0.4.4-2563EB" alt="当前版本 0.4.4"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0F172A" alt="AGPL-3.0-only"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="电脑端支持 macOS / Windows / Linux（含 arm64）"></a>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="https://img.shields.io/badge/mobile-iPhone%20%7C%20iPad%20%7C%20Apple%20Watch%20%7C%20Duo-2563EB" alt="移动端支持 iPhone、iPad、Apple Watch 与 iPhone Duo"></a>
@@ -32,13 +32,13 @@
 
 > dsh-yuyuan-m（驭元主机）是 DeepSeek Harness 的**本机设备控制插件**，多端同源：电脑端覆盖 macOS（Intel / Apple 芯片）、Windows（x64 / arm64）、Linux（x64 / arm64）；移动端覆盖 iPhone、iPad、Apple Watch、iPhone Duo、Android、HarmonyOS 与手机浏览器。iOS 客户端当前为 **0.0.2（构建 2026121701）**，TestFlight 内部测试已上传。各端配对都会上报真实设备名与机型。
 >
-> **当前版本：0.4.2**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；DSH 侧栏和面板标题显示「驭元」，底层包名与 CLI 保持 `dsh-yuyuan-m`。为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道提供 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。仓库已于 2026-12-15 公开，许可证为 **AGPL-3.0-only**。0.3.1 起访问面板使用左侧连接导航与右侧单一工作区的暖纸控制台，并内置生产服务端地址与加密服务端二进制。
+> **当前版本：0.4.4**。插件包由 `yuyuan-host` 正式更名为 `dsh-yuyuan-m`；DSH 侧栏和面板标题显示「驭元」，底层包名与 CLI 保持 `dsh-yuyuan-m`。为保留已配对设备与 TLS 证书，状态目录继续沿用 `~/.dsh/yuyuan-host`，升级不需要重新配对；「插件管理 → 连接设备」显示真实设备名、机型与首次连接时间，远程通道提供 Tailscale / cpolar / cloudflared / 自建 FRP 全量入口。[下载与更新](https://github.com/su-jiner/dsh-yuyuan-m/releases)。仓库已于 2026-12-15 公开，许可证为 **AGPL-3.0-only**。0.3.1 起访问面板使用左侧连接导航与右侧单一工作区的暖纸控制台，并内置生产服务端地址与加密服务端二进制。
 >
 > **安装包名**：`dsh-yuyuan-m`。从旧版本升级时，安装器会先卸载 `dsh-mobile-apple` 或 `yuyuan-host` 旧包，再安装 `dsh-yuyuan-m`；已有配对数据仍从 `~/.dsh/yuyuan-host` 读取，旧包与新包不会同时注册网关。
 
 <p align="center">
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><img src="assets/brand/app-icon-rounded.svg" alt="驭元 App 图标" width="72" height="72"></a><br>
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.4.2</strong></a><br>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases"><strong>下载安装包 0.4.4</strong></a><br>
   <sub><a href="https://github.com/su-jiner/dsh-yuyuan-m/releases">macOS / Windows / Linux · GitHub Release 附件与 SHA256</a></sub>
 </p>
 
@@ -72,10 +72,10 @@ dsh-yuyuan-m 让 iPhone、iPad、Apple Watch、iPhone Duo 或手机浏览器通�
 
 | 平台 | 包 | 操作 |
 |---|---|---|
-| macOS | `dsh-yuyuan-m-0.4.2-macos.tar.gz` | 解压后 `./install.sh` |
-| Linux | `dsh-yuyuan-m-0.4.2-linux.tar.gz` | 解压后 `./install.sh` |
-| Windows | `dsh-yuyuan-m-0.4.2-windows.zip` | 解压后双击 `install.cmd` |
-| 任意 | `dsh-yuyuan-m-0.4.2-universal.zip` | 内含三平台脚本与插件包 |
+| macOS | `dsh-yuyuan-m-0.4.4-macos.tar.gz` | 解压后 `./install.sh` |
+| Linux | `dsh-yuyuan-m-0.4.4-linux.tar.gz` | 解压后 `./install.sh` |
+| Windows | `dsh-yuyuan-m-0.4.4-windows.zip` | 解压后双击 `install.cmd` |
+| 任意 | `dsh-yuyuan-m-0.4.4-universal.zip` | 内含三平台脚本与插件包 |
 
 安装器会自动定位 DeepSeek Harness 的 `dsh`，选择 `desktop`（不存在则 `web`）profile 并安装。安装完成后**完全退出并重新打开 DeepSeek Harness**。
 
@@ -88,7 +88,7 @@ dsh-yuyuan-m 让 iPhone、iPad、Apple Watch、iPhone Duo 或手机浏览器通�
 ### 方式三：命令行
 
 ```powershell
-dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.2.tgz
+dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.4.tgz
 dsh plugin --profile web exec dsh-yuyuan-m setup
 dsh --profile web
 ```
@@ -100,7 +100,7 @@ dsh --profile web
 
 ```powershell
 pnpm install
-pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.2.tgz
+pnpm dsh plugin --profile web add file:./dsh-yuyuan-m-0.4.4.tgz
 pnpm dsh plugin --profile web exec dsh-yuyuan-m setup
 pnpm dsh --profile web
 ```
@@ -348,7 +348,7 @@ iOS App 是 Swift + WKWebView 原生客户端，不内置另一份网页；Apple
 
 **旧内核限制**：API 兼容实现不能修复内核无法解析的 JavaScript 语法。当前 DSH 前端包含 class static blocks，需要较新的 JavaScriptCore；iOS 17 以下的系统 WebView 可能无法解析。若设备无法升级系统，可使用已确认正常的手机浏览器访问电脑端提供的移动地址，无需清除原有 App 配对。
 
-插件 **0.4.2** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，当前工程最低要求 iOS 17.0；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
+插件 **0.4.4** 保留兼容层与启动反馈，不转译 DSH、不修改 DSH 源码，也不自动重发消息。iOS 端使用系统 WKWebView，当前工程最低要求 iOS 17.0；更旧的 WebView 内核仍可能无法解析 DSH 前端的新语法。反馈问题时请提供 DSH／插件／App 与 WebView 版本、进入方式和脱敏后的首个控制台错误，不要发送令牌或完整配对地址。
 
 ## 工作原理
 
@@ -411,6 +411,8 @@ macOS 上局域网、cloudflared、自建 FRP 与自有反向代理可用；Tail
 
 | dsh-yuyuan-m 插件 | 已验证的 DeepSeek Harness 版本与范围 |
 | --- | --- |
+| `0.4.4` | macOS + DSH `0.3.0-rc.2`：`src/` 全部 296 个 TS/TSX 文件补齐模块头注释，`access.ts` 限流桶清理改为窗口摊销并优化多网关设备合并与会话淘汰，新增 `tests/rate-limiter.test.ts`；`CONTRIBUTING.md` 补充代码与注释规范（参考 GB/T 8567-2006、GB/T 25000.51-2016、Google TypeScript Style Guide、OWASP）。 |
+| `0.4.3` | macOS + DSH `0.3.0-rc.2`：`cordis.patch.yml` 改为纯增量共存，删除对官方 `@deepseek-ai/dsh-host-directory-picker-auto` 的禁用以及 `dsh-host-directory-picker-browse` / `dsh-client-ui-directory-picker-browse` 的插入与 `!!js` 平台判断，不再替换官方自适应目录选择器，Windows / macOS / Linux 均沿用官方 native 或 browse 决策；新增 `tests/cordis-patch-coexistence.test.ts` 回归接线契约。 |
 | `0.4.2` | macOS + DSH `0.3.0-rc.2`：不改变 0.4.1 运行时代码，补全发布文档与构建产物——README / RELEASE / CHANGELOG 的版本徽标、下载文件名与版本历史统一到 `0.4.2`，重新打包并产出 macOS / Linux / Windows / Universal 四平台发布包与 `SHA256SUMS`；README 同步 iOS `0.0.2`（构建 `2026121701`）。 |
 | `0.4.1` | macOS + DSH `0.3.0-rc.2`：`src/control-bridge.ts` 新增受认证的 Harness 全量能力路由（`harness/capabilities`、`harness/providers`、`harness/inspect`、`harness/rpc`、`harness/rpc/invoke`、`harness/tools`、`harness/tools/execute`），提供运行时/服务/事件/配置/热加载提供方目录、官方 RPC 枚举与通用调用、全部工具枚举与执行、Host/Client `cordisInspect` 通用查询与完整能力快照；移动端可直接通过现有 `harnessGet` / `harnessPost` 调用；新增 `tests/harness-universal.test.ts`。 |
 | `0.3.4` | macOS + DSH `0.3.0-rc.2`：`src/metasteer-account.ts` 将 P2P WebSocket 统一经由移动网关转发，校验请求路径与同源 Origin、携带网关 CA 与 session cookie，握手前先占位 wsId 并缓存期间消息，完整回传 `ws.close`；新增 `tests/host-p2p-relay.test.ts`。 |

@@ -1,3 +1,5 @@
+// 客户端访问 metasteer-context 后端接口时统一从这里取路径，避免各处手写前缀。
+
 export const DETAIL_ROUTE = 'api/metasteer-context/detail'
 
 export const COMMANDS_ROUTE = 'api/metasteer-context/commands'

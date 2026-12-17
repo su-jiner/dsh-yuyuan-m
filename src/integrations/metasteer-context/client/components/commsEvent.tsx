@@ -1,3 +1,5 @@
+// 协作事件行与展开详情组件。
+
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconPanelLeftOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'

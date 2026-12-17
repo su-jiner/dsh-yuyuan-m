@@ -1,3 +1,5 @@
+// 详情影子状态：限制缓存条目和折叠缓冲，防止长时间会话吃光内存。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { FoldBounds } from './config.js'
 import { type ColdReadGate } from './coldRead.js'

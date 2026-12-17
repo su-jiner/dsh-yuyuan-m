@@ -1,3 +1,5 @@
+// 把 token 分项转成 slice 行数据。
+
 import type { PartsPart } from '../categories'
 import type { ViewKit } from '../viewkit'
 import type { SliceRow } from './sliceList'

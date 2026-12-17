@@ -1,3 +1,5 @@
+// 模型价格簿解析与订阅，后端推送后通知依赖组件。
+
 import { Models } from '@opencode-ai/models'
 import { useSyncExternalStore } from 'react'
 import { asRecord } from './services'

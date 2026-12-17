@@ -1,3 +1,5 @@
+// 投影落盘前的数据裁剪（去掉不可序列化的回调字段）。
+
 import type { CommandRecord, ContextTimelineDetail, RequestRecord, Snapshot, ToolTimingTotals } from '../shared/types.js'
 import { copyCostUsage } from './foldMetering.js'
 import type { FoldBounds } from './config.js'

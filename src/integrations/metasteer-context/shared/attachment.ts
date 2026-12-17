@@ -1,3 +1,5 @@
+// 附件引用的公共结构。
+
 export type AttachmentKind = 'image' | 'file'
 
 export interface AttachmentRef {

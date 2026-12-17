@@ -1,3 +1,5 @@
+// 检测会话面板是弹层还是侧栏，决定滚动与吸顶行为。
+
 import { useLayoutEffect, type RefObject } from 'react'
 
 export type ConversationSurfaceKind = 'pane' | 'modal'

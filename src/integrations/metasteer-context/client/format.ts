@@ -1,3 +1,5 @@
+// 数字、字节、百分比和时间的统一格式化。
+
 export function fmt(n: number | null | undefined): string {
   if (n === undefined || n === null || isNaN(n)) return '—'
   const sign = n < 0 ? '-' : ''

@@ -1,3 +1,5 @@
+// 舰队路由：汇总多个会话最近消息和任务状态。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { FleetDelegation, FleetDescriptor, FleetDetail, FleetMemberInfo, FleetMessage } from '../shared/types.js'
 import { type ColdReadGate, makeColdReadGate } from './coldRead.js'

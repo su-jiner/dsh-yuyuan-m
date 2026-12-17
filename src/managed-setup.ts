@@ -1,3 +1,5 @@
+// 受管局域网部署的证书与配置状态机。
+
 import {
   X509Certificate,
   createPrivateKey,

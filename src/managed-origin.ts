@@ -1,3 +1,5 @@
+// 自管/外部上游模式的切换控制，只持久化 mode 字段。
+
 import { lstat, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
 import type { MobileAccessControlState, MobileAccessControlStore } from './control.js'

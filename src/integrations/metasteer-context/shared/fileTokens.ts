@@ -1,3 +1,5 @@
+// 文件附件 token 估算与摘要显示。
+
 import { estimateTextTokens } from './estimate.js'
 
 const DIGEST_PREFIX_LENGTH = 'sha256:'.length

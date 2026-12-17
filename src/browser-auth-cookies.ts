@@ -1,3 +1,5 @@
+// 浏览器端认证 Cookie 的读写与清理（设备/会话/CSRF）。
+
 import { AccessError } from './access.js'
 import { CSRF_COOKIE, DEVICE_COOKIE, HttpError, SESSION_COOKIE } from './http-security.js'
 

@@ -1,3 +1,5 @@
+// 从其他面板跳到上下文时间线指定 seq 的按钮。
+
 import { useSyncExternalStore, type ReactElement } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ClientCtx, ConversationNodeLike, UseChatLike } from '../services'

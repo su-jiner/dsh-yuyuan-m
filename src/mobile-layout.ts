@@ -1,3 +1,5 @@
+// 移动端布局注入：在 DSH 页面里挂载移动导航和浮层，处理旧 WebView 兼容。
+
 import { createElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { MOBILE_LAYOUT_MESSAGES, type MobileLayoutLanguage } from './mobile-layout-messages.js'

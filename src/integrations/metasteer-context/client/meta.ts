@@ -1,3 +1,5 @@
+// 插件名、版本与仓库地址常量。
+
 declare const __METASTEER_CTX_VERSION__: string | undefined
 declare const __METASTEER_CTX_REPO__: string | undefined
 

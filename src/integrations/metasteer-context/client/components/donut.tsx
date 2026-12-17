@@ -1,3 +1,5 @@
+// 通用环形图，用于 token 占比与耗时统计。
+
 import { type CSSProperties, type ReactElement, type ReactNode } from 'react'
 
 const SEG_GAP = 0.5

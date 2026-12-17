@@ -1,3 +1,5 @@
+// 命令记录分页路由，按 beforeSeq 切片返回。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandPage } from '../shared/types.js'
 import { type ColdReadGate, makeColdReadGate } from './coldRead.js'

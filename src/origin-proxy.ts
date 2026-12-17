@@ -1,3 +1,5 @@
+// 自管 origin 网关控制器，只负责本地监听和认证，不拉起隧道进程。
+
 import type { MobileAccessControlStore } from './control.js'
 import type { MobileAccessGateway } from './gateway.js'
 import type { OriginConfigStore, OriginSettings } from './origin-proxy-config.js'

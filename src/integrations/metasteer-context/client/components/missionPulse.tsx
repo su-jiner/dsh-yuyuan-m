@@ -1,3 +1,5 @@
+// 任务脉冲卡片：展示当前会话最近一轮的工具/助手活动。
+
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import {
   IconChecklistOutlineRegular,

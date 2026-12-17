@@ -1,3 +1,5 @@
+// 会话投影的通用定义接口。
+
 import type { z } from 'zod'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionProjectionMap } from '@deepseek-ai/dsh-session-projection/types'

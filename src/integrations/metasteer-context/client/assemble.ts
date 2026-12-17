@@ -1,3 +1,5 @@
+// 把时间线、请求头和 system prompt 叠成某一时刻的只读视图，供概览/详情页共用。
+
 import type { ContextHeaders, ContextTimeline, HeaderRecord, SurfaceNode, SystemPromptNode } from '../shared/types'
 
 export interface Assembled {

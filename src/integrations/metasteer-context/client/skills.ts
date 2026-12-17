@@ -1,3 +1,5 @@
+// 技能目录拉取与复制到剪贴板桥。
+
 import type { SkillInfo } from '../shared/types'
 import { SKILLS_ROUTE } from './apiRoutes'
 import { asRecord } from './services'

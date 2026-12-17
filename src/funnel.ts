@@ -1,3 +1,5 @@
+// Tailscale Funnel 控制器：登录状态、Funnel 授权、公网地址探测。
+
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
 import { dirname, isAbsolute, resolve } from 'node:path'

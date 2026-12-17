@@ -1,3 +1,5 @@
+// 横向滚动容器隔离浏览器 overscroll 行为。
+
 export function containHorizontalOverscroll(el: HTMLElement): () => void {
   const onWheel = (e: WheelEvent): void => {
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return

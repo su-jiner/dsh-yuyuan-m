@@ -1,3 +1,5 @@
+// 协作消息列表行，包含参与方头像色和摘要。
+
 import type { ReactElement } from 'react'
 import { settledVariantOf, type CommsRow } from '../fleetDetail'
 import type { ViewKit } from '../viewkit'

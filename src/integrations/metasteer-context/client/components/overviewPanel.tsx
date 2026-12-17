@@ -1,3 +1,5 @@
+// 概览面板外壳，负责组合摘要卡、用量和趋势图。
+
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { estimateSessionCost, formatCost, type CostCurrency, type ModelBook } from '../cost'
 import { fmt } from '../format'

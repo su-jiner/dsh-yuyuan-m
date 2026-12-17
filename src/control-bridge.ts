@@ -29,6 +29,7 @@ const CONTROL_BRIDGE_FEATURES = [
   'fs-browse', 'fs-search', 'fs-mkdir', 'workspace-create-outside-home', 'harness-chat',
   'harness-catalog', 'harness-services', 'harness-events', 'harness-configs',
   'harness-providers', 'harness-inspect', 'harness-rpc', 'harness-rpc-invoke', 'harness-tools', 'harness-tools-execute',
+  'agent-teams-state', 'agent-teams-plan', 'agent-teams-halt',
 ] as const
 
 /** What the host can truthfully say about its current remote entry. */
@@ -1196,6 +1197,60 @@ export function installControlBridge(
             try { ctx?.logger?.('dsh-mobile')?.warn?.('workspaces/state failed: %s', message) } catch {}
             return json({ ok: false, error: message }, 500)
           }
+        },
+      },
+      {
+        method: 'GET', path: 'teams/state',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const registry = optionalService(ctx, 'workspaceRegistry')
+          if (registry === undefined || typeof registry.list !== 'function') {
+            return json({ ok: false, error: 'workspace-registry-unavailable' }, 503)
+          }
+          const archived = request.query?.get?.('archived') === '1'
+          const collectActivity = archived
+            ? (ctx as any).__metasteerTeamsArchivedActivity ?? (ctx as any).__metasteerTeamsActivity
+            : (ctx as any).__metasteerTeamsActivity
+          if (typeof collectActivity !== 'function') {
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('teams/state unavailable: teams integration hook missing') } catch {}
+            return json({ ok: false, error: 'teams-integration-unavailable' }, 503)
+          }
+          try {
+            const roots = registry.list().map((workspace: any) => ({
+              workspace: workspace.title,
+              workspacePath: workspace.path,
+              stateRoot: join(workspace.path, '.metasteer-teams'),
+            }))
+            const teams = await collectActivity(roots)
+            try { ctx?.logger?.('dsh-mobile')?.info?.('teams/state served %d teams across %d roots', teams.length, roots.length) } catch {}
+            return json({ ok: true, teams })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            try { ctx?.logger?.('dsh-mobile')?.warn?.('teams/state failed: %s', message) } catch {}
+            return json({ ok: false, error: message }, 500)
+          }
+        },
+      },
+      {
+        method: 'POST', path: 'teams/plan',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const hook = (ctx as any).__metasteerTeamsPlan
+          if (typeof hook !== 'function') return json({ ok: false, error: 'teams-integration-unavailable' }, 503)
+          const payload = bodyObject(request.body)
+          const result = await hook(payload)
+          return json(result.body, Number(result.status) || 200)
+        },
+      },
+      {
+        method: 'POST', path: 'teams/halt',
+        async handle(request) {
+          ensurePaired(request.deviceId)
+          const hook = (ctx as any).__metasteerTeamsHalt
+          if (typeof hook !== 'function') return json({ ok: false, error: 'teams-integration-unavailable' }, 503)
+          const payload = bodyObject(request.body)
+          const result = await hook(payload)
+          return json(result.body, Number(result.status) || 200)
         },
       },
       {

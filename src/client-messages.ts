@@ -1,3 +1,5 @@
+// 控制面板的英/意/中三语文案表，页面脚本与客户端从这里取字符串。
+
 export type MobileControlLocale = 'it' | 'en' | 'zh'
 
 const storageMessages = {

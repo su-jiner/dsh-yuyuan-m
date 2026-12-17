@@ -1,3 +1,5 @@
+// 注册上下文面板的命令入口（打开/跳转类），实际逻辑在 commandPages/viewkit 里。
+
 import { ContextIcon } from './icon'
 import { modalStoreOf, setPendingConsume } from './modalStore'
 import type { ClientCtx, InputTriggersFace } from './services'

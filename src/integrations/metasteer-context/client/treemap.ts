@@ -1,3 +1,5 @@
+// 上下文构成的矩形树图布局计算。
+
 import type { Category, SurfaceNode } from '../shared/types'
 import type { Assembled } from './assemble'
 import { MESSAGE_CATS } from './categories'

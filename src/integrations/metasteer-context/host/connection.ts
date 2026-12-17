@@ -1,3 +1,5 @@
+// 宿主连接服务的窄接口声明，便于测试时替换。
+
 export interface ConnectionHostFace {
   fetch?: {
     register?(route: {

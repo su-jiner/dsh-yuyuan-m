@@ -1,3 +1,5 @@
+// 插件设置卡，绑定 settings store 并即时写回。
+
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconChevronDown } from '../primitives'

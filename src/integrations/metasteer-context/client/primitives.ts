@@ -1,3 +1,5 @@
+// 从宿主图标命名空间解析图标组件，找不到时给兜底图标。
+
 import type { ReactElement } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'

@@ -1,3 +1,5 @@
+// VPS 一键部署：上传二进制、生成 systemd 单元、启动服务。
+
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'

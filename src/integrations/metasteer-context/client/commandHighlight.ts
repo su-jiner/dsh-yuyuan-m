@@ -1,3 +1,5 @@
+// 命令文本的语法高亮适配，兼容 bash 和 powershell 两套 grammar。
+
 import { commandTool } from '../shared/commands'
 import { lruTouch, lruTrim } from './lru'
 import type { CodeHighlighter, HighlightSpan } from '@deepseek-ai/dsh-client-ui-primitives'

@@ -1,3 +1,5 @@
+// 老版本移动端浏览器的兼容引导脚本。
+
 import { AUTH_PREFIX } from './http-security.js'
 
 export const MOBILE_COMPAT_PATH = `${AUTH_PREFIX}/compat.js`

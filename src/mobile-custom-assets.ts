@@ -1,3 +1,5 @@
+// 自定义 CSS/JS 的读取与多语言提示，用于移动端 UI 注入。
+
 import type { MobileControlLocale } from './client-messages.js'
 
 /** Failures that can be reported without exposing authentication or local file contents. */

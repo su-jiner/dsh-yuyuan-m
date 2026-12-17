@@ -1,3 +1,5 @@
+// 会话切换前预热详情数据，取消时清掉定时任务。
+
 import { useEffect } from 'react'
 import { asRecord } from './services'
 import { detailStoreOf } from './timelineSource'

@@ -1,3 +1,5 @@
+// 请求头投影结构和工具 token 统计上限。
+
 import { z } from 'zod'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { WiredProjection } from './projection.js'

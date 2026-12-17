@@ -1,3 +1,5 @@
+// 监听 Escape 关闭当前浮层，active=false 时不挂监听。
+
 import { useEffect, useRef } from 'react'
 import { isBareEscape, isClearableField, ownsClearEscape } from './clearableInput'
 

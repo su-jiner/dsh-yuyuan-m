@@ -1,3 +1,5 @@
+// 读取本机图片附件（限制大小和扩展名），供会话详情展示。
+
 import { lstat, opendir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, resolve } from 'node:path'

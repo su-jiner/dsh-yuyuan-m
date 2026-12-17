@@ -1,3 +1,5 @@
+// 核心 HTTP/HTTPS 网关：反向代理到 DSH Web、认证中间件、WebSocket 升级、响应改写。
+
 import { createHash, X509Certificate } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { createSocket, type Socket as DatagramSocket } from 'node:dgram'
@@ -1198,18 +1200,22 @@ export class MobileAccessGateway {
   private readonly authFailures: AuthFailureRecorder
   private readonly httpFailures: HttpFailureRecorder
 
+  private readonly ownsAccess: boolean
+
   constructor(
     readonly config: ResolvedGatewayConfig,
     store: DeviceStore,
     private readonly extensions?: MobileAccessService,
-    private readonly upstreamAuthenticatedUrl?: string,
+    private readonly upstreamAuthSource?: string | (() => string | undefined),
     private readonly extraWebSocketPaths?: { has(pathname: string): boolean },
     private readonly blockedUpgradeLog?: BlockedUpgradePathLog,
     private readonly onDiscoveryDegraded?: (source: 'broadcast' | 'mdns', code: string) => void,
     clientModulePreferences?: ClientModulePreferenceStore,
     authFailureLog?: (entry: AuthFailureEntry) => void,
     httpFailureLog?: (entry: HttpFailureEntry) => void,
+    sharedAccess?: AccessController,
   ) {
+    this.ownsAccess = sharedAccess === undefined
     this.authFailures = new AuthFailureRecorder(authFailureLog)
     this.httpFailures = new HttpFailureRecorder(httpFailureLog)
     this.clientModulePreferences = clientModulePreferences ?? new ClientModulePreferenceStore(
@@ -1217,7 +1223,7 @@ export class MobileAccessGateway {
     )
     this.listenerTlsEnabled = config.tls.mode === 'provided'
     this.tlsEnabled = config.publicTls
-    this.access = new AccessController(store, {
+    this.access = sharedAccess ?? new AccessController(store, {
       pairingInstanceId: config.instanceId,
       ...(config.legacyInstanceId === undefined ? {} : { legacyInstanceId: config.legacyInstanceId }),
       pairingTtlMs: config.pairingTtlMs,
@@ -1269,7 +1275,7 @@ export class MobileAccessGateway {
   async start(): Promise<void> {
     if (this.started || this.server !== undefined) throw new Error('mobile-access gateway cannot be started twice')
     this.started = true
-    await this.access.initialize()
+    if (this.ownsAccess) await this.access.initialize()
     try {
       await this.clientModulePreferences.initialize()
       if (this.config.pairingCaFile !== undefined) {
@@ -1650,6 +1656,7 @@ export class MobileAccessGateway {
       body.model as string | undefined,
       body.platform as string | undefined,
       body.clientInstance as string | undefined,
+      this.config.instanceId,
     )
     const now = Date.now()
     this.setSessionCookies(response, result, now)
@@ -1724,6 +1731,7 @@ export class MobileAccessGateway {
       body.model as string | undefined,
       body.platform as string | undefined,
       body.clientInstance as string | undefined,
+      this.config.instanceId,
     )
     sendJson(response, 201, {
       instanceId: this.nativeResponseInstanceId(result),
@@ -2348,8 +2356,13 @@ export class MobileAccessGateway {
   }
 
   /** Exchange DSH's process-local launch token for an authority-bound cookie kept inside this gateway. */
+  private resolveUpstreamAuthenticatedUrl(): string | undefined {
+    const source = this.upstreamAuthSource
+    return typeof source === 'function' ? source() : source
+  }
+
   private async upstreamCookieHeader(): Promise<string | undefined> {
-    if (this.upstreamAuthenticatedUrl === undefined) return undefined
+    if (this.resolveUpstreamAuthenticatedUrl() === undefined) return undefined
     if (this.upstreamCookie !== undefined
       && this.upstreamCookieExpiresAt > Date.now() + UPSTREAM_AUTH_REFRESH_MARGIN_MS) {
       return this.upstreamCookie
@@ -2365,7 +2378,7 @@ export class MobileAccessGateway {
   }
 
   private async exchangeUpstreamCookie(): Promise<string> {
-    const authenticatedUrl = this.upstreamAuthenticatedUrl
+    const authenticatedUrl = this.resolveUpstreamAuthenticatedUrl()
     if (authenticatedUrl === undefined) throw new HttpError(502, 'upstream_unavailable')
     let target: URL
     try {
@@ -3524,7 +3537,7 @@ export class MobileAccessGateway {
     this.upstreamAuthRequest = undefined
     this.removeSessionListener()
     this.pendingDeviceRevocations.clear()
-    const accessClose = this.access.close()
+    const accessClose = this.ownsAccess ? this.access.close() : Promise.resolve()
     for (const stored of this.mobileBootBatches.values()) stored.assembly?.controller.abort()
     for (const request of this.activeRequests.values()) request.abort()
     for (const websocket of this.activeWebSockets.values()) {

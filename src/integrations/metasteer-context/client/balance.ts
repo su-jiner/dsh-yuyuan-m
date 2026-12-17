@@ -1,3 +1,5 @@
+// 平台余额存储桥：宿主未注入 StorageFace 时退回 localStorage。
+
 import type { PlatformBalance, PlatformBalanceEntry } from '../shared/types'
 import { BALANCE_ROUTE } from './apiRoutes'
 import { asRecord } from './services'

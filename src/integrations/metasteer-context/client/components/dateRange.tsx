@@ -1,3 +1,5 @@
+// 按月/按日切换的日期范围选择器，月份标题跟随 locale。
+
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { MONTH_KEY_RE, monthGridOf, shiftDayKey, shiftMonthKey } from '../../shared/days'

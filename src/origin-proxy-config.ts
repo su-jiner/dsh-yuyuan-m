@@ -1,3 +1,5 @@
+// origin 反向代理配置和持久化。
+
 import { lstat, readFile } from 'node:fs/promises'
 import { isIP } from './ip.js'
 import { isAbsolute, join, resolve } from 'node:path'

@@ -1,3 +1,5 @@
+// 会话日志里各种 chunk 的形状判断（文本增量、工具调用、参数增量）。
+
 export function isTokenChunk(chunk: unknown): boolean {
   if (chunk === null || typeof chunk !== 'object') return false
   const c = chunk as { type?: unknown; text?: unknown; argumentsDelta?: unknown; name?: unknown }

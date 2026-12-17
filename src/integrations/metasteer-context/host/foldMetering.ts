@@ -1,3 +1,5 @@
+// 折叠事件里的 token/耗时计量提取。
+
 import type { CostBucketTotals, CostModelUsage, SessionCostUsage, TimingSpan, TimingTotals, ToolTimingTotals } from '../shared/types.js'
 import { isDeepSeekProvider } from '../shared/providers.js'
 import type { DecodeKind } from './logShapes.js'

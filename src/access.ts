@@ -1,3 +1,5 @@
+// 设备配对、会话令牌、CSRF 校验和限流状态机；只存摘要，不落明文令牌。
+
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { DeviceSnapshot, DeviceStore, StoredDevice } from './storage.js'
 
@@ -101,9 +103,14 @@ interface LimitBucket {
   resetAt: number
 }
 
-/** Fixed-window limiter whose attacker-controlled key table is itself bounded. */
+/**
+ * Fixed-window limiter whose attacker-controlled key table is itself bounded.
+ * 每个请求都全量扫 Map 太浪费，这里把清理改成按窗口摊销：常规请求只碰目标桶，
+ * 只有窗口到期或表满时才顺带清一遍过期项。
+ */
 export class BoundedRateLimiter {
   private readonly buckets = new Map<string, LimitBucket>()
+  private nextSweepAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly limit: number,
@@ -111,17 +118,29 @@ export class BoundedRateLimiter {
     private readonly maximumKeys: number,
   ) {}
 
-  /** Consume one attempt; unknown keys fail closed when the bounded table is full. */
-  take(key: string, now: number): boolean {
+  private sweep(now: number): void {
     for (const [candidate, bucket] of this.buckets) {
       if (bucket.resetAt <= now) this.buckets.delete(candidate)
     }
+    // 下一次例行清理放在一个完整窗口之后；期间过期桶由 take() 原地重置。
+    this.nextSweepAt = now + this.windowMs
+  }
+
+  /** Consume one attempt; unknown keys fail closed when the bounded table is full. */
+  take(key: string, now: number): boolean {
+    if (now >= this.nextSweepAt) this.sweep(now)
+
     const current = this.buckets.get(key)
-    if (current === undefined) {
-      if (this.buckets.size >= this.maximumKeys) return false
+    if (current === undefined || current.resetAt <= now) {
+      if (current === undefined && this.buckets.size >= this.maximumKeys) {
+        // 表满先强制清一次过期桶，避免旧窗口把新 key 误挡在门外。
+        this.sweep(now)
+        if (this.buckets.size >= this.maximumKeys) return false
+      }
       this.buckets.set(key, { count: 1, resetAt: now + this.windowMs })
       return true
     }
+
     if (current.count >= this.limit) return false
     current.count += 1
     return true
@@ -251,8 +270,14 @@ export class AccessController {
       }
       const liveDeviceIds = new Set([...this.sessions.values()].map(session => session.deviceId))
       const next = [...snapshot.devices].filter(device => device.revokedAt === undefined)
+      // 多网关会共享同一个设备文件，这里按 id 做一次 Set 去重；
+      // 原来的 next.some() 在设备多时是 O(n²)，移动端弱网重连会频繁触发。
+      const nextIds = new Set(next.map(device => device.id))
       for (const [id, device] of freshest) {
-        if (!next.some(candidate => candidate.id === id) && liveDeviceIds.has(id)) next.push(device)
+        if (!nextIds.has(id) && liveDeviceIds.has(id)) {
+          next.push(device)
+          nextIds.add(id)
+        }
       }
       this.devices = next.slice(0, this.options.maxDevices)
     })
@@ -304,7 +329,11 @@ export class AccessController {
   private createSession(device: StoredDevice, now: number): RenewalResult {
     this.pruneSessions(now)
     if (this.sessions.size >= this.options.maxSessions) {
-      const oldest = [...this.sessions.values()].sort((left, right) => left.createdAt - right.createdAt)[0]
+      // 会话上限默认很小，线性找最早创建的一条即可，没必要为一次淘汰排序整个 Map。
+      let oldest: SessionRecord | undefined
+      for (const session of this.sessions.values()) {
+        if (oldest === undefined || session.createdAt < oldest.createdAt) oldest = session
+      }
       if (oldest !== undefined) this.removeSession(oldest.key, 'evicted')
     }
     const sessionToken = opaqueToken()
@@ -352,7 +381,8 @@ export class AccessController {
   }
 
   /** Consume the pairing window exactly once and persist only the device-token digest. */
-  async pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string): Promise<PairingResult> {
+  async pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string, pairingInstanceId?: string): Promise<PairingResult> {
+    const effectivePairingInstanceId = pairingInstanceId ?? this.options.pairingInstanceId
     this.requireInitialized()
     const initialNow = this.now()
     const initialWindow = this.pairingWindow
@@ -397,7 +427,7 @@ export class AccessController {
             ...(normalizedModel === undefined ? {} : { model: normalizedModel }),
             ...(normalizedPlatform === undefined ? {} : { platform: normalizedPlatform }),
             ...(normalizedClient === undefined ? {} : { clientInstance: normalizedClient }),
-            ...(this.options.pairingInstanceId === undefined ? {} : { nativeInstanceId: this.options.pairingInstanceId }),
+            ...(effectivePairingInstanceId === undefined ? {} : { nativeInstanceId: effectivePairingInstanceId }),
           })
           : Object.freeze({
             ...previous,
@@ -408,7 +438,7 @@ export class AccessController {
             ...(normalizedModel === undefined ? {} : { model: normalizedModel }),
             ...(normalizedPlatform === undefined ? {} : { platform: normalizedPlatform }),
             ...(normalizedClient === undefined ? {} : { clientInstance: normalizedClient }),
-            ...(this.options.pairingInstanceId === undefined ? {} : { nativeInstanceId: this.options.pairingInstanceId }),
+            ...(effectivePairingInstanceId === undefined ? {} : { nativeInstanceId: effectivePairingInstanceId }),
           })
         const retained = this.devices.filter(candidate => candidate.revokedAt === undefined
           && candidate.expiresAt > now

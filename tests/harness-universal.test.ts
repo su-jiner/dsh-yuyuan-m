@@ -63,10 +63,17 @@ describe('Harness universal control bridge', () => {
       },
       agents: { list: () => [], get: () => undefined },
       reflect: { props: { tools: {}, agents: {} } },
+      workspaceRegistry: { list: () => [{ title: 'w', path: '/tmp/w', sessionIds: [] }] },
     }
+    const planCalls: any[] = []
+    const haltCalls: any[] = []
     const ctx: any = {
       on: () => () => undefined,
       get: (key: string) => services[key],
+      __metasteerTeamsActivity: () => [{ teamId: 't1' }],
+      __metasteerTeamsArchivedActivity: () => [{ teamId: 't2' }],
+      __metasteerTeamsPlan: async (payload: any) => { planCalls.push(payload); return { status: 200, body: { ok: true } } },
+      __metasteerTeamsHalt: async (payload: any) => { haltCalls.push(payload); return { status: 200, body: { ok: true } } },
     }
     const stateDirectory = await mkdtemp(join(tmpdir(), 'metasteer-harness-'))
     installControlBridge(ctx, stateDirectory, {
@@ -103,5 +110,23 @@ describe('Harness universal control bridge', () => {
     expect(run.ok).toBe(true)
     expect(run.isError).toBe(false)
     expect(executed[0].calls[0]).toMatchObject({ type: 'tool-call', id: 'c1', name: 'demo_tool', arguments: '{"x":1}' })
+
+    const teams = JSON.parse((await route('GET', 'teams/state')(makeRequest('GET', 'teams/state'))).body)
+    expect(teams.ok).toBe(true)
+    expect(teams.teams).toEqual([{ teamId: 't1' }])
+    const archived = JSON.parse((await route('GET', 'teams/state')(makeRequest('GET', 'teams/state', undefined, 'archived=1'))).body)
+    expect(archived.teams).toEqual([{ teamId: 't2' }])
+
+    const plan = JSON.parse((await route('POST', 'teams/plan')(makeRequest('POST', 'teams/plan', {
+      sessionId: 's1', teamId: 't1', action: 'approve',
+    }))).body)
+    expect(plan.ok).toBe(true)
+    expect(planCalls[0]).toMatchObject({ sessionId: 's1', teamId: 't1', action: 'approve' })
+
+    const halt = JSON.parse((await route('POST', 'teams/halt')(makeRequest('POST', 'teams/halt', {
+      sessionId: 's1', teamId: 't1',
+    }))).body)
+    expect(halt.ok).toBe(true)
+    expect(haltCalls[0]).toMatchObject({ sessionId: 's1', teamId: 't1' })
   })
 })

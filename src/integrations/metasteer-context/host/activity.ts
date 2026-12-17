@@ -1,3 +1,5 @@
+// 按天聚合工具/技能/程序调用次数的投影数据结构和边界。
+
 import { z } from 'zod'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { WiredProjection } from './projection.js'

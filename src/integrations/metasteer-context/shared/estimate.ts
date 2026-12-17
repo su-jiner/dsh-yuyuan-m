@@ -1,3 +1,5 @@
+// 粗略 token 估算（按 4 字符/token + 角色/块开销）。
+
 const CHARS_PER_TOKEN = 4
 const ROLE_OVERHEAD = 4
 const BLOCK_OVERHEAD = 4

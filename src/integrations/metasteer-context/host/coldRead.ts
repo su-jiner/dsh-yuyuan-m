@@ -1,3 +1,5 @@
+// 冷数据读取前的堆内存闸门，堆占用超过 2/3 时拒绝重读。
+
 import { getHeapStatistics } from 'node:v8'
 
 export interface HeapReading {

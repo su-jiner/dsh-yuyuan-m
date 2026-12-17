@@ -1,6 +1,6 @@
 {
   "name": "dsh-yuyuan-m",
-  "version": "0.4.2",
+  "version": "0.4.4",
   "private": false,
   "description": "dsh-yuyuan-m：DeepSeek Harness 本机设备控制插件，支持账号扫码、设备直连、局域网优先与 P2P / FRP 远程通道。",
   "type": "module",

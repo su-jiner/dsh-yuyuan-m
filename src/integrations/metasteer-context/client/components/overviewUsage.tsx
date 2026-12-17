@@ -1,3 +1,5 @@
+// 近 7 天用量柱状/汇总视图。
+
 import type { ReactElement } from 'react'
 import { formatCost, type CostCurrency } from '../cost'
 import { type DayTotals } from '../overview'

@@ -1,3 +1,5 @@
+// 网关实例标识类型声明。
+
 import type { ResolvedGatewayConfig } from './config.js'
 
 /**

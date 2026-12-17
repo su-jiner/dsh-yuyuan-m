@@ -1,3 +1,5 @@
+// 给没有 id 的步骤生成稳定 id 的规则。
+
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 

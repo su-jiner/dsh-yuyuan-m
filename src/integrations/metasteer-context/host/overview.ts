@@ -1,3 +1,5 @@
+// /api/metasteer-context/overview 路由，返回会话概览列表。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { asRecord } from './record.js'
 import { type ConnectionHostFace, registerPostRoute } from './connection.js'

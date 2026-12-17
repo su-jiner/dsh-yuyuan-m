@@ -1,3 +1,5 @@
+// 上下文构成的“DNA”柱状趋势，限制 stagger 动画数量避免低端机掉帧。
+
 import { memo, type CSSProperties, type ReactElement } from 'react'
 import type { Category } from '../../shared/types'
 import type { DnaDelta, TrendBand } from '../dna'

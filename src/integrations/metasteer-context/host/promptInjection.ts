@@ -1,3 +1,5 @@
+// 向 system prompt 注入上下文段落的小接口。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { Config } from './config.js'
 

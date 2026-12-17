@@ -1,3 +1,5 @@
+// 舰队班组与任务的数据结构。
+
 import { asRecord } from './services'
 import type { AgentForest, AgentNode } from './agentTree'
 

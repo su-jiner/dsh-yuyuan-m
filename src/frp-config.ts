@@ -1,3 +1,5 @@
+// FRP 配置生成与校验（地址、端口、token、代理规则）。
+
 import { isIP } from './ip.js'
 import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'

@@ -1,3 +1,5 @@
+// token 统计卡片：输入、缓存命中、输出分布。
+
 import { useState, type ReactElement } from 'react'
 import type { ContextBreakdown, Snapshot, TokenUsage } from '../../shared/types'
 import { billedParts } from '../categories'

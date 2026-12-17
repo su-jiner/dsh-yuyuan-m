@@ -1,3 +1,5 @@
+// 让节点在滚动容器内可见，兼容嵌套滚动区域。
+
 export function scrollIntoViewIfPossible(el: Element | null, options?: ScrollIntoViewOptions): void {
   if (el === null || typeof el.scrollIntoView !== 'function') return
   el.scrollIntoView(options)

@@ -1,3 +1,5 @@
+// 计数型统计卡（调用次数、失败数等）。
+
 import type { ReactElement, ReactNode } from 'react'
 import { nameColorOf } from '../nameColor'
 import type { TallyStat } from '../overview'

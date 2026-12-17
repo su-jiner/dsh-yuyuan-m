@@ -1,3 +1,5 @@
+// 持久安装标识的读取/创建，写入用临时文件加硬链接保证原子性。
+
 import { randomBytes } from 'node:crypto'
 import { link, lstat, open, readFile, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'

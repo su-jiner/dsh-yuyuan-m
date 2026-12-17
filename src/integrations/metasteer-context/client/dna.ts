@@ -1,3 +1,5 @@
+// 上下文构成 DNA 扁平化：把 system/tools/各节点按 token 展开。
+
 import type { Category, SurfaceNode } from '../shared/types'
 import type { Assembled } from './assemble'
 import { CAT_COLOR } from './categories'

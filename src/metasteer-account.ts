@@ -166,7 +166,7 @@ export class MetasteerAccountManager {
   private closed = false
 
   private readonly localOrigin: string | undefined
-  private readonly upstreamAuthenticatedUrl: string | undefined
+  private readonly upstreamAuthenticatedUrl: string | (() => string | undefined) | undefined
   private readonly mobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
 
   constructor(options: {
@@ -176,7 +176,7 @@ export class MetasteerAccountManager {
     readonly platform?: string
     readonly version?: string
     readonly localOrigin?: string
-    readonly upstreamAuthenticatedUrl?: string
+    readonly upstreamAuthenticatedUrl?: string | (() => string | undefined)
     readonly mobileGateway?: () => { readonly origin: string; readonly caFile: string } | undefined
     readonly serverUrl?: string
     readonly serverUrls?: readonly string[]
@@ -474,7 +474,7 @@ export class MetasteerAccountManager {
       ...(state.iceServers === undefined ? {} : { iceServers: state.iceServers }),
       ...(this.localOrigin === undefined ? {} : { localOrigin: this.localOrigin }),
       ...(this.mobileGateway === undefined ? {} : { mobileGateway: this.mobileGateway }),
-      ...(this.upstreamAuthenticatedUrl === undefined ? {} : { upstreamAuthenticatedUrl: this.upstreamAuthenticatedUrl }),
+      upstreamAuthenticatedUrl: () => (typeof this.upstreamAuthenticatedUrl === 'function' ? this.upstreamAuthenticatedUrl() : this.upstreamAuthenticatedUrl),
     })
     this.link.start()
   }
@@ -576,7 +576,7 @@ interface HostLinkOptions {
   readonly hostToken: string
   readonly iceServers?: readonly unknown[]
   readonly localOrigin?: string
-  readonly upstreamAuthenticatedUrl?: string
+  readonly upstreamAuthenticatedUrl?: string | (() => string | undefined)
   /**
    * 本机移动网关的 loopback 入口。P2P relay 收到 `/mobile-access/*` 时转发到这里，
    * 让手机在没有局域网、也没有 FRP 的情况下仍能走服务端 P2P 完成配对与 API 调用。
@@ -870,7 +870,7 @@ export class MetasteerHostLink {
     try {
       let cookie = await this.getUpstreamCookie()
       let response = await this.fetchLocal(url, method, headers, body, cookie)
-      if ((response.status === 401 || response.status === 403) && this.options.upstreamAuthenticatedUrl !== undefined) {
+      if ((response.status === 401 || response.status === 403) && this.resolveUpstreamAuthenticatedUrl() !== undefined) {
         cookie = await this.getUpstreamCookie(true)
         response = await this.fetchLocal(url, method, headers, body, cookie)
       }
@@ -923,10 +923,15 @@ export class MetasteerHostLink {
       return
     }
     const headers = sanitizeRequestHeaders(frame.headers)
-    const rawHeaders = typeof frame.headers === 'object' && frame.headers !== null ? frame.headers as Record<string, unknown> : {}
-    if (typeof rawHeaders.cookie === 'string' && rawHeaders.cookie.length <= 8192) headers.cookie = rawHeaders.cookie
+    // iOS URLRequest 会把请求头规范成 "Cookie" / "Origin"；不能只读全小写 key。
+    const cookie = readHeaderCaseInsensitive(frame.headers, 'cookie')
+    if (cookie !== undefined && cookie.length <= 8192) headers.cookie = cookie
     // 网关强制同源校验；手机原来的 Origin 是局域网/FRP 入口，这里改写成 loopback 入口。
     headers.origin = target.origin
+    // 桥接响应头会剥离 content-encoding；若继续透传手机的 gzip/br 协商，
+    // loopback 网关会压缩 JSON，手机端会拿到裸 gzip 字节而解帧失败。
+    // loopback 为同机跳转，强制 identity 既省压缩开销又保证字节原样可达。
+    headers['accept-encoding'] = 'identity'
     const body = typeof frame.bodyBase64 === 'string' && frame.bodyBase64 !== ''
       ? Buffer.from(frame.bodyBase64, 'base64')
       : undefined
@@ -974,8 +979,13 @@ export class MetasteerHostLink {
     }
   }
 
+  private resolveUpstreamAuthenticatedUrl(): string | undefined {
+    const source = this.options.upstreamAuthenticatedUrl
+    return typeof source === 'function' ? source() : source
+  }
+
   private async getUpstreamCookie(force = false): Promise<string | undefined> {
-    const authUrl = this.options.upstreamAuthenticatedUrl
+    const authUrl = this.resolveUpstreamAuthenticatedUrl()
     if (authUrl === undefined) return undefined
     if (!force && this.upstreamCookie !== undefined && Date.now() - this.upstreamCookieAt < 10 * 60_000) return this.upstreamCookie
     const response = await fetch(authUrl, { redirect: 'manual', signal: AbortSignal.timeout(20_000) })
@@ -1023,10 +1033,7 @@ export class MetasteerHostLink {
         this.sendData(session, { type: 'ws.close', id, reason: 'mobile_gateway_ca_unavailable' })
         return
       }
-      const rawHeaders = typeof frame.headers === 'object' && frame.headers !== null
-        ? frame.headers as Record<string, unknown>
-        : {}
-      const rawCookie = rawHeaders.cookie ?? rawHeaders.Cookie
+      const rawCookie = readHeaderCaseInsensitive(frame.headers, 'cookie')
       if (typeof rawCookie !== 'string' || rawCookie.length === 0 || rawCookie.length > 8192) {
         this.sendData(session, { type: 'ws.close', id, reason: 'missing_session_cookie' })
         return
@@ -1193,6 +1200,19 @@ function parseOffer(value: unknown): { type: 'offer'; sdp: string } | undefined 
   const record = value as Record<string, unknown>
   if (record.type !== 'offer' || typeof record.sdp !== 'string') return undefined
   return { type: 'offer', sdp: record.sdp }
+}
+
+function readHeaderCaseInsensitive(value: unknown, target: string): string | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (key.toLowerCase() !== target) continue
+    if (typeof item === 'string') return item
+    if (Array.isArray(item) && item.every(entry => typeof entry === 'string')) {
+      return (item as string[]).join('; ')
+    }
+    return undefined
+  }
+  return undefined
 }
 
 function sanitizeRequestHeaders(value: unknown): Record<string, string> {

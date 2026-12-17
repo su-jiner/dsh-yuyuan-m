@@ -1,6 +1,6 @@
 # 发布与安装
 
-Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.4.2**。
+Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.4.4**。
 
 ## 下载
 
@@ -11,10 +11,10 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.4.
 
 | 文件 | 用途 |
 |---|---|
-| `dsh-yuyuan-m-0.4.2-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
-| `dsh-yuyuan-m-0.4.2-linux.tar.gz` | Linux 安装包 |
-| `dsh-yuyuan-m-0.4.2-windows.zip` | Windows 安装包（双击 `install.cmd`） |
-| `dsh-yuyuan-m-0.4.2-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.4.4-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.4.4-linux.tar.gz` | Linux 安装包 |
+| `dsh-yuyuan-m-0.4.4-windows.zip` | Windows 安装包（双击 `install.cmd`） |
+| `dsh-yuyuan-m-0.4.4-universal.zip` | 通用安装包，三平台脚本齐全 |
 
 每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
 
@@ -22,13 +22,29 @@ Host 插件以 npm 包 + 三平台发布包的形式发布，当前版本 **0.4.
 
 ```sh
 # macOS / Linux
-tar -xzf dsh-yuyuan-m-0.4.2-macos.tar.gz
-cd dsh-yuyuan-m-0.4.2-macos && ./install.sh
+tar -xzf dsh-yuyuan-m-0.4.4-macos.tar.gz
+cd dsh-yuyuan-m-0.4.4-macos && ./install.sh
 
 # Windows：解压后双击 install.cmd
 ```
 
 安装脚本自动定位 DeepSeek Harness 的 `dsh`、选择 `desktop`（无则 `web`）profile 并安装；`--with-setup` 可同时完成移动访问初始化。安装后需完全重启 DeepSeek Harness。
+
+## 0.4.4 变更
+
+- **注释规范化**：`src/` 下 296 个 TS/TSX 文件全部补齐模块级职责说明；对访问控制、限流、文件/进程操作等核心模块补充“为什么”与边界说明，移除模板化套话。新增注释规范见 `CONTRIBUTING.md`，参考 GB/T 8567-2006、GB/T 25000.51-2016、Google TypeScript Style Guide 与 OWASP Node.js 安全指南。
+- **限流器性能优化**：`BoundedRateLimiter.take` 不再每个请求全量遍历 Map 清理过期桶，改为按窗口摊销清理；表满时强制回收过期桶，过期 key 在原桶上直接重置，保持原有“满表 fail-closed”语义。
+- **访问控制热点优化**：`AccessController.reloadDevices` 用 Set 去重替代 `next.some()`（O(n²) → O(n)）；`createSession` 淘汰最早会话改为线性扫描，避免为一次淘汰排序整个会话表。
+- **测试**：新增 `tests/rate-limiter.test.ts`，覆盖窗口重置、满表回收、窗口中间过期与 `retainKeys`。
+- **质量**：`npm run check:version`、`npm run typecheck`、`npm run build`、`npm test` 通过；四平台发布包与 `SHA256SUMS` 已重新生成。
+
+## 0.4.3 变更
+
+- **与官方组件共存**：`cordis.patch.yml` 不再禁用 `@deepseek-ai/dsh-host-directory-picker-auto`，也不再插入具体的 `dsh-host-directory-picker-browse` / `dsh-client-ui-directory-picker-browse` 行；补丁只追加 `dsh-yuyuan-m` 本体，官方自适应目录选择器在 Windows / macOS / Linux 上按官方规则自行选择 native 或 browse。
+- **移除失效的平台判断**：删除依赖 `!!js process.platform === 'win32'` 与 `ctx.get('desktopRuntime'/'desktopProfiles')` 的 `disabled` 表达式，避免在 DSH 0.3.0-rc.3 中未生效导致 browse 目录选择器覆盖或重复注册服务。
+- **契约测试**：新增 `tests/cordis-patch-coexistence.test.ts`，固定「只 insert 插件本体、不禁用官方条目、不包含目录选择器替换行」的补丁结构。
+- **安装脚本修复**：`installer/install.sh` 中 `$old，` 在严格模式下被当作名为 `old，` 的变量导致 `unbound variable` 退出，改为 `${old}`，确保带旧包检测时也能完成安装。
+- **质量**：`npm run typecheck`、`npm run build`、`npm test` 通过（20 个测试文件 61 项通过，1 项 live 测试按环境跳过）。
 
 ## 0.4.2 变更
 
@@ -155,7 +171,7 @@ sh installer/build-release.sh
 
 ```sh
 curl -L -o pkg.tar.gz \
-  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.3/dsh-yuyuan-m-0.4.2-macos.tar.gz
+  https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.3.3/dsh-yuyuan-m-0.4.4-macos.tar.gz
 shasum -a 256 pkg.tar.gz
 ```
 

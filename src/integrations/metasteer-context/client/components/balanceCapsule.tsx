@@ -1,3 +1,5 @@
+// 顶部余额胶囊，余额变化时随平台快照刷新。
+
 import { useState, type ReactElement } from 'react'
 import { balanceEntryOf, readPlatformBalance } from '../balance'
 import type { PlatformBalance } from '../../shared/types'

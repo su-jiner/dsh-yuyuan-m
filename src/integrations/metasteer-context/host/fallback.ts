@@ -1,3 +1,5 @@
+// 低版本 DSH 没有对应投影时的兜底定义。
+
 import { z } from 'zod'
 import type { SessionProjectionMap } from '@deepseek-ai/dsh-session-projection/types'
 import type { WiredProjection } from './projection.js'

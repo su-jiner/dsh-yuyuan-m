@@ -1,3 +1,5 @@
+// 概览页 token 占比卡片，依赖 Donut。
+
 import { useState, type ReactElement } from 'react'
 import type { TokenPartTotal } from '../overview'
 import type { ViewKit } from '../viewkit'

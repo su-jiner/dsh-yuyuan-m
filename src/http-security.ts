@@ -1,3 +1,5 @@
+// HTTP 安全策略：Cookie/CSRF 头、CSP/Permissions-Policy 和路径解析。
+
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { addressAllowed, isLoopbackAddress, RequestTrustPolicy } from './network.js'
 import { DESKTOP_ADMIN_HEADER, DESKTOP_ADMIN_MARKER, isLocalAdminHostname } from './local-admin-host.js'

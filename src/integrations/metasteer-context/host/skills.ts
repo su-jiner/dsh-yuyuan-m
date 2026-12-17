@@ -1,3 +1,5 @@
+// 技能列表路由，限制最多 500 条。
+
 import { asRecord } from './record.js'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SkillInfo } from '../shared/types.js'

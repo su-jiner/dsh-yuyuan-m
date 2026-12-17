@@ -2,6 +2,21 @@
 
 完整发布说明与安装包见 [RELEASE.md](RELEASE.md) 和 [GitHub Releases](https://github.com/su-jiner/dsh-yuyuan-m/releases)。
 
+## 0.4.4
+
+- **注释规范化**：`src/` 下 296 个 TS/TSX 文件全部补充模块职责说明；核心安全/文件/进程模块补充边界和原因注释，按 `CONTRIBUTING.md` 的新约定统一语气（中文短句、专有名词保留英文、不写无信息量注释）。
+- **性能优化**：`BoundedRateLimiter` 清理从每请求 O(n) 改为按窗口摊销，表满时强制回收过期桶；`AccessController.reloadDevices` 去重由 O(n²) 改为 Set O(n)；会话淘汰不再排序整个 Map。
+- **测试**：新增 `tests/rate-limiter.test.ts`（4 项）。
+- **验收**：`npm run check:version`、`npm run typecheck`、`npm run build`、`npm test` 通过。
+
+## 0.4.3
+
+- **补丁共存**：`cordis.patch.yml` 改为只向 profile 追加 `dsh-yuyuan-m` 本体，不再禁用官方 `@deepseek-ai/dsh-host-directory-picker-auto`，也不再插入 `dsh-host-directory-picker-browse` 与 `dsh-client-ui-directory-picker-browse`；官方自适应目录选择器保持原生选择与远程回退 browse 的能力，不产生 `directoryPicker` 服务重复。
+- **移除平台门控**：删除在 DSH 0.3.0-rc.3 中可能失效的 `!!js process.platform === 'win32' ...` 表达式，Windows / macOS / Linux 统一由官方逻辑处理。
+- **回归测试**：新增 `tests/cordis-patch-coexistence.test.ts`，校验补丁只追加插件本体且不含任何官方目录选择器覆盖。
+- **安装脚本修复**：`installer/install.sh` 使用 `${old}` 避免中文标点被并入变量名，在 `set -u` 下触发 `unbound variable`。
+- **验收**：`npm run typecheck`、`npm run build`、`npm test` 通过（20 个测试文件 61 项通过，1 项 live 测试按环境跳过）。
+
 ## 0.4.2
 
 - **发布补全**：运行时代码与 0.4.1 相同；重新打包并产出四个平台发布包与 `SHA256SUMS`，补齐 0.4.1 / 0.3.4 / 0.4.2 的文档与版本记录。

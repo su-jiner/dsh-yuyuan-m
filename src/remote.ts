@@ -1,3 +1,5 @@
+// 远程通道控制器的公共类型及资源清理工具。
+
 import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'

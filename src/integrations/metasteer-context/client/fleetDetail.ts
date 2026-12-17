@@ -1,3 +1,5 @@
+// 舰队成员详情拉取与 LRU 缓存。
+
 import type { FleetDelegation, FleetDetail, FleetDescriptor, FleetMemberInfo, FleetMessage } from '../shared/types'
 import { FLEET_ROUTE } from './apiRoutes'
 import { asRecord, numOf } from './services'

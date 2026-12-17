@@ -1,3 +1,5 @@
+// 局域网首次配置：证书、防火墙规则和监听地址准备。
+
 import { execFileText as execFile } from './exec-file.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'

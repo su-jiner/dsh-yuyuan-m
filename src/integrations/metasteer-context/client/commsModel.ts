@@ -1,3 +1,5 @@
+// 协作消息里的参与方名称/颜色映射，名字色按名称稳定散列。
+
 import { type CommsRow, type SettledVariant } from './fleetDetail'
 import type { ViewKit } from './viewkit'
 

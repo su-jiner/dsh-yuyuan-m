@@ -1,3 +1,5 @@
+// 诊断命令实现：端口、证书、网络连通性、依赖状态等排查信息。
+
 import { execFileText as execFile } from './exec-file.js'
 import { lookup } from 'node:dns/promises'
 import type { ClientRequest, IncomingMessage } from 'node:http'

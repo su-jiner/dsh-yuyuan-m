@@ -1,3 +1,5 @@
+// 占比条列表，环形图旁边的图例明细。
+
 import { type ReactElement } from 'react'
 
 export interface SliceRow {

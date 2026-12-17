@@ -1,3 +1,5 @@
+// Caddyfile 生成与凭证配置存储。
+
 import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { assertCaddyParents, ensureCaddyDirectory, removeCaddyTree, writeCaddyPrivateFile } from './caddy-files.js'

@@ -1,3 +1,5 @@
+// 把每个请求对应的节点压缩成一行的步骤摘要，给时间轴和悬浮提示复用。
+
 import type { ContextTimeline, RequestRecord, SurfaceNode } from '../shared/types'
 
 export interface StepBrief {

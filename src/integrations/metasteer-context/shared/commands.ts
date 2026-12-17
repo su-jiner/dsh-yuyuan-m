@@ -1,3 +1,5 @@
+// 命令工具名归一化，只认 bash/pwsh/run_code。
+
 import type { CommandRecord } from './types.js'
 import { parseCallArgs } from './fileOps.js'
 

@@ -1,3 +1,5 @@
+// 按会话隔离的弹层开关状态，跨组件共享。
+
 import type { TokenSpan } from './services'
 
 export interface ModalStore {

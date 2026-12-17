@@ -1,3 +1,5 @@
+// 单个 Agent 的详情侧栏：角色、当前任务、最近消息。
+
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AgentNode } from '../agentTree'

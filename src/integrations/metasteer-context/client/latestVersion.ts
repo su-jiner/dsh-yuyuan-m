@@ -1,3 +1,5 @@
+// 查询 npm 最新版本（官方源失败时回退 npmmirror），结果缓存一小时。
+
 import { useEffect, useState } from 'react'
 import { PLUGIN_NAME, PLUGIN_VERSION } from './meta'
 

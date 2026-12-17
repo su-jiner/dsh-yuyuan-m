@@ -1,3 +1,5 @@
+// 推荐内容的多语言结构。
+
 export interface RecomText {
   en: string
   zh: string

@@ -1,3 +1,5 @@
+// 受管本地 HTTPS 证书的到期检查和续签触发。
+
 import { X509Certificate } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { connect as connectTls } from 'node:tls'

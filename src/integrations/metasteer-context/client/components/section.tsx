@@ -1,3 +1,5 @@
+// 通用折叠分组容器，标题栏可点击展开/收起。
+
 import type { ReactElement, ReactNode } from 'react'
 
 export function Section(props: {

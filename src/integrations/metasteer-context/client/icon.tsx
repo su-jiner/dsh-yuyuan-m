@@ -1,3 +1,5 @@
+// 面板图标与单色变体。
+
 import sheetMarkup from '../icon.svg?raw'
 import { useId, type ReactElement } from 'react'
 import type { Translate } from './i18n'

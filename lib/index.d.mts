@@ -129,13 +129,19 @@ interface DeviceSummary {
   readonly platform?: string;
   readonly revokedAt?: number;
 }
-/** Fixed-window limiter whose attacker-controlled key table is itself bounded. */
+/**
+ * Fixed-window limiter whose attacker-controlled key table is itself bounded.
+ * 每个请求都全量扫 Map 太浪费，这里把清理改成按窗口摊销：常规请求只碰目标桶，
+ * 只有窗口到期或表满时才顺带清一遍过期项。
+ */
 export declare class BoundedRateLimiter {
   private readonly limit;
   private readonly windowMs;
   private readonly maximumKeys;
   private readonly buckets;
+  private nextSweepAt;
   constructor(limit: number, windowMs: number, maximumKeys: number);
+  private sweep;
   /** Consume one attempt; unknown keys fail closed when the bounded table is full. */
   take(key: string, now: number): boolean;
   /** Discard entries that no longer identify an eligible key in a trusted, finite key set. */
@@ -183,7 +189,7 @@ export declare class AccessController {
   /** Limit invalid guesses by peer without letting them consume a valid one-time secret's admission. */
   private rejectPairingAttempt;
   /** Consume the pairing window exactly once and persist only the device-token digest. */
-  pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string): Promise<PairingResult>;
+  pair(sourceKey: string, token: string, label?: string, model?: string, platform?: string, clientInstance?: string, pairingInstanceId?: string): Promise<PairingResult>;
   /**
    * Exchange a valid persistent device credential for a new short Session.
    *
@@ -999,7 +1005,7 @@ export declare function rewriteMobileIndex(html: string, excludedClientModules?:
 export declare class MobileAccessGateway {
   readonly config: ResolvedGatewayConfig;
   private readonly extensions?;
-  private readonly upstreamAuthenticatedUrl?;
+  private readonly upstreamAuthSource?;
   private readonly extraWebSocketPaths?;
   private readonly blockedUpgradeLog?;
   private readonly onDiscoveryDegraded?;
@@ -1061,9 +1067,10 @@ export declare class MobileAccessGateway {
   private readonly clientModuleRevocations;
   private readonly authFailures;
   private readonly httpFailures;
-  constructor(config: ResolvedGatewayConfig, store: DeviceStore, extensions?: MobileAccessService | undefined, upstreamAuthenticatedUrl?: string | undefined, extraWebSocketPaths?: {
+  private readonly ownsAccess;
+  constructor(config: ResolvedGatewayConfig, store: DeviceStore, extensions?: MobileAccessService | undefined, upstreamAuthSource?: string | (() => string | undefined) | undefined, extraWebSocketPaths?: {
     has(pathname: string): boolean;
-  } | undefined, blockedUpgradeLog?: BlockedUpgradePathLog | undefined, onDiscoveryDegraded?: ((source: 'broadcast' | 'mdns', code: string) => void) | undefined, clientModulePreferences?: ClientModulePreferenceStore, authFailureLog?: (entry: AuthFailureEntry) => void, httpFailureLog?: (entry: HttpFailureEntry) => void);
+  } | undefined, blockedUpgradeLog?: BlockedUpgradePathLog | undefined, onDiscoveryDegraded?: ((source: 'broadcast' | 'mdns', code: string) => void) | undefined, clientModulePreferences?: ClientModulePreferenceStore, authFailureLog?: (entry: AuthFailureEntry) => void, httpFailureLog?: (entry: HttpFailureEntry) => void, sharedAccess?: AccessController);
   /** Initialize durable state, validate TLS, and bind the externally reachable listener. */
   /** Refresh paired devices written by another gateway sharing the same device file. */
   reloadDevices(): Promise<void>;
@@ -1116,6 +1123,7 @@ export declare class MobileAccessGateway {
   private handleExtensionRequest;
   private sendExtensionResponse;
   /** Exchange DSH's process-local launch token for an authority-bound cookie kept inside this gateway. */
+  private resolveUpstreamAuthenticatedUrl;
   private upstreamCookieHeader;
   private exchangeUpstreamCookie;
   /** List installed modules and resolve the next-open selection.
@@ -2519,7 +2527,7 @@ export declare class MetasteerAccountManager {
     readonly platform?: string;
     readonly version?: string;
     readonly localOrigin?: string;
-    readonly upstreamAuthenticatedUrl?: string;
+    readonly upstreamAuthenticatedUrl?: string | (() => string | undefined);
     readonly mobileGateway?: () => {
       readonly origin: string;
       readonly caFile: string;
@@ -2559,7 +2567,7 @@ interface HostLinkOptions {
   readonly hostToken: string;
   readonly iceServers?: readonly unknown[];
   readonly localOrigin?: string;
-  readonly upstreamAuthenticatedUrl?: string;
+  readonly upstreamAuthenticatedUrl?: string | (() => string | undefined);
   /**
    * 本机移动网关的 loopback 入口。P2P relay 收到 `/mobile-access/*` 时转发到这里，
    * 让手机在没有局域网、也没有 FRP 的情况下仍能走服务端 P2P 完成配对与 API 调用。
@@ -2605,6 +2613,7 @@ export declare class MetasteerHostLink {
    * 证书只信任本机网关自己签发的 CA，不做 `rejectUnauthorized: false` 之类的降级。
    */
   private handleMobileGatewayFrame;
+  private resolveUpstreamAuthenticatedUrl;
   private getUpstreamCookie;
   private handleWsOpen;
   private sendLocalWsFrame;

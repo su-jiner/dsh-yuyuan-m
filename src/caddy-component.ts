@@ -1,3 +1,5 @@
+// Caddy 可执行文件按固定版本下载、校验与安装管理。
+
 import { createHash, randomBytes } from 'node:crypto'
 import { chmod, lstat, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'

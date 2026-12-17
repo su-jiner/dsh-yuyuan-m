@@ -1,3 +1,5 @@
+// 数据缺失时按需拉取一次，区分 loading/absent/failed 三态。
+
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Translate } from '../i18n'
 

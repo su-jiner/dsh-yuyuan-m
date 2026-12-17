@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// 插件命令行入口，处理内置服务提取、诊断和生命周期子命令。
+
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'

@@ -1,3 +1,5 @@
+// 命令记录的筛选与排序纯函数，UI 只负责传当前筛选条件。
+
 import type { CommandRecord, CommandStats, SurfaceNode } from '../shared/types'
 import { commandTool, programsOfCommand, programOfCommand, firstLineOf, hideableCdPrefix, shapeOfCmd } from '../shared/commands'
 import type { CommandShape } from '../shared/commands'

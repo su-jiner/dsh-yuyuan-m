@@ -1,3 +1,5 @@
+// 上下文浏览器的节点渲染（用户/注入/技能/助手/工具五类）。
+
 import type { ReactElement, ReactNode } from 'react'
 import type { Category, SurfaceNode } from '../../shared/types'
 import type { Assembled } from '../assemble'

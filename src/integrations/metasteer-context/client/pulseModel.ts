@@ -1,3 +1,5 @@
+// 任务脉冲时间线条目的类型定义。
+
 import type { AgentForest } from './agentTree'
 import { fromPartyOf, type CommsAgent } from './commsModel'
 import type { CommsRow, FleetDelegationRow } from './fleetDetail'

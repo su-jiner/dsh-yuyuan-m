@@ -1,3 +1,5 @@
+// 本地日期键工具，统计按用户时区的自然日归档。
+
 export const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export const MONTH_KEY_RE = /^\d{4}-\d{2}$/

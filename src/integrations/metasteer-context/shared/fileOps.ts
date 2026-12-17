@@ -1,3 +1,5 @@
+// 文件工具调用参数的 JSON 解析。
+
 import type { FileOpRecord } from './types.js'
 
 export function parseCallArgs(raw: unknown): Record<string, unknown> | null {

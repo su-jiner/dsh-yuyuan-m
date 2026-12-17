@@ -1,3 +1,5 @@
+// 上下文浏览器行模型与搜索匹配。
+
 import type { SurfaceNode } from '../../shared/types'
 import type { ViewKit } from '../viewkit'
 import type { ConversationNodeLike } from '../services'

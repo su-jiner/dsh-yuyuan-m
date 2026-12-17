@@ -1,3 +1,5 @@
+// 设备记录的读写与校验（摘要、过期时间、原子写入）。
+
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'

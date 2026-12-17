@@ -1,3 +1,5 @@
+// 详情数据拉取器与快照订阅。
+
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { ContextTimeline, ContextTimelineDetail } from '../shared/types'
 import { DETAIL_ROUTE } from './apiRoutes'

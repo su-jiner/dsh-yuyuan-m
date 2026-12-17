@@ -1,3 +1,5 @@
+// 名称到稳定颜色的映射，用于协作参与方。
+
 const NAME_COLORS = [
   'var(--color-blue-500)',
   'var(--color-green-500)',

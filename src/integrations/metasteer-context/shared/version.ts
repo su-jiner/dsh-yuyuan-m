@@ -1,3 +1,5 @@
+// DSH 基线版本判断，兼容 alpha/beta/rc 排序。
+
 export const BASELINE_DSH_VERSION = '0.2.0-rc.2'
 
 function channelRank(channel: 'alpha' | 'beta' | 'rc'): number {

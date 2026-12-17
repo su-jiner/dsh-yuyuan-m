@@ -1,3 +1,5 @@
+// 上下文浏览器的分类计数和焦点定位辅助。
+
 import type { Assembled } from '../assemble'
 import type { Category, RequestRecord, SurfaceNode } from '../../shared/types'
 import type { RowKind } from './browserNodes'

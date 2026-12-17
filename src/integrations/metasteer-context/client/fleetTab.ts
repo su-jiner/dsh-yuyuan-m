@@ -1,3 +1,5 @@
+// 根据设置项挂载/卸载“舰队”会话标签页。
+
 import type { Translate } from './i18n'
 import type { ContextSettings } from './settings'
 import type { ClientCtx } from './services'

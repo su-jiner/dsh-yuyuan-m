@@ -1,3 +1,5 @@
+// cpolar 固定版本组件的下载、签名校验和安装/卸载。
+
 import { createHash, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import {

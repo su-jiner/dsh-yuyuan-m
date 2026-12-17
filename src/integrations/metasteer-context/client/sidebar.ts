@@ -1,3 +1,5 @@
+// 在侧栏注册上下文标签页。
+
 import { ContextIcon, makeContextTabTitle } from './icon'
 import type { ClientCtx, ContextViewProps, SidebarTabsFace } from './services'
 import type { Translate } from './i18n'

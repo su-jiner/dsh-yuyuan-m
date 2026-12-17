@@ -1,3 +1,5 @@
+// 会话上下文数据 hook：合并 timeline、headers 与订阅。
+
 import type { ContextBreakdown, ContextPressure, ContextTimeline, TokenUsage } from '../shared/types'
 import { contextBreakdownOf, contextPressureOf, projectionOf, tokenUsageOf, type SessionStandardProps } from './services'
 import { useTimelineSource, type TimelineSource } from './timelineSource'

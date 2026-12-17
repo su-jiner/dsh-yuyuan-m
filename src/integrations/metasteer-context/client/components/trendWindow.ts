@@ -1,3 +1,5 @@
+// 趋势图的时间窗口与柱子尺寸常量。
+
 export const BAR_W = 14
 export const BAR_GAP = 2
 export const TREND_WINDOW_MIN = 240

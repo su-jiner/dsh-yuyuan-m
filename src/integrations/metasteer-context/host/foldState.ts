@@ -1,3 +1,5 @@
+// 时间线折叠的初始状态与事件归约。
+
 import type { Category, CommandRecord, CommandStats, ContextEventRecord, FileOpRecord, SessionCostUsage, SurfaceNode, SystemPromptNode, TimingSpan, TimingTotals } from '../shared/types.js'
 import type { SlimRequestRecord } from '../shared/types.js'
 import type { FoldBounds } from './config.js'

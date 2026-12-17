@@ -1,3 +1,5 @@
+// 推荐配置拉取路由，5 秒超时，失败不影响主流程。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { DEFAULT_RECOM, RECOM_DATA_MIRROR_URL, RECOM_DATA_URL, recomsOfPayload, type Recom } from '../shared/recoms.js'
 import { type ConnectionHostFace, registerPostRoute } from './connection.js'

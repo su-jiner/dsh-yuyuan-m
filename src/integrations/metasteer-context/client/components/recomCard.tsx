@@ -1,3 +1,5 @@
+// 推荐模型/套餐卡片，拉取失败时静默隐藏，不影响其它面板。
+
 import { useEffect, useId, useState, type ReactElement } from 'react'
 import { siDeepseek } from 'simple-icons'
 import { DEFAULT_RECOM, recomOf, type Recom, type RecomText } from '../../shared/recoms'

@@ -1,3 +1,5 @@
+// /api/metasteer-context/activity 路由，按天返回活跃度。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { asRecord } from './record.js'
 import { type ConnectionHostFace, registerPostRoute } from './connection.js'

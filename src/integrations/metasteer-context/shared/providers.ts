@@ -1,3 +1,5 @@
+// 模型提供方 id 到 models.dev 提供方 id 的映射。
+
 const MODELS_DEV_PROVIDER_IDS: Record<string, string> = {
   'deepseek-official': 'deepseek',
   'deepseek-account': 'deepseek',

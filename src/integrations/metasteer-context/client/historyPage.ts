@@ -1,3 +1,5 @@
+// 从会话分页接口取历史节点，并维护当前页订阅。
+
 import { useSyncExternalStore } from 'react'
 import { lruTouch, lruTrim } from './lru'
 import type {

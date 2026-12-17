@@ -1,3 +1,5 @@
+// 受管目录内文件操作封装：拒绝越界路径、符号链接和不可信父目录。
+
 import { randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'

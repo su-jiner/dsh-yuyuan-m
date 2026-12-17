@@ -1,3 +1,5 @@
+// 网络地址判断：回环、私网、允许访问的 Host 头与绑定策略。
+
 import { connect } from 'node:net'
 import { isIP } from './ip.js'
 

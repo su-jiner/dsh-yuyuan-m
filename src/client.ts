@@ -1,3 +1,6 @@
+// 浏览器端控制面板的 React 实现（配对、局域网、远程访问、设备管理、设置等）。
+// 文件很长，按卡片区块阅读即可。
+
 import { createElement, useEffect, useState, useSyncExternalStore } from 'react'
 import {
   DIAGNOSTIC_REASON_MESSAGES,

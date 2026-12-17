@@ -1,3 +1,5 @@
+// 以数据对象为弱键的派生结果缓存，避免每次 render 重算 assemble。
+
 import { assemble } from '../assemble'
 import type { Assembled } from '../assemble'
 import type { ContextHeaders, ContextTimeline } from '../../shared/types'

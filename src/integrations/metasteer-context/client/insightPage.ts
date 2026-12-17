@@ -1,3 +1,5 @@
+// 在会话侧栏/面板注册上下文分析入口。
+
 import { createElement as h } from 'react'
 import { InsightPanelIcon } from './icon'
 import type { Translate } from './i18n'

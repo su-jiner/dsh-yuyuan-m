@@ -1,3 +1,5 @@
+// 插件私有日志文件：5MB 轮转、256KB 队列上限、0600 权限。
+
 import { constants, type WriteStream } from 'node:fs'
 import { lstat, open, type FileHandle } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'

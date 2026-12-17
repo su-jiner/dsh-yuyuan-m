@@ -1,3 +1,5 @@
+// 任务完成/等待审批的通知推送，包含去重和客户端回执。
+
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 

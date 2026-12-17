@@ -1,3 +1,5 @@
+// 设置开关变化时动态挂载/卸载槽位的通用闸门。
+
 import type { ContextSettings } from './settings'
 
 export function watchGate(

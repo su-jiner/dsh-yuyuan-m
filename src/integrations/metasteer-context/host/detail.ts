@@ -1,3 +1,5 @@
+// 会话详情路由，带小容量 payload 缓存。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { FoldBounds } from './config.js'
 import { asRecord } from './record.js'

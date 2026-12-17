@@ -1,3 +1,5 @@
+// FRP 入口 TLS 证书和私钥解析。
+
 import { X509Certificate, createPrivateKey } from 'node:crypto'
 import { lstat, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

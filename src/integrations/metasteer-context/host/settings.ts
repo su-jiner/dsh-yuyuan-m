@@ -1,3 +1,5 @@
+// 插件设置读写路由。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { Config } from './config.js'
 import { type ConnectionHostFace, registerPostRoute } from './connection.js'

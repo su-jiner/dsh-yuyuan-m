@@ -1,3 +1,5 @@
+// 把翻译、格式化、事件文案打包成 ViewKit 传给各组件。
+
 import type { ContextEventRecord } from '../shared/types'
 import { useSyncExternalStore } from 'react'
 import { fmt, fmtDuration, fmtShare, fmtTime } from './format'

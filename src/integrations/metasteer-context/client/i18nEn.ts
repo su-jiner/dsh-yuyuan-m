@@ -1,3 +1,5 @@
+// 英文界面词典。
+
 import type { DictKey } from './i18nZh'
 
 export const DICT_EN = {

@@ -1,3 +1,5 @@
+// cpolar 隧道控制器：管理本地进程、token 配置和公网地址探测。
+
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
 import { createServer, type Server } from 'node:net'

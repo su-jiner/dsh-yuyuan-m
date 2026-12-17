@@ -1,3 +1,5 @@
+// 插件 WebSocket 路径白名单的持久化。
+
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 

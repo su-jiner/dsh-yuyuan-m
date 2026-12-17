@@ -1,3 +1,5 @@
+// 工具来源解析，识别 mcp__ 前缀并拆出 MCP server 名。
+
 export const MCP_PREFIX = 'mcp__'
 
 export function mcpServerOf(name: string): string | undefined {

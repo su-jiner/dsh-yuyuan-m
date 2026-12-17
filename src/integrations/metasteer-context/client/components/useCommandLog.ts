@@ -1,3 +1,5 @@
+// 命令日志拉取与分页 hook，合并首次加载和重试状态。
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Command } from '../commands'
 import type { CommandPageFetcher } from '../commandPages'

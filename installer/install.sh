@@ -80,7 +80,7 @@ say "安装包   : $(basename "$PKG")"
 # 同时存在会重复监听端口；先摘掉旧包（不存在时 pnpm 报错可忽略）。
 for old in dsh-mobile-apple yuyuan-host; do
   if "$DSH" plugin --profile "$PROFILE" why "$old" >/dev/null 2>&1; then
-    say "检测到旧版 $old，正在卸载……"
+    say "检测到旧版 ${old}，正在卸载……"
     "$DSH" plugin --profile "$PROFILE" remove "$old" >/dev/null 2>&1 \
       || say "旧版卸载未完成，请稍后手动执行: dsh plugin --profile $PROFILE remove $old"
   fi
@@ -89,7 +89,7 @@ if ! "$DSH" plugin --profile "$PROFILE" add "file:$PKG"; then
   die "插件安装命令执行失败，请检查网络或用 DeepSeek Harness 的插件页面手动安装。"
 fi
 
-say "已安装 $(basename "$PKG") 到 profile \"$PROFILE\"。"
+say "已安装 $(basename "$PKG") 到 profile \"${PROFILE}\"。"
 
 # ---------- 5. 可选初始化 ----------
 if [ "$WITH_SETUP" = "1" ]; then

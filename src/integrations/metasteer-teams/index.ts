@@ -224,6 +224,111 @@ export function apply(ctx: Context, config: Config): void {
     captainPrompt: () => usageSectionText(TEAM_TOOL_NAMES.join(', '), formatProfilesForPrompt(config.profiles)),
   })
 
+  /** Shared Host-side team actions used by native Web routes and the E2E mobile control bridge. */
+  const handleTeamsHalt = async (payload: Record<string, unknown>): Promise<{ status: number; body: unknown }> => {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : ''
+    const teamId = typeof payload.teamId === 'string' ? payload.teamId.trim() : ''
+    if (sessionId === '' || teamId === '') return { status: 400, body: { error: 'sessionId and teamId are required' } }
+    const resolvedCaptain = await resolveRouteCaptain(ctx, sessionId, teamId, resolved.stateDir)
+    if (resolvedCaptain === undefined) return { status: 409, body: { error: 'captain session is not attached and could not be resumed' } }
+    try {
+      const result = await haltTeamWork({ ctx, stateRoot: resolvedCaptain.stateRoot, teamId, captain: resolvedCaptain.captain })
+      return { status: 200, body: result }
+    } catch (error: unknown) {
+      ctx.logger.warn(`metasteer-teams: halt failed for ${teamId}: ${String(error)}`)
+      return { status: 500, body: { error: 'failed to stop the team' } }
+    }
+  }
+
+  const handleTeamsPlan = async (payload: Record<string, unknown>): Promise<{ status: number; body: unknown }> => {
+    const sessionId = typeof payload['sessionId'] === 'string' ? payload['sessionId'].trim() : ''
+    const teamId = typeof payload['teamId'] === 'string' ? payload['teamId'].trim() : ''
+    const action = typeof payload['action'] === 'string' ? payload['action'] : ''
+    if (sessionId === '' || teamId === '' || action === '') {
+      return { status: 400, body: { error: 'sessionId, teamId, and action are required' } }
+    }
+    let resolvedCaptain: Awaited<ReturnType<typeof resolveRouteCaptain>>
+    try {
+      resolvedCaptain = await resolveRouteCaptain(ctx, sessionId, teamId, resolved.stateDir)
+    } catch (error: unknown) {
+      return { status: 409, body: { error: `route resolve: ${error instanceof Error ? error.message : String(error)}` } }
+    }
+    if (resolvedCaptain === undefined) {
+      return { status: 409, body: { error: 'captain session is not attached and could not be resumed' } }
+    }
+    const { captain, team, stateRoot } = resolvedCaptain
+    try {
+      if (action === 'approve') {
+        const approved = await metasteerTeamsRuntime.approveStagedTeam(captain, teamId)
+        try {
+          captain.steer(createUserMessage({
+            content: [{ type: 'text', text: stagedPlanApprovedContext(team.name) }],
+            source: metasteerTeamsSource({ kind: 'metasteer-teams' }, observedSessionFormatVersion(captain)),
+          }))
+        } catch (error) {
+          ctx.logger.warn(`metasteer-teams: approval notification failed for ${teamId}: ${String(error)}`)
+        }
+        return { status: 200, body: { ok: true, phase: 'running', ...approved } }
+      }
+      if (action === 'continue') {
+        const continued = await metasteerTeamsRuntime.continueStagedPlanning(captain, teamId)
+        return { status: 200, body: { ok: true, phase: 'staged', review: 'awaiting_feedback', ...continued } }
+      }
+      if (action === 'discard') {
+        const discarded = await metasteerTeamsRuntime.discardStagedTeam(captain, teamId)
+        return { status: 200, body: { ok: true, phase: 'archived', ...discarded } }
+      }
+      const dependencies = Array.isArray(payload['dependencies'])
+        ? payload['dependencies'].filter((item): item is string => typeof item === 'string')
+        : []
+      let mutation: StagedPlanMutation
+      if (action === 'update_member') {
+        if (typeof payload['memberName'] !== 'string' || typeof payload['provider'] !== 'string' || typeof payload['model'] !== 'string') {
+          throw new Error('memberName, provider, and model are required')
+        }
+        mutation = {
+          action,
+          memberName: payload['memberName'],
+          provider: payload['provider'],
+          model: payload['model'],
+          ...typeof payload['role'] === 'string' || payload['role'] === null ? { role: payload['role'] as string | null } : {},
+          ...typeof payload['reasoningEffort'] === 'string' || payload['reasoningEffort'] === null
+            ? { reasoningEffort: payload['reasoningEffort'] as string | null } : {},
+          ...typeof payload['executionPrompt'] === 'string' || payload['executionPrompt'] === null
+            ? { executionPrompt: payload['executionPrompt'] as string | null } : {},
+          ...typeof payload['tool_policy'] === 'string' ? { toolPolicy: payload['tool_policy'] } : {},
+        }
+      } else if (action === 'update_task') {
+        if (typeof payload['taskId'] !== 'string' || typeof payload['subject'] !== 'string') throw new Error('taskId and subject are required')
+        mutation = {
+          action, taskId: payload['taskId'], subject: payload['subject'], dependencies,
+          ...typeof payload['description'] === 'string' || payload['description'] === null
+            ? { description: payload['description'] as string | null } : {},
+          ...typeof payload['assignee'] === 'string' || payload['assignee'] === null
+            ? { assignee: payload['assignee'] as string | null } : {},
+        }
+      } else if (action === 'add_task') {
+        if (typeof payload['subject'] !== 'string') throw new Error('subject is required')
+        mutation = {
+          action, subject: payload['subject'], dependencies,
+          ...typeof payload['description'] === 'string' || payload['description'] === null
+            ? { description: payload['description'] as string | null } : {},
+          ...typeof payload['assignee'] === 'string' || payload['assignee'] === null
+            ? { assignee: payload['assignee'] as string | null } : {},
+        }
+      } else if (action === 'remove_task') {
+        if (typeof payload['taskId'] !== 'string') throw new Error('taskId is required')
+        mutation = { action, taskId: payload['taskId'] }
+      } else {
+        throw new Error(`unknown plan action "${action}"`)
+      }
+      const updated = await metasteerTeamsRuntime.updateStagedPlan(captain, teamId, mutation)
+      return { status: 200, body: { ok: true, phase: updated.phase, members: updated.members.length, tasks: updated.tasks.length } }
+    } catch (error: unknown) {
+      return { status: 409, body: { error: error instanceof Error ? error.message : 'plan operation failed' } }
+    }
+  }
+
   // Deterministic activation surfaces: the closed-namespace `/metasteer-teams`
   // host command (surfaces in the Web GUI slash menu via the Harness
   // ui-commands client) and the plain-text gesture boundary for surfaces
@@ -317,10 +422,16 @@ async function resolveRouteCaptain(
 
   const registerWebSurface = (): void => {
     if (webRegistered) return
-    const rawWebServer = (ctx.get(WEB_SERVER_KEYS[0]) ?? ctx.get(WEB_SERVER_KEYS[1])) as WebRouteHost | undefined
-    const workspaceRegistry = (ctx.get(WORKSPACE_KEYS[0]) ?? ctx.get(WORKSPACE_KEYS[1])) as WorkspaceRegistry | undefined
+    const anyCtx = ctx as unknown as Record<string, unknown>
+    const rawWebServer = ((ctx.get(WEB_SERVER_KEYS[0]) ?? ctx.get(WEB_SERVER_KEYS[1]))
+      ?? anyCtx.webServer ?? anyCtx.httpServer) as WebRouteHost | undefined
+    const workspaceRegistry = ((ctx.get(WORKSPACE_KEYS[0]) ?? ctx.get(WORKSPACE_KEYS[1]))
+      ?? anyCtx.workspaceRegistry ?? anyCtx.workspace) as WorkspaceRegistry | undefined
     if (rawWebServer === undefined || workspaceRegistry === undefined) return
-    const webServer = authenticatedWebRoutes(rawWebServer, () => ctx.get('connection') as BrowserRequestGate | undefined)
+    const webServer = authenticatedWebRoutes(rawWebServer, () => {
+      const gate = (ctx.get('connection') ?? anyCtx.connection) as BrowserRequestGate | undefined
+      return gate
+    })
     webRegistered = true
 
     // Activity panel data route: the browser floater polls this for team
@@ -585,6 +696,17 @@ async function resolveRouteCaptain(
     }), 'metasteer-teams: artwork route')
   }
 
+  try {
+    const hooks = ctx as unknown as Record<string, unknown>
+    hooks.__metasteerTeamsActivity =
+      (roots: readonly { workspace: string; stateRoot: string; workspacePath?: string }[]) =>
+        collectTeamsActivity(ctx, roots)
+    hooks.__metasteerTeamsArchivedActivity =
+      (roots: readonly { workspace: string; stateRoot: string; workspacePath?: string }[]) =>
+        collectArchivedTeamsActivity(ctx, roots)
+    hooks.__metasteerTeamsPlan = handleTeamsPlan
+    hooks.__metasteerTeamsHalt = handleTeamsHalt
+  } catch {}
   registerWebSurface()
   ctx.on('internal/service', (name) => {
     if (WEB_SERVER_KEYS.includes(name as (typeof WEB_SERVER_KEYS)[number])

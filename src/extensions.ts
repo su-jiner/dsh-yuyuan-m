@@ -1,3 +1,5 @@
+// 移动端扩展注册服务：清单校验、冲突检测和对宿主的安全调用边界。
+
 import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { lstat, mkdir, opendir, readFile, realpath } from 'node:fs/promises'

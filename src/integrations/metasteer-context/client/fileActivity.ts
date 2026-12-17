@@ -1,3 +1,5 @@
+// 文件操作记录的类型归一化与展示分类。
+
 import type { FileOpRecord, RequestRecord, SurfaceNode } from '../shared/types'
 import { opsOfCall, parseCallArgs } from '../shared/fileOps'
 import { leafNameOf } from '../shared/attachment'

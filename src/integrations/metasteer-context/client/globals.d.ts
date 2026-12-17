@@ -1,3 +1,5 @@
+// CSS Modules 与静态资源的全局类型声明。
+
 declare function require(id: string): unknown
 declare let module: { exports: Record<string, unknown> }
 declare let exports: Record<string, unknown>

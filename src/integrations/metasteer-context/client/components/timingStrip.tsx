@@ -1,3 +1,5 @@
+// 时间轴上的耗时条带，按百分比定位每一段。
+
 import { useMemo, useRef, useState, type ReactElement } from 'react'
 import type { TimingSpan } from '../../shared/types'
 import type { ViewKit } from '../viewkit'

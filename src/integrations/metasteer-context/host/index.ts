@@ -1,3 +1,5 @@
+// metasteer-context 宿主插件入口：注册各 API 路由和投影，并按版本通知客户端刷新。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { createContextActivityDefinition } from './activity.js'
 import { watchAttachmentChannel } from './attachment.js'
@@ -21,7 +23,28 @@ import { watchSettingsChannel } from './settings.js'
 import { watchTimelineRowSweep } from './sweep.js'
 import { createContextTimelineDefinition } from './timeline.js'
 import { detectHarnessVersion } from './version.js'
+import { type ConnectionHostFace, registerPostRoute } from './connection.js'
 import { meetsBaseline } from '../shared/version.js'
+
+const VERSION_ROUTE = '/api/metasteer-context/version'
+
+function watchVersionChannel(ctx: Context, current: string | undefined): void {
+  ctx.inject(['connection'], (c) => {
+    const handler = async (): Promise<Response> => Response.json(
+      {
+        ok: true,
+        value: {
+          ready: true,
+          failed: false,
+          checkedAt: Date.now(),
+          current: current ?? 'unknown',
+        },
+      },
+      { headers: { 'cache-control': 'no-store' } },
+    )
+    registerPostRoute(c, c.get('connection') as ConnectionHostFace | undefined, VERSION_ROUTE, handler, 'metasteer-context: version route')
+  })
+}
 
 export const name = 'metasteer-context'
 
@@ -39,6 +62,7 @@ export function apply(ctx: Context, config: Config): void {
   watchOverviewChannel(ctx)
   watchActivityRouteChannel(ctx)
   const harnessVersion = detectHarnessVersion(ctx)
+  watchVersionChannel(ctx, harnessVersion)
   if (harnessVersion !== undefined && !meetsBaseline(harnessVersion)) {
     ctx.sessionProjections.register(createFallbackTimelineDefinition(harnessVersion) as never)
     ctx.sessionProjections.register(createFallbackHeadersDefinition() as never)

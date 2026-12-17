@@ -1,3 +1,5 @@
+// 从工具参数 JSON Schema 推导展示类型和默认值。
+
 export interface ParamSchema {
   type?: unknown
   description?: unknown

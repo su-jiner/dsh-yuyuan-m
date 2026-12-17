@@ -1,3 +1,5 @@
+// 舰队成员名称与协作消息参与方的对应关系。
+
 import { LEAD_HUE, familyHue, type AgentNode } from './agentTree'
 import {
   NEUTRAL_HUE,

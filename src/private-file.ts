@@ -1,3 +1,5 @@
+// 私有文件权限收紧（Windows 用 ACL，类 Unix 用 chmod 0600）。
+
 import { chmod } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { performance } from 'node:perf_hooks'

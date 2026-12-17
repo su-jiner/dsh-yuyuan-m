@@ -1,3 +1,5 @@
+// 移动端浮层/导航的三语固定文案。这里不并入主词典，是因为布局脚本在注入早期就会用到。
+
 export type MobileLayoutLanguage = 'it' | 'en' | 'zh'
 
 export const MOBILE_LAYOUT_MESSAGES = Object.freeze({

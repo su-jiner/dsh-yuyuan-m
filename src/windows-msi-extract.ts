@@ -1,3 +1,5 @@
+// Windows MSI 内的 cpolar 组件只读提取（不执行安装序列）。
+
 import { copyFile, lstat, mkdir, readdir } from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
 import { performance } from 'node:perf_hooks'

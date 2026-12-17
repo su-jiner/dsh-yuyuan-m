@@ -1,3 +1,5 @@
+// 认证失败日志：按来源汇总并限制条数，避免被刷日志撑爆内存。
+
 import type { IncomingMessage } from 'node:http'
 import type { SessionAuthorization } from './access.js'
 import { HOST_CSRF_COOKIE, HOST_SESSION_COOKIE } from './browser-auth-cookies.js'

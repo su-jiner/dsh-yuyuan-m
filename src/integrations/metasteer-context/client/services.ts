@@ -1,3 +1,5 @@
+// 插件从宿主拿到的服务接口声明（locale、slots 等）。
+
 import type { Context } from '@deepseek-ai/cordis'
 import type { ComponentType } from 'react'
 import type { AttachmentRef } from '../shared/attachment'

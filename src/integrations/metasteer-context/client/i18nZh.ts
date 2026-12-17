@@ -1,3 +1,5 @@
+// 中文界面词典，DictKey 以它为准。
+
 export const DICT_ZH = {
   'tab.context': '上下文',
   'tab.fleet': '编队',

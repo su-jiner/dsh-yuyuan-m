@@ -1,3 +1,5 @@
+// 费用估算用的价格类型与货币换算。
+
 import type { SessionCostUsage } from '../shared/types'
 import { isDeepSeekProvider, modelsDevProviderOf } from '../shared/providers'
 import { asRecord, numOf, type LocaleService } from './services'

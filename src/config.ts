@@ -1,3 +1,5 @@
+// 插件配置 schema 与默认值解析，所有数值都做区间约束。
+
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'

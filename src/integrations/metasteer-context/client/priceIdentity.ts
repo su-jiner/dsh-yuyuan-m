@@ -1,3 +1,5 @@
+// 模型 id 归一化（大小写、组织前缀、裸模型名）以匹配价格表。
+
 const GATEWAY_PREFIXES = [
   'accounts/fireworks/models/',
   'accounts/fireworks/routers/',

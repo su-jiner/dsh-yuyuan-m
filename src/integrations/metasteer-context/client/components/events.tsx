@@ -1,3 +1,5 @@
+// 上下文事件的中文/英文标签文案与时间显示。
+
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from 'react'
 import type { ContextEventRecord } from '../../shared/types'
 import { IconBranch, IconPlus } from '../primitives'

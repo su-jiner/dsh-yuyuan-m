@@ -1,3 +1,5 @@
+// cloudflared 隧道控制器：启动/停止子进程并解析公网地址。
+
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
 import { createServer, type Server } from 'node:net'

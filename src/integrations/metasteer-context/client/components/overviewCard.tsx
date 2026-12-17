@@ -1,3 +1,5 @@
+// 概览页顶部摘要卡，聚合 token、步骤数和文件操作数。
+
 import type { ReactElement } from 'react'
 import { billedOf, createdDayOf, projectOf, relativeTime, turnsOf, type OverviewRow } from '../overview'
 import { partsOf } from '../categories'

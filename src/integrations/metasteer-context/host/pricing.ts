@@ -1,3 +1,5 @@
+// 工具定义的总 token 估算。
+
 import { estimateTextTokens } from '../shared/estimate.js'
 import { estimateImageTokens } from '../shared/imageTokens.js'
 

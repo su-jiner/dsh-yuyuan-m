@@ -1,3 +1,5 @@
+// 带一键清空的输入框，处理 Esc 只清自己不再冒泡关闭弹层。
+
 import { useRef, type KeyboardEvent, type ReactElement, type RefObject } from 'react'
 import { IconClose } from '../primitives'
 

@@ -1,3 +1,5 @@
+// cloudflared 组件的固定版本下载、校验与安装。
+
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import {

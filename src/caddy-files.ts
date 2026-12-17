@@ -1,3 +1,5 @@
+// Caddy 私有目录的父链校验与安全写入封装。
+
 import { assertManagedParents, ensureManagedDirectory, removeManagedTree, renameManagedPath, writeManagedPrivateFile } from './managed-files.js'
 
 /** Refuse link-shaped ancestors within Caddy's owned state root. */

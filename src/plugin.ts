@@ -1,3 +1,5 @@
+// Cordis 插件入口：装配网关、访问控制、局域网/远程/FRP/云隧道和客户端注入。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { assertManagedParents } from './managed-files.js'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm/message'
@@ -55,6 +57,7 @@ import {
   type MobileAccessRuntime,
 } from './control.js'
 import { MobileAccessGateway, ClientModuleConflictError } from './gateway.js'
+import { AccessController } from './access.js'
 import { ClientModulePreferenceStore } from './client-module-preferences.js'
 import { createMobileAccessService, MobileExtensionError, type MobileAccessService } from './extensions.js'
 import { installControlBridge } from './control-bridge.js'
@@ -173,13 +176,43 @@ interface BrowserAuthenticatedConnection {
  */
 export function upstreamAuthenticatedUrl(ctx: Context, upstreamOrigin: URL): string | undefined {
   const connection = (ctx as Context & { readonly connection?: BrowserAuthenticatedConnection }).connection
-  if (typeof connection?.authenticatedUrl !== 'function') return undefined
-  const authenticatedUrl = connection.authenticatedUrl(upstreamOrigin.origin)
-  try {
-    return new URL(authenticatedUrl).search === '' ? undefined : authenticatedUrl
-  } catch {
-    return undefined
+  if (typeof connection?.authenticatedUrl === 'function') {
+    try {
+      const authenticatedUrl = connection.authenticatedUrl(upstreamOrigin.origin)
+      if (new URL(authenticatedUrl).search !== '') return authenticatedUrl
+    } catch {
+      // Connection service is absent or does not expose a launch-token URL on this DSH build.
+    }
   }
+  // DSH Desktop (0.3.x) exposes the process-local launch token through the standard
+  // `webserver/entry-url` event instead of decorating `ctx.connection`. Collect the
+  // event entries exactly like dsh-web-app does; this is the only supported way for
+  // a plugin to receive the token-bearing local origin, and it must keep working for
+  // every upstream listener (main LAN gateway + P2P loopback gateway + FRP ingress).
+  try {
+    const entries: Array<{ url?: unknown }> = []
+    const webServer = ctx.webServer as unknown
+    const emit = (ctx as unknown as {
+      emit?: (thisArg: unknown, event: string, ...args: unknown[]) => void
+    }).emit
+    if (typeof emit === 'function') {
+      emit.call(ctx, webServer, 'webserver/entry-url', upstreamOrigin.origin, entries)
+    }
+    for (const entry of entries) {
+      if (typeof entry.url !== 'string') continue
+      try {
+        const candidate = new URL(entry.url)
+        if (candidate.origin === upstreamOrigin.origin && candidate.search !== '' && candidate.hash === '') {
+          return candidate.href
+        }
+      } catch {
+        continue
+      }
+    }
+  } catch {
+    // Never let diagnostics break plugin activation; caller fails closed and retries lazily.
+  }
+  return undefined
 }
 
 function installedDshVersion(): string {
@@ -520,7 +553,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const loaded = await loadSetup(config)
   const mobileAccess: MobileAccessService = createMobileAccessService(ctx)
   const template = loopbackTemplate(loaded, ctx.webServer.port)
-  const upstreamLoginUrl = upstreamAuthenticatedUrl(ctx, template.upstreamOrigin)
+  const upstreamLoginUrl = () => upstreamAuthenticatedUrl(ctx, template.upstreamOrigin)
   const instanceId = await stableInstanceId(loaded, template)
   const stateDirectory = dirname(template.stateFile)
   let connectPolicy = await readConnectPolicy(stateDirectory)
@@ -549,6 +582,23 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     new JsonDeviceStore(template.stateFile, template.maxDevices),
     new JsonDeviceStore(remoteDeviceFile, template.maxDevices),
   ], template.maxDevices)
+  // LAN/FRP/remote/P2P are separate TLS listeners but represent one Host. Share
+  // one AccessController so a phone session minted on one entry is accepted by
+  // every entry after LAN/Wi-Fi switching (P2P loopback included), while device
+  // revocation/logout still fans out to all attached gateways.
+  const sharedAccess = new AccessController(sharedDeviceStore, {
+    pairingInstanceId: instanceId,
+    ...(template.legacyInstanceId === undefined ? {} : { legacyInstanceId: template.legacyInstanceId }),
+    pairingTtlMs: template.pairingTtlMs,
+    deviceTtlMs: template.deviceTtlMs,
+    sessionTtlMs: template.sessionTtlMs,
+    maxDevices: template.maxDevices,
+    maxSessions: template.maxSessions,
+    rateLimitWindowMs: template.rateLimitWindowMs,
+    maxPairingAttempts: template.maxPairingAttempts,
+    maxRateLimitKeys: template.maxRateLimitKeys,
+  })
+  await sharedAccess.initialize()
   const configuredDshHome = process.env.DSH_HOME?.trim()
   const dshHome = configuredDshHome === undefined || configuredDshHome === ''
     ? dirname(stateDirectory)
@@ -571,7 +621,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   // identity; CA-backed entries keep their certificate fingerprint.
   const frpIdentity = await loadOrCreateInstallationId(join(stateDirectory, 'installation-id'))
   const p2pLocalOrigin = `http://127.0.0.1:${String(ctx.webServer.port)}`
-  const p2pUpstreamAuthUrl = upstreamAuthenticatedUrl(ctx, new URL(p2pLocalOrigin))
+  const p2pUpstreamAuthUrl = () => upstreamAuthenticatedUrl(ctx, new URL(p2pLocalOrigin))
   // 网关在账号管理器之后创建；这里用 getter，保证 P2P 帧到达时拿到当前真实监听端口。
   let p2pMobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
   const metasteerAccountServerUrls = (): readonly string[] => {
@@ -587,7 +637,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     localOrigin: p2pLocalOrigin,
     mobileGateway: () => p2pMobileGateway?.(),
     serverUrls: metasteerAccountServerUrls(),
-    ...(p2pUpstreamAuthUrl === undefined ? {} : { upstreamAuthenticatedUrl: p2pUpstreamAuthUrl }),
+    upstreamAuthenticatedUrl: p2pUpstreamAuthUrl,
   })
   try {
     await metasteerAccount.initialize()
@@ -724,6 +774,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       clientModulePreferences,
       entry => { logger.warn('p2p auth failure %s', JSON.stringify(entry)) },
       entry => { logger.warn('p2p http failure %s', JSON.stringify(entry)) },
+      sharedAccess,
     )
     await candidate.start()
     p2pGateway = candidate
@@ -772,6 +823,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       clientModulePreferences,
       entry => { logger.warn('auth failure %s', JSON.stringify(entry)) },
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
+      sharedAccess,
     )
     await candidate.start()
     lanGateway = candidate
@@ -855,6 +907,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         clientModulePreferences,
         entry => { logger.warn('auth failure %s', JSON.stringify(entry)) },
         entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
+        sharedAccess,
       )
       await candidate.start()
       return candidate
@@ -882,6 +935,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       clientModulePreferences,
       entry => { logger.warn('auth failure %s', JSON.stringify(entry)) },
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
+      sharedAccess,
     )
     try { await candidate.start() } catch (error) {
       await candidate.close()
@@ -896,6 +950,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       upstreamLoginUrl, webSocketPaths, blockedUpgradePaths, undefined, clientModulePreferences,
       entry => { logger.warn('auth failure %s', JSON.stringify(entry)) },
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
+      sharedAccess,
     )
     try { await candidate.start() } catch (error) {
       await candidate.close()
@@ -1846,6 +1901,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           },
           () => lanController.close(),
           () => metasteerAccount.close(),
+          () => sharedAccess.close(),
           () => mobileAccess.stopLocal(),
           unregisterBuiltin,
         ])
@@ -1872,6 +1928,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         },
         () => lanController.close(),
         () => metasteerAccount.close(),
+        () => sharedAccess.close(),
         () => mobileAccess.stopLocal(),
         unregisterBuiltin,
       ])

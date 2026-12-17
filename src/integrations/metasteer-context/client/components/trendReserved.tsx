@@ -1,3 +1,5 @@
+// 趋势图容器预留高度，避免加载完成时布局跳动。
+
 import type { ReactElement, ReactNode } from 'react'
 import type { Category } from '../../shared/types'
 import { CATS } from '../categories'

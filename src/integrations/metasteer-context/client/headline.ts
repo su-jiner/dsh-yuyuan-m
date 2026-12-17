@@ -1,3 +1,5 @@
+// 面板标题区的上下文占用率与主摘要计算。
+
 import type { ContextBreakdown, ContextPressure, ContextTimeline } from '../shared/types'
 import { anchoredParts, officialParts, type PartsPart } from './categories'
 import { reserveGeometry, type ContextReserve } from './reserve'

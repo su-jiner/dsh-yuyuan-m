@@ -1,3 +1,5 @@
+// 请求上下文面板聚焦某个 seq 的跨组件事件总线。
+
 import { useEffect, useState } from 'react'
 import { asRecord, type ClientCtx } from './services'
 import { SIDEBAR_CONTEXT_KIND } from './sidebar'

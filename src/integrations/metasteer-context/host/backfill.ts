@@ -1,3 +1,5 @@
+// 历史会话投影补算路由，用于升级后补齐旧会话统计。
+
 import { asRecord } from './record.js'
 import { performance } from 'node:perf_hooks'
 import type { Context } from '@deepseek-ai/cordis'

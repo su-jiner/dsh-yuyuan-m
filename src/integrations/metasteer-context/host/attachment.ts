@@ -1,3 +1,5 @@
+// 附件读取路由，限制图片类型和大小，只从会话存储取。
+
 import { copyFile, link, mkdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'

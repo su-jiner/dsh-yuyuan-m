@@ -1,3 +1,5 @@
+// Map 的 LRU 触摸与裁剪小工具。
+
 export function lruTouch<K, T>(map: Map<K, T>, key: K): void {
   const known = map.get(key)
   if (known === undefined) return

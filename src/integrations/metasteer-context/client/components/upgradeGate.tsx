@@ -1,3 +1,5 @@
+// 低版本 DSH 的功能降级提示，不满足基线版本时给出说明。
+
 import { useCallback, useState, type ReactElement } from 'react'
 import type { ViewKit } from '../viewkit'
 import { useEscapeClose } from './escapeClose'

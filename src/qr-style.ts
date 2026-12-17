@@ -1,3 +1,5 @@
+// 配对二维码的样式与 SVG 生成。
+
 import * as QRCode from 'qrcode'
 
 export type StyledQrStyle = 'plain' | 'anime' | 'manga'

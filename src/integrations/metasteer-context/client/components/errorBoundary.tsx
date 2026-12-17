@@ -1,3 +1,5 @@
+// 面板局部错误边界；单个卡片炸了不拖垮整页。
+
 import { Component, useRef, type ComponentType, type ReactNode } from 'react'
 import type { Translate } from '../i18n'
 import { useConversationSurface } from './useConversationSurface'

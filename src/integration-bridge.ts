@@ -1,3 +1,6 @@
+// 把内嵌的 metasteer-teams / metasteer-context 两个子插件挂到主 ctx 上；
+// 任一子插件加载失败只记日志，不影响网关本身启动。
+
 import type { Context } from '@deepseek-ai/cordis'
 
 interface IntegrationLogger {

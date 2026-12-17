@@ -1,3 +1,5 @@
+// 按设置把面板挂到侧栏或底部标签，并在设置变化时重新挂载。
+
 import type { ContextSettings } from './settings'
 import type { DefaultPlacement } from '../shared/types'
 

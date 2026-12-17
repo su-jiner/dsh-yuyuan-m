@@ -1,3 +1,5 @@
+// Caddy 反向代理控制器：校验配置、拉起进程并通过网关对外提供 HTTPS。
+
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { MobileAccessControlStore } from './control.js'
 import type { MobileAccessGateway } from './gateway.js'

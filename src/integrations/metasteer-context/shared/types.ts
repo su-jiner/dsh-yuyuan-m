@@ -1,3 +1,5 @@
+// 向 DSH 声明本插件新增的三个会话投影字段。
+
 import type { ActivityState } from '../host/activity.js'
 import type { HeadersState } from '../host/headers.js'
 import type { TimelineState } from '../host/foldState.js'

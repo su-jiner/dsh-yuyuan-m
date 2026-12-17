@@ -1,3 +1,5 @@
+// 工具调用参数的一行摘要，列表里优先展示命令/路径而不是整段 JSON。
+
 import type { ConversationNodeLike } from './services'
 import { parseCallArgs } from '../shared/fileOps'
 

@@ -1,3 +1,5 @@
+// 客户端启用哪些扩展模块的偏好存储。
+
 import { randomBytes } from 'node:crypto'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'

@@ -1,3 +1,5 @@
+// 附件区块：图片缩略图、文件大小与下载入口。
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { attachmentExtension } from '../../shared/attachment'
 import type { AttachmentRef } from '../../shared/attachment'

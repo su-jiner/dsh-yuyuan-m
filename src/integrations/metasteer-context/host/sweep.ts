@@ -1,3 +1,5 @@
+// 旧版投影行迁移/清理：识别版本号并重写兼容格式。
+
 import type { Context } from '@deepseek-ai/cordis'
 import { deriveHeadState } from './foldState.js'
 import { asRecord } from './record.js'

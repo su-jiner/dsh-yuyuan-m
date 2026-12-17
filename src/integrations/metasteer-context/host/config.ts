@@ -1,3 +1,5 @@
+// 投影数据保留上限的默认配置。
+
 import z from '@deepseek-ai/schemastery'
 import type { PluginSettings } from '../shared/types.js'
 
