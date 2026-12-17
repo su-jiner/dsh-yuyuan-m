@@ -2071,6 +2071,47 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
   let lanSetupLoaded = false
   let remoteRunning = false
   let remoteReady = false
+  // 设备连接总览需要同时知道“远程访问提供方”和“账号 P2P”两条远程路径：
+  // 只登录账号 P2P 也必须显示为远程就绪，而不能退回“未运行”。
+  let accountP2PReady = false
+  let providerRemoteReady = false
+  let providerRemoteRunning = false
+  let providerRemoteState = 'off'
+  let providerRemoteMeta = ''
+  let providerRemoteOrigin = ''
+  let providerRemoteStatusText = ''
+  const p2pReadyFrom = (value: unknown): boolean => {
+    if (value === null || typeof value !== 'object') return false
+    const record = value as Record<string, unknown>
+    return record.available === true || record.ready === true
+  }
+  function paintOverviewRemote(): void {
+    const providerPending = !providerRemoteReady && providerRemoteRunning
+      && (providerRemoteState === 'starting' || providerRemoteState === 'connecting' || providerRemoteState === 'needs-login')
+    const providerAttention = providerRemoteState === 'error' || providerRemoteState === 'unavailable'
+    if (providerRemoteReady) {
+      overviewRemoteValue.textContent = t('overviewReady')
+      overviewRemoteMeta.textContent = providerRemoteMeta
+      overviewRemoteMeta.title = providerRemoteOrigin !== '' ? providerRemoteOrigin : providerRemoteStatusText
+      overviewRemote.classList.add('is-on')
+      overviewRemote.classList.remove('is-pending', 'is-attention')
+    } else if (accountP2PReady) {
+      overviewRemoteValue.textContent = t('overviewReady')
+      overviewRemoteMeta.textContent = t('overviewP2PMeta')
+      overviewRemoteMeta.title = t('remoteP2PReadyNote')
+      overviewRemote.classList.add('is-on')
+      overviewRemote.classList.remove('is-pending', 'is-attention')
+    } else {
+      overviewRemoteValue.textContent = providerPending
+        ? t('overviewConnecting')
+        : providerAttention ? t('overviewAttention') : t('overviewNotRunning')
+      overviewRemoteMeta.textContent = providerRemoteMeta
+      overviewRemoteMeta.title = providerRemoteOrigin !== '' ? providerRemoteOrigin : providerRemoteStatusText
+      overviewRemote.classList.remove('is-on')
+      overviewRemote.classList.toggle('is-pending', providerPending)
+      overviewRemote.classList.toggle('is-attention', providerAttention)
+    }
+  }
   let remoteProvider: MobileRemoteProvider = 'tailscale'
   let remoteLoginUrl = ''
   let remoteSetupUrl = ''
@@ -3057,23 +3098,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         : state === 'error' || state === 'unavailable'
           ? t('remoteStateAttention')
           : t('remoteStateOff')
-    overviewRemoteValue.textContent = remoteReady
-      ? t('overviewReady')
-      : remoteRunning && (state === 'starting' || state === 'connecting' || state === 'needs-login')
-        ? t('overviewConnecting')
-        : state === 'error' || state === 'unavailable'
-          ? t('overviewAttention')
-          : t('overviewNotRunning')
-    overviewRemoteMeta.textContent = providerSetupName.textContent ?? ''
-    overviewRemoteMeta.title = remoteOrigin !== '' ? remoteOrigin : remoteStatus.textContent ?? ''
-    overviewRemote.classList.toggle('is-on', remoteReady)
-    overviewRemote.classList.toggle('is-pending', !remoteReady && remoteRunning && (state === 'starting' || state === 'connecting' || state === 'needs-login'))
-    overviewRemote.classList.toggle('is-attention', state === 'error' || state === 'unavailable')
+    providerRemoteReady = remoteReady
+    providerRemoteRunning = remoteRunning
+    providerRemoteState = state
+    providerRemoteMeta = providerSetupName.textContent ?? ''
+    providerRemoteOrigin = remoteOrigin
+    paintOverviewRemote()
     remoteAccess.hidden = !remoteReady || remoteOrigin === ''
     remoteAccessLink.href = remoteOrigin
     remoteAccessLink.textContent = remoteOrigin
     remoteAccessLink.title = remoteOrigin
-    remoteStatus.classList.toggle('is-running', remoteReady)
+    remoteStatus.classList.toggle('is-running', remoteReady || accountP2PReady)
+    if (!remoteReady && accountP2PReady) remoteStatus.textContent = t('remoteP2PReadyNote')
     const labels: Record<string, string> = {
       off: t('remoteOff'),
       unavailable: cpolar ? t('remoteUnavailableCpolar')
@@ -3103,6 +3139,8 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       remoteStatus.textContent = remoteFailureText
       remoteFailureText = undefined
     }
+    providerRemoteStatusText = remoteStatus.textContent ?? ''
+    paintOverviewRemote()
     remoteGuide.hidden = !needsFunnelSetup
     remoteSetup.disabled = remoteSetupUrl === '' || remoteReconnectBusy
     remoteSetupRetry.disabled = remoteReconnectBusy
@@ -4466,6 +4504,11 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const status: 'disconnected' | 'pending' | 'connected' | 'expired' = rawStatus === 'pending' || rawStatus === 'connected' || rawStatus === 'expired' ? rawStatus : 'disconnected'
     accountViewStatus = status
     accountPending = status === 'pending'
+    const nextAccountP2PReady = status === 'connected' && p2pReadyFrom(data.p2p)
+    if (nextAccountP2PReady !== accountP2PReady) {
+      accountP2PReady = nextAccountP2PReady
+      paintOverviewRemote()
+    }
     const viewServer = typeof data.server === 'object' && data.server !== null ? data.server as { phoneReachable?: boolean } : undefined
     const transient = data.warning === 'network_transient'
     // 掉线时探测失败会留下红色状态条；服务恢复后的第一次成功轮询要把它刷新回来。
@@ -4521,7 +4564,10 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       overviewAccount.classList.add('is-on')
       overviewAccount.classList.remove('is-attention', 'is-pending')
       overviewAccountValue.textContent = t('overviewConnected')
-      overviewAccountMeta.textContent = email !== '' ? email : displayName
+      const accountIdentity = email !== '' ? email : displayName
+      overviewAccountMeta.textContent = accountP2PReady
+        ? `${accountIdentity} · ${t('overviewAccountP2POnline')}`
+        : accountIdentity
       overviewAccountMeta.title = overviewAccountMeta.textContent
       return
     }

@@ -19,4 +19,4 @@
 3. 在客户端选择 **局域网访问**，扫描电脑与二维码完成配对；远程访问需先在 **移动访问 → 远程** 配置通道。
 4. 配对后电脑端会显示真实设备型号与首次配对时间。
 
-插件发布包可从 [GitX 国内镜像](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1) 或 [GitHub](https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1) 下载。
+插件发布包可从 [GitX 国内镜像](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1) 或 [GitHub](https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1) 下载。

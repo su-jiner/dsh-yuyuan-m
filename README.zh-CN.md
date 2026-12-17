@@ -19,9 +19,9 @@
 <p align="center">
   <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/badge/version-0.0.1-2563EB" alt="当前版本 0.0.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0F172A" alt="AGPL-3.0-only"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="支持 macOS、Windows、Linux 与 arm64"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="https://img.shields.io/badge/mobile-iPhone%20%7C%20iPad%20%7C%20Apple%20Watch%20%7C%20Duo-2563EB" alt="支持 iPhone、iPad、Apple Watch 与 iPhone Duo"></a>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-22C55E" alt="DeepSeek Harness 插件"></a>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%C2%B7%20arm64-111827" alt="支持 macOS、Windows、Linux 与 arm64"></a>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/badge/mobile-iPhone%20%7C%20iPad%20%7C%20Apple%20Watch%20%7C%20Duo-2563EB" alt="支持 iPhone、iPad、Apple Watch 与 iPhone Duo"></a>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-22C55E" alt="DeepSeek Harness 插件"></a>
 </p>
 
 <p align="center">
@@ -40,8 +40,8 @@
 > **当前版本：0.0.1。** 插件在 DSH 侧栏与面板中显示“驭元”，包名与命令行为 `dsh-yuyuan-m`。账号服务端点以二进制包形式内置，客户端界面不显示服务端地址。配对数据与 TLS 证书保存在 `$DSH_HOME/yuyuan-host/`，升级无需重新配对。仓库以 **AGPL-3.0-only** 开源。
 
 <p align="center">
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="assets/brand/yuyuan-chibi-logo.svg" alt="驭元 Q 版二创图标" width="84" height="84"></a><br>
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><strong>下载 0.0.1 发布包</strong></a><br>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><img src="assets/brand/yuyuan-chibi-logo.svg" alt="驭元 Q 版二创图标" width="84" height="84"></a><br>
+  <a href="https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1"><strong>下载 0.0.1 发布包</strong></a><br>
   <sub>macOS / Windows / Linux · GitX 国内下载与 SHA256 校验</sub>
 </p>
 
@@ -61,18 +61,18 @@
 
 | 下载源 | Release 页面 | 说明 |
 | --- | --- | --- |
-| GitX（国内推荐） | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | 国内下载仓库，同时作为 Host 插件发布库，中文优先 |
+| GitX（国内推荐） | <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1> | Host 插件公开仓库（中文优先），Release 提供国内下载 |
 | GitHub（全球） | <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1> | 英文优先源码仓库与发布说明 |
 
 ### 发布包
 
 | 文件 | GitX 国内下载 | GitHub 下载 |
 | --- | --- | --- |
-| macOS 安装包 | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-macos.tar.gz) | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz) |
-| Linux 安装包 | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-linux.tar.gz) | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-linux.tar.gz) |
-| Windows 安装包 | [dsh-yuyuan-m-0.0.1-windows.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-windows.zip) | [dsh-yuyuan-m-0.0.1-windows.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-windows.zip) |
-| 通用安装包 | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) |
-| 校验文件 | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) |
+| macOS 安装包 | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-macos.tar.gz) | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz) |
+| Linux 安装包 | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-linux.tar.gz) | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-linux.tar.gz) |
+| Windows 安装包 | [dsh-yuyuan-m-0.0.1-windows.zip](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-windows.zip) | [dsh-yuyuan-m-0.0.1-windows.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-windows.zip) |
+| 通用安装包 | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) |
+| 校验文件 | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) |
 
 每个压缩包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md`、驭元 Q 版二创 `logo.png` 与插件包本体。
 

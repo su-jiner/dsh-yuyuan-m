@@ -6,7 +6,7 @@
 
 ## 下载
 
-- GitX 发布与下载库（国内推荐，中文优先）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
+- GitX Host 插件仓库发布页（国内推荐，中文优先）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1>
 - GitX Host 插件库：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 - GitHub Release（全球，英文优先）：<https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
 - GitHub 源码仓库：<https://github.com/su-jiner/dsh-yuyuan-m>

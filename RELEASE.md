@@ -6,7 +6,7 @@
 
 ## Download
 
-- GitX release and download repository (China-first): <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
+- GitX Host plugin release (China-first): <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1>
 - GitX host plugin repository: <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 - GitHub Release (global, English-first): <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
 - GitHub source repository: <https://github.com/su-jiner/dsh-yuyuan-m>

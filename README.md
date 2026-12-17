@@ -49,8 +49,8 @@
 
 - **One workspace everywhere** — continue the same sessions, workspaces, messages, and tools from desktop or mobile.
 - **Paired, authenticated access** — dedicated HTTPS with device pairing; the iOS app pins a private LAN CA, public remote endpoints use system-trusted certificates, and self-signed FRP endpoints require pinning the remote CA during pairing.
-- **One pairing, multiple paths** — LAN, FRP remote, and account P2P share one device pairing. Prefer direct LAN on the same Wi‑Fi and fall back to a ready remote entry when you leave. When the host reports a verified FRP entry while you are on LAN, the client asks whether to keep remote access too; confirming stores both remote and LAN entries without overwriting either.
-- **Built-in account service and P2P** — the account endpoint is packed as a binary blob with integrity checks and is never shown in the UI. After account login the client uses the built-in service automatically, and P2P carries full session, approval, and event traffic to reduce relay usage.
+- **One pairing, multiple paths** — LAN, FRP remote, and account P2P share one device pairing. Prefer direct LAN on the same Wi‑Fi and fall back to a ready remote path when you leave; a logged-in account with an online host is itself a usable remote path even when no FRP remote entry is configured. When the host reports FRP or account P2P readiness while you are on LAN, the client asks whether to keep remote access too; confirming stores both remote and LAN entries without overwriting either.
+- **Built-in account service and P2P** — the account endpoint is packed as a binary blob with integrity checks and is never shown in the UI. After account login the client uses the built-in service automatically, and the account P2P channel carries gateway API, RPC, and event-mux traffic to reduce relay usage; the device connection panel shows the real active channel (LAN / remote entry / account P2P) instead of a stale origin address.
 - **Device management** — the desktop panel lists real device names, models, and first-seen times; client apps keep every paired computer in one list.
 - **Customization without touching DSH source** — run `/yym <request>` in a DSH conversation to customize the mobile interface or add host capabilities under `$DSH_HOME/yuyuan-host/`.
 - **Watch-ready clients** — the mobile client family covers Apple Watch, HarmonyOS watches (legacy and HarmonyOS NEXT), and Wear OS / ColorOS / BlueOS / Vela watch adaptations, with account avatar, theme, conversation details, approval prompts, and voice input where the platform supports them.
@@ -62,17 +62,17 @@ Both GitHub and GitX publish `v0.0.1` with identical version notes, assets, and 
 | Source | Release page | Notes |
 | --- | --- | --- |
 | GitHub (global) | <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1> | English-first repository and release notes |
-| GitX (China) | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | China-first release repository that also serves as the Host plugin distribution repo |
+| GitX (China) | <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1> | China-first release repository that also serves as the Host plugin distribution repo |
 
 ### Release assets
 
 | Asset | GitHub | GitX (China mirror) |
 | --- | --- | --- |
-| macOS package | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz) | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-macos.tar.gz) |
-| Linux package | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-linux.tar.gz) | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-linux.tar.gz) |
-| Windows package | [dsh-yuyuan-m-0.0.1-windows.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-windows.zip) | [dsh-yuyuan-m-0.0.1-windows.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-windows.zip) |
-| Universal package | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) |
-| Checksums | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) |
+| macOS package | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz) | [dsh-yuyuan-m-0.0.1-macos.tar.gz](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-macos.tar.gz) |
+| Linux package | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-linux.tar.gz) | [dsh-yuyuan-m-0.0.1-linux.tar.gz](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-linux.tar.gz) |
+| Windows package | [dsh-yuyuan-m-0.0.1-windows.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-windows.zip) | [dsh-yuyuan-m-0.0.1-windows.zip](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-windows.zip) |
+| Universal package | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) |
+| Checksums | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) |
 
 Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, the Yuyuan chibi mascot `logo.png`, and the plugin package itself.
 
@@ -124,9 +124,9 @@ LAN and remote access are merged into one pairing record. The host keeps a singl
 ### One pairing, path switching
 
 1. The first pairing — over LAN, FRP remote, or account login — creates the same device record. Changing IP, port, or entry later never requires re-pairing.
-2. Prefer LAN on the same Wi‑Fi. When you leave, try FRP or account P2P automatically; if remote fails, return to LAN without overwriting either credential.
-3. If the client is connected over LAN and sees a verified FRP entry from the host, it asks whether to add outside access. Confirming keeps both the remote and LAN origins and applies “LAN first, remote fallback”. Starting from a remote pairing also keeps the LAN entry.
-4. After account login, remote traffic continues over the P2P data plane for full HTTP / WebSocket sessions. The account-service origin is resolved from the built-in binary package and is never shown in the client UI.
+2. Prefer LAN on the same Wi‑Fi. When you leave, try the remote entry and account P2P automatically, falling back between them without showing an error to the user; if remote fails, return to LAN without overwriting either credential.
+3. If the client is connected over LAN and sees a verified FRP entry or ready account P2P from the host, it asks whether to add outside access. Confirming keeps both the remote and LAN origins and applies “LAN first, remote fallback”. Starting from a remote pairing also keeps the LAN entry.
+4. After account login or remote-access consent, gateway API, RPC, `/api/remote.mux` event traffic and native auth renewal can all be carried over the P2P data plane, switching automatically between LAN, FRP and account P2P (including returning to LAN when it becomes reachable again). The iOS client has no embedded browser: its console is fully native, so P2P covers every request. `remote/status` also returns `hostInstanceId` so a session paired through FRP maps back to the same account P2P host. Account P2P is shown as “账号 P2P · 无固定地址” because it has no fixed endpoint, while LAN and FRP entries show their addresses.
 
 ### LAN access
 

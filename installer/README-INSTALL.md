@@ -8,7 +8,7 @@
 
 ## 下载入口
 
-- GitX 国内下载：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
+- GitX 国内下载：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1>
 - GitHub 全球下载：<https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
 
 | 文件 | 平台 |

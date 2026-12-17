@@ -667,6 +667,9 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     const account = await metasteerAccount.status().catch(() => undefined)
     const frp = remoteControllers.frp.status()
     return {
+      // 账号 P2P Host 在服务端登记的就是这个局域网实例 ID；手机经 FRP 连接时
+      // 需要它把当前入口实例映射回同一台 Host，才能在无局域网时自动改走 P2P。
+      hostInstanceId: instanceId,
       // 手机端可读的连接偏好；缺字段的旧 App 会继续使用本地默认值。
       connect: { preferLan: connectPolicy.preferLan, autoReconnect: connectPolicy.autoReconnect },
       ...(frp === undefined ? {} : {

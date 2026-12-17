@@ -56,7 +56,7 @@ These conventions draw on GB/T 8567-2006 (software documentation), GB/T 25000.51
 
 Version numbers, tags, and release archives must match. See [RELEASE.md](RELEASE.md) for the release flow and [installer/README-INSTALL.md](installer/README-INSTALL.md) for installer details.
 
-Public download mirror: <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>
+Public download mirror: <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 
 ## License
 

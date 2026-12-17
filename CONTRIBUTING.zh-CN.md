@@ -68,7 +68,7 @@ Style Guide 和 Node.js/OWASP 的安全实践。落地时按下面的顺序取�
 
 版本号、tag 与发布包必须一致。发布流程见 [RELEASE.zh-CN.md](RELEASE.zh-CN.md)；安装脚本说明见 [installer/README-INSTALL.md](installer/README-INSTALL.md)。
 
-公开下载库：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads>
+公开仓库：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 
 ## 许可
 

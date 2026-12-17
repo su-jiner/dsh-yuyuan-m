@@ -34,6 +34,8 @@ const CONTROL_BRIDGE_FEATURES = [
 
 /** What the host can truthfully say about its current remote entry. */
 export interface ControlBridgeRemoteStatus {
+  /** Canonical LAN instance id of this Host (used by clients to match account P2P hosts). */
+  readonly hostInstanceId?: string
   readonly frp?: {
     readonly enabled: boolean
     readonly state: string
@@ -1446,8 +1448,16 @@ export function installControlBridge(
           const frpEnabled = frp !== undefined && frp.enabled === true
           const frpState = frp === undefined ? 'off' : String(frp.state ?? 'off')
           const frpReady = frpEnabled && frpState === 'ready'
-          const p2pSupported = p2p !== undefined && p2p !== null
-          const p2pAvailable = p2pSupported && typeof p2p === 'object' && (p2p as Record<string, unknown>).available === true
+          const p2pRecord = p2p !== undefined && p2p !== null && typeof p2p === 'object'
+            ? p2p as Record<string, unknown>
+            : undefined
+          const p2pSupported = p2pRecord !== undefined
+          // 服务端同时返回 ready/available/enabled：旧版本只给 enabled+ready，
+          // 新版本补 available。这里兼容三者，任一明确就绪即视为账号 P2P 可用。
+          const p2pAvailable = p2pRecord !== undefined && (
+            p2pRecord.available === true
+            || p2pRecord.ready === true
+          )
           const remoteReady = frpReady || p2pAvailable
           const remotePath = frpReady ? 'frp' : p2pAvailable ? 'p2p' : null
           // Why the channel is usable or not, in a vocabulary the app can render
@@ -1456,7 +1466,7 @@ export function installControlBridge(
           const reason = remoteReady
             ? remotePath === 'frp' ? 'frp-ready' : 'p2p-ready'
             : !frpEnabled
-              ? 'frp-off'
+              ? (p2pSupported ? 'p2p-not-available' : 'frp-off')
               : frpState === 'starting' || frpState === 'connecting'
                 ? 'frp-starting'
                 : frpState === 'error'
@@ -1470,6 +1480,9 @@ export function installControlBridge(
             ok: true,
             remoteReady,
             remotePath,
+            ...(typeof status?.hostInstanceId === 'string' && status.hostInstanceId.length > 0
+              ? { hostInstanceId: status.hostInstanceId }
+              : {}),
             reason,
             connect: {
               preferLan: status?.connect?.preferLan !== false,
@@ -1484,7 +1497,15 @@ export function installControlBridge(
                   ...(frp.verified === undefined ? {} : { verified: frp.verified }),
                   ...(frp.errorCode === undefined ? {} : { errorCode: frp.errorCode }),
                 },
-            p2p: { supported: p2pSupported, available: p2pAvailable },
+            p2p: {
+              supported: p2pSupported,
+              available: p2pAvailable,
+              ...(p2pRecord === undefined ? {} : {
+                ...(typeof p2pRecord.enabled === 'boolean' ? { enabled: p2pRecord.enabled } : {}),
+                ...(typeof p2pRecord.ready === 'boolean' ? { ready: p2pRecord.ready } : {}),
+                ...(typeof p2pRecord.status === 'string' ? { status: p2pRecord.status } : {}),
+              }),
+            },
             lan: status?.lan === undefined
               ? { enabled: false }
               : {

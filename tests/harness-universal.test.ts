@@ -49,6 +49,12 @@ describe('Harness universal control bridge', () => {
           list: () => [{
             id: 'demo#list', service: 'demo', namespace: 'demo', method: 'list',
             invocation: { kind: 'direct' }, parameters: [{ name: 'limit', wire: 'limit', source: 'json', codec: {} }],
+          }, {
+            id: 'agentTeams#setEnabled', service: 'agentTeams', namespace: 'agentTeams', method: 'setEnabled',
+            invocation: { kind: 'direct' }, parameters: [
+              { name: 'agentId', wire: 'agentId', source: 'json', codec: {} },
+              { name: 'enabled', wire: 'enabled', source: 'json', codec: {} },
+            ],
           }],
         },
       },
@@ -91,7 +97,7 @@ describe('Harness universal control bridge', () => {
     const catalog = JSON.parse((await route('GET', 'harness/catalog')(makeRequest('GET', 'harness/catalog'))).body)
     expect(catalog.ok).toBe(true)
     expect(catalog.runtime).toEqual({ version: '0.3.0-rc.2' })
-    expect(catalog.counts.rpcEndpoints).toBe(1)
+    expect(catalog.counts.rpcEndpoints).toBe(2)
     expect(catalog.counts.tools).toBe(1)
 
     const rpc = JSON.parse((await route('GET', 'harness/rpc')(makeRequest('GET', 'harness/rpc', undefined, 'namespace=demo'))).body)
@@ -103,6 +109,16 @@ describe('Harness universal control bridge', () => {
     expect(invoke.ok).toBe(true)
     expect(invoke.result).toEqual({ items: [{ id: 's1' }] })
     expect(invoked[0]).toMatchObject({ namespace: 'demo', method: 'list', args: { limit: 5 } })
+
+    // Harness 0.3 built-in Agent Teams: the universal bridge forwards the new
+    // `agentTeams/setEnabled` RPC with object args and no wrapper field.
+    const teamInvoke = JSON.parse((await route('POST', 'harness/rpc/invoke')(makeRequest('POST', 'harness/rpc/invoke', {
+      endpoint: 'agentTeams/setEnabled', args: { agentId: 'session-1', enabled: true },
+    }))).body)
+    expect(teamInvoke.ok).toBe(true)
+    expect(invoked[1]).toMatchObject({
+      namespace: 'agentTeams', method: 'setEnabled', args: { agentId: 'session-1', enabled: true },
+    })
 
     const run = JSON.parse((await route('POST', 'harness/tools/execute')(makeRequest('POST', 'harness/tools/execute', {
       name: 'demo_tool', args: { x: 1 }, callId: 'c1',

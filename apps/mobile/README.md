@@ -19,4 +19,4 @@ This directory contains only release metadata for mobile clients. Mobile source 
 3. In the client choose **LAN access** and scan the computer and QR code. For remote access, configure a channel under **Mobile access → Remote** first.
 4. Paired devices report their real model and first-seen time in the desktop panel.
 
-The plugin release packages are available on [GitHub](https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1) and the [GitX China mirror](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1).
+The plugin release packages are available on [GitHub](https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1) and the [GitX China mirror](https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/releases/v0.0.1).
