@@ -33,6 +33,7 @@
     "assets/**/*.png",
     "assets/**/*.svg",
     "assets/server/*.enc",
+    "assets/server/*.bin",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"

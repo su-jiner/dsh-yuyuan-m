@@ -22,6 +22,7 @@ write_manifest() {
 {
   "name": "$NAME",
   "displayName": "dsh-yuyuan-m",
+  "logo": "logo.png",
   "version": "$VERSION",
   "platform": "$platform",
   "package": "$NAME-$VERSION.tgz",
@@ -50,7 +51,7 @@ PY
 
 stage_common() {
   cp "$TGZ" "$STAGE/"
-  cp installer/install.sh installer/install.ps1 installer/install.cmd installer/README-INSTALL.md "$STAGE/"
+  cp installer/install.sh installer/install.ps1 installer/install.cmd installer/README-INSTALL.md installer/logo.png "$STAGE/"
   chmod +x "$STAGE/install.sh"
 }
 

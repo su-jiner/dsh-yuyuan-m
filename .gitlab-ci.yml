@@ -1,4 +1,4 @@
-# GitX CI · Metasteer Host Plugin（中文优先内部镜像）
+# GitX CI · Metasteer Host Plugin（中文优先公开仓库）
 # 由共享 GitX runner 执行；门禁与 GitHub Actions 保持一致。
 
 stages:

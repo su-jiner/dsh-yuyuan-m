@@ -2,31 +2,35 @@
 
 [简体中文](RELEASE.zh-CN.md) · English
 
-`dsh-yuyuan-m` (Metasteer Host) is published as an npm package plus platform release archives. **Current version: 0.0.1.** Release `v0.0.1` is the only published release; older releases were removed while their Git tags remain.
+`dsh-yuyuan-m` (Metasteer Host) is published as an npm package plus platform installer archives. **Current version: 0.0.1.** GitHub and GitX keep the same `v0.0.1` release content and checksums.
 
 ## Download
 
+- GitX release and download repository (China-first): <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
+- GitX host plugin repository: <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 - GitHub Release (global, English-first): <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
-- GitX Release (China mirror): <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
-- GitX host repository: <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 - GitHub source repository: <https://github.com/su-jiner/dsh-yuyuan-m>
 
 The repository is public under **AGPL-3.0-only**.
 
+<p align="center">
+  <img src="assets/brand/yuyuan-chibi-logo.svg" alt="Yuyuan chibi mascot logo" width="84" height="84">
+</p>
+
 | File | Purpose |
 | --- | --- |
-| `dsh-yuyuan-m-0.0.1-macos.tar.gz` | macOS installer archive (scripts and `.tgz`) |
+| `dsh-yuyuan-m-0.0.1-macos.tar.gz` | macOS installer archive (scripts, `logo.png`, and `.tgz`) |
 | `dsh-yuyuan-m-0.0.1-linux.tar.gz` | Linux installer archive |
 | `dsh-yuyuan-m-0.0.1-windows.zip` | Windows installer archive (run `install.cmd`) |
 | `dsh-yuyuan-m-0.0.1-universal.zip` | Universal archive with scripts for all three platforms |
 | `SHA256SUMS-0.0.1.txt` | SHA-256 checksums for all release assets |
 
-Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, and the plugin package.
+Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, the Yuyuan chibi mascot `logo.png`, and the plugin package.
 
 ## One-step install
 
 ```sh
-# macOS / Linux — replace the URL with the GitX mirror link for faster access in China
+# macOS / Linux — replace the URL with the GitX link for faster access in China
 curl -fL -O https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz
 tar -xzf dsh-yuyuan-m-0.0.1-macos.tar.gz
 cd dsh-yuyuan-m-0.0.1-macos && ./install.sh
@@ -48,10 +52,12 @@ dsh --profile web
 
 Settings, certificates, paired devices, and customization files live in `$DSH_HOME/yuyuan-host/`.
 
-## What's new in 0.0.1
+## Highlights in 0.0.1
 
-- Published under the corrected version sequence starting at `0.0.1`.
-- `/yym <request>` replaces the old slash command and targets `$DSH_HOME/yuyuan-host/`.
-- Release archives and SHA-256 checksums for macOS, Linux, Windows, and universal installs.
-- Coexistence with official DSH components: `cordis.patch.yml` appends only `dsh-yuyuan-m` and leaves official directory pickers enabled on macOS, Windows, and Linux.
-- Documentation synchronized for GitHub and GitX with both global and China download links.
+- Unified pairing model: LAN, FRP remote, and account P2P share one device identity and access controller. LAN is preferred, fallback to a ready remote entry is automatic, and switching never overwrites credentials.
+- Outside-access consent: when the client is on LAN and the host reports a verified FRP entry, it asks before adding remote access. Confirming keeps both remote and LAN origins; pairing from remote also keeps the LAN origin.
+- Account-service endpoints ship as a binary blob with numeric key shares and are never shown in the UI. After login the client uses the built-in address automatically.
+- Account login keeps full HTTP / WebSocket sessions on the P2P data plane to reduce relay traffic.
+- `/yym <request>` customization and the unified `$DSH_HOME/yuyuan-host/` state directory.
+- `cordis.patch.yml` only appends the plugin entry; official directory pickers stay enabled on macOS, Windows, and Linux.
+- macOS, Linux, Windows, and universal installer archives plus `SHA256SUMS-0.0.1.txt` are published on both GitHub and GitX.

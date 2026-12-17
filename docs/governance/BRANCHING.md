@@ -5,7 +5,7 @@
 This document is the default workflow for the `dsh-yuyuan-m` Host plugin repository. Both remotes share the same code, pairs of bilingual docs, and release artifacts:
 
 - GitHub (public, English-first): <https://github.com/su-jiner/dsh-yuyuan-m>
-- GitX (internal mirror, Chinese-first): <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
+- GitX (public repository, Chinese-first): <https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 
 ## 1. Long-lived branches
 
@@ -26,8 +26,8 @@ Create a branch from the latest `main` and open the PR/MR back to `main` as soon
 | `device/<platform>` | Platform or wearable adaptation | `device/harmonyos-watch-api10` |
 | `docs/<scope>` | Documentation and repository governance | `docs/bilingual-repo-standard` |
 | `chore/<scope>` | Dependencies, build scripts, tooling | `chore/dependabot-groups` |
-| `release/vX.Y.Z` | Version bump and release preparation | `release/v0.4.5` |
-| `hotfix/vX.Y.Z` | Urgent production fix on top of a release tag | `hotfix/v0.4.5` |
+| `release/vX.Y.Z` | Version bump and release preparation | `release/v0.1.0` |
+| `hotfix/vX.Y.Z` | Urgent production fix on top of a release tag | `hotfix/v0.1.0` |
 
 Rules for branch names:
 

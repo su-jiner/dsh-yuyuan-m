@@ -2472,7 +2472,6 @@ interface MetasteerAccountConnection {
 }
 interface MetasteerAccountView {
   readonly status: 'disconnected' | 'pending' | 'connected' | 'expired';
-  readonly serverUrl?: string;
   readonly user?: MetasteerAccountUser;
   readonly host?: MetasteerAccountHost;
   readonly hostOnline: boolean;
@@ -2484,9 +2483,8 @@ interface MetasteerAccountView {
   readonly qrPayload?: string;
   readonly expiresAt?: number;
   readonly remainingMs?: number;
-  /** Active account-server endpoint and whether a phone can actually open the QR origin. */
+  /** Built-in account service state; the actual origin stays internal to the Host. */
   readonly server?: {
-    readonly url: string;
     readonly phoneReachable: boolean;
     readonly tlsTrusted: boolean;
     readonly latencyMs?: number;

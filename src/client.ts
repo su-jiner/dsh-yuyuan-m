@@ -4358,13 +4358,10 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     accountCountdownTimer = window.setInterval(updateAccountExpiry, 1_000)
   }
   // ---- 账号服务健康与自定义 CA（后端：/metasteer/server*） ----
-  type AccountServerProbe = { url: string; phoneReachable?: boolean; reachable?: boolean; latencyMs?: number; detail?: string; tlsTrusted?: boolean }
+  type AccountServerProbe = { phoneReachable?: boolean; reachable?: boolean; latencyMs?: number; detail?: string; tlsTrusted?: boolean }
   type AccountCaEntry = { id: string; label: string; fingerprint: string; createdAt: string }
   let accountServerProbes: AccountServerProbe[] = []
   let accountServerCaEntries: AccountCaEntry[] = []
-  const serverHost = (raw: string): string => {
-    try { return new URL(raw).host } catch { return raw }
-  }
   const renderAccountServerStrip = (): void => {
     const probe = accountServerProbes.find(entry => entry.reachable === true) ?? accountServerProbes[0]
     accountServerStrip.classList.remove('is-ok', 'is-warn', 'is-bad')
@@ -4379,18 +4376,18 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     }
     if (probe.reachable !== true) {
       accountServerStrip.classList.add('is-bad')
-      accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${probe.tlsTrusted === false ? t('accountServerTls') : t('accountServerUnreachable')}`
+      accountServerEndpoint.textContent = probe.tlsTrusted === false ? t('accountServerTls') : t('accountServerUnreachable')
       accountServerHint.hidden = false
       accountServerHint.textContent = probe.tlsTrusted === false ? t('accountCaIntro') : t('accountServerDeployHint')
       return
     }
     if (probe.phoneReachable === false) {
       accountServerStrip.classList.add('is-warn')
-      accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${t('accountServerLocalOnly')}`
+      accountServerEndpoint.textContent = t('accountServerLocalOnly')
       return
     }
     accountServerStrip.classList.add('is-ok')
-    accountServerEndpoint.textContent = `${serverHost(probe.url)} · ${t('accountServerReachable', { ms: String(probe.latencyMs ?? 0) })}`
+    accountServerEndpoint.textContent = t('accountServerReachable', { ms: String(probe.latencyMs ?? 0) })
   }
   const renderAccountCaList = (): void => {
     accountCaList.replaceChildren()
@@ -4469,22 +4466,15 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
     const status: 'disconnected' | 'pending' | 'connected' | 'expired' = rawStatus === 'pending' || rawStatus === 'connected' || rawStatus === 'expired' ? rawStatus : 'disconnected'
     accountViewStatus = status
     accountPending = status === 'pending'
-    const viewServer = typeof data.server === 'object' && data.server !== null ? data.server as { url?: string; phoneReachable?: boolean } : undefined
+    const viewServer = typeof data.server === 'object' && data.server !== null ? data.server as { phoneReachable?: boolean } : undefined
     const transient = data.warning === 'network_transient'
     // 掉线时探测失败会留下红色状态条；服务恢复后的第一次成功轮询要把它刷新回来。
     if (transient || (status === 'pending' && accountServerStrip.classList.contains('is-bad'))) loadAccountServer()
-    if (!transient && viewServer?.url !== undefined && viewServer.url !== '') {
-      const probeLatency = accountServerProbes.find(entry => entry.url === viewServer.url)?.latencyMs
-      accountServerProbes = [{
-        url: viewServer.url,
-        reachable: true,
-        ...(viewServer.phoneReachable === undefined ? {} : { phoneReachable: viewServer.phoneReachable }),
-        ...(probeLatency === undefined ? {} : { latencyMs: probeLatency }),
-      }]
+    if (!transient && viewServer !== undefined) {
       if (data.warning === 'server_local_only') {
         accountServerStrip.classList.remove('is-ok', 'is-bad')
         accountServerStrip.classList.add('is-warn')
-        accountServerEndpoint.textContent = `${serverHost(viewServer.url)} · ${t('accountServerLocalOnly')}`
+        accountServerEndpoint.textContent = t('accountServerLocalOnly')
       } else if (!accountServerStrip.classList.contains('is-bad')) {
         renderAccountServerStrip()
       }

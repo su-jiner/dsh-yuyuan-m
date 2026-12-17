@@ -2,31 +2,35 @@
 
 [English](RELEASE.md) · 简体中文
 
-`dsh-yuyuan-m`（Metasteer Host）以 npm 包 + 三平台发布包的形式发布，当前版本 **0.0.1**。当前仅发布 `v0.0.1`，历史 Release 已清理，旧 Git tag 保留用于追溯。
+`dsh-yuyuan-m`（Metasteer Host）以 npm 包 + 三平台安装包的形式发布，当前版本 **0.0.1**。GitHub 与 GitX 同步维护同一份 `v0.0.1` 发布内容与校验文件。
 
 ## 下载
 
-- GitX Release（国内推荐）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
-- GitHub Release（全球）：<https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
-- GitX 源码仓库：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
+- GitX 发布与下载库（国内推荐，中文优先）：<https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1>
+- GitX Host 插件库：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
+- GitHub Release（全球，英文优先）：<https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1>
 - GitHub 源码仓库：<https://github.com/su-jiner/dsh-yuyuan-m>
 
-仓库以 **AGPL-3.0-only** 公开。
+仓库以 **AGPL-3.0-only** 开源。
+
+<p align="center">
+  <img src="assets/brand/yuyuan-chibi-logo.svg" alt="驭元 Q 版二创图标" width="84" height="84">
+</p>
 
 | 文件 | 用途 |
 | --- | --- |
-| `dsh-yuyuan-m-0.0.1-macos.tar.gz` | macOS 安装包（含一键脚本与 `.tgz`） |
+| `dsh-yuyuan-m-0.0.1-macos.tar.gz` | macOS 安装包（含一键脚本、`logo.png` 与 `.tgz`） |
 | `dsh-yuyuan-m-0.0.1-linux.tar.gz` | Linux 安装包 |
 | `dsh-yuyuan-m-0.0.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
 | `dsh-yuyuan-m-0.0.1-universal.zip` | 通用安装包，三平台脚本齐全 |
 | `SHA256SUMS-0.0.1.txt` | 所有发布包的 SHA-256 校验值 |
 
-每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 和插件包本体。
+每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md`、驭元 Q 版二创图标 `logo.png` 和插件包本体。
 
 ## 一键安装
 
 ```sh
-# macOS / Linux（国内网络可把地址替换为 GitX 镜像链接）
+# macOS / Linux（国内网络可把地址替换为 GitX 发布链接）
 curl -fL -O https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-macos.tar.gz
 tar -xzf dsh-yuyuan-m-0.0.1-macos.tar.gz
 cd dsh-yuyuan-m-0.0.1-macos && ./install.sh
@@ -48,10 +52,12 @@ dsh --profile web
 
 设置、证书、已配对设备与定制文件保存在 `$DSH_HOME/yuyuan-host/`。
 
-## 0.0.1 变更
+## 0.0.1 特性
 
-- 版本序列按新的起点 `0.0.1` 重新发布。
-- 对话命令改为 `/yym <需求>`，定制目录统一为 `$DSH_HOME/yuyuan-host/`。
-- 提供 macOS、Linux、Windows 与通用安装包及 `SHA256SUMS-0.0.1.txt`。
-- 与官方组件共存：`cordis.patch.yml` 只追加 `dsh-yuyuan-m`，官方目录选择器在 macOS、Windows、Linux 上保持启用。
-- GitHub 与 GitX 双仓库文档同步，同时提供全球下载与国内镜像链接。
+- 统一配对模型：局域网、FRP 远程与账号 P2P 共用同一份设备身份和访问控制；局域网优先，远程不可用时自动回退，来回切换不覆盖凭据。
+- 外网连接确认：客户端在局域网下检测到插件 FRP 就绪时会弹出确认，确认后同时保留远程与局域网入口；直接远程配对时同样保留局域网入口。
+- 账号服务端点改为二进制包 + 数字密钥分片内置，界面不展示服务端地址；登录账号后客户端自动使用内置服务地址。
+- 账号登录后的远程连接使用 P2P 数据面承载完整 HTTP / WebSocket 会话流量，减少中继流量。
+- `/yym <需求>` 定制入口与 `$DSH_HOME/yuyuan-host/` 统一状态目录。
+- `cordis.patch.yml` 仅追加插件自身条目，官方目录选择器在 macOS、Windows、Linux 上继续启用。
+- macOS、Linux、Windows、通用安装包与 `SHA256SUMS-0.0.1.txt` 同步发布到 GitHub 与 GitX。

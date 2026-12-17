@@ -37,10 +37,10 @@
 
 > `dsh-yuyuan-m` (Metasteer Host) is a **local device-control plugin for DeepSeek Harness** with one codebase for desktop and mobile clients. Desktop support covers macOS (Intel and Apple silicon), Windows (x64 and arm64), and Linux (x64 and arm64); mobile support covers iPhone, iPad, Apple Watch, iPhone Duo, Android, HarmonyOS, and mobile browsers. Every pairing reports the real device name, model, and first-seen time.
 >
-> **Current version: 0.0.1.** The package was renamed from `yuyuan-host` to `dsh-yuyuan-m`; the DSH sidebar and panel title show “驭元” while the package and CLI stay `dsh-yuyuan-m`. Pairing data and TLS certificates live in `$DSH_HOME/yuyuan-host/`, so upgrades do not require re-pairing. The repository is public under **AGPL-3.0-only**.
+> **Current version: 0.0.1.** The DSH sidebar and panel show “驭元”, while the package and CLI remain `dsh-yuyuan-m`. The account-service endpoint ships as an integrity-checked binary package; client UI never prints the server address. Pairing data and TLS certificates live in `$DSH_HOME/yuyuan-host/`, so upgrades do not require re-pairing. The repository is public under **AGPL-3.0-only**.
 
 <p align="center">
-  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1"><img src="assets/brand/app-icon-rounded.svg" alt="Metasteer app icon" width="72" height="72"></a><br>
+  <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1"><img src="assets/brand/yuyuan-chibi-logo.svg" alt="Yuyuan chibi mascot logo" width="84" height="84"></a><br>
   <a href="https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1"><strong>Download release 0.0.1</strong></a><br>
   <sub>macOS / Windows / Linux · GitHub Release assets and SHA256</sub>
 </p>
@@ -49,19 +49,20 @@
 
 - **One workspace everywhere** — continue the same sessions, workspaces, messages, and tools from desktop or mobile.
 - **Paired, authenticated access** — dedicated HTTPS with device pairing; the iOS app pins a private LAN CA, public remote endpoints use system-trusted certificates, and self-signed FRP endpoints require pinning the remote CA during pairing.
-- **Independent LAN and remote channels** — LAN for the lowest latency near your computer; optional remote access through Tailscale Funnel, cpolar, cloudflared, self-hosted FRP, or your own reverse proxy.
+- **One pairing, multiple paths** — LAN, FRP remote, and account P2P share one device pairing. Prefer direct LAN on the same Wi‑Fi and fall back to a ready remote entry when you leave. When the host reports a verified FRP entry while you are on LAN, the client asks whether to keep remote access too; confirming stores both remote and LAN entries without overwriting either.
+- **Built-in account service and P2P** — the account endpoint is packed as a binary blob with integrity checks and is never shown in the UI. After account login the client uses the built-in service automatically, and P2P carries full session, approval, and event traffic to reduce relay usage.
 - **Device management** — the desktop panel lists real device names, models, and first-seen times; client apps keep every paired computer in one list.
 - **Customization without touching DSH source** — run `/yym <request>` in a DSH conversation to customize the mobile interface or add host capabilities under `$DSH_HOME/yuyuan-host/`.
 - **Watch-ready clients** — the mobile client family covers Apple Watch, HarmonyOS watches (legacy and HarmonyOS NEXT), and Wear OS / ColorOS / BlueOS / Vela watch adaptations, with account avatar, theme, conversation details, approval prompts, and voice input where the platform supports them.
 
 ## Download
 
-Release `v0.0.1` is the only published release. Older releases have been removed while their Git tags remain for history.
+Both GitHub and GitX publish `v0.0.1` with identical version notes, assets, and checksums.
 
 | Source | Release page | Notes |
 | --- | --- | --- |
 | GitHub (global) | <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1> | English-first repository and release notes |
-| GitX (China) | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | Domestic mirror for release packages |
+| GitX (China) | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | China-first release repository that also serves as the Host plugin distribution repo |
 
 ### Release assets
 
@@ -73,7 +74,7 @@ Release `v0.0.1` is the only published release. Older releases have been removed
 | Universal package | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) |
 | Checksums | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) |
 
-Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, and the plugin package itself.
+Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, the Yuyuan chibi mascot `logo.png`, and the plugin package itself.
 
 ## Quick start
 
@@ -114,17 +115,24 @@ dsh --profile web
 | Android client family | 0.0.1 | Android phones and Wear OS / ColorOS / BlueOS / Vela watch adaptations |
 | HarmonyOS client family | 0.0.2 | HarmonyOS phones and watches, including legacy HarmonyOS and HarmonyOS NEXT adaptations |
 
-The iOS client is distributed through TestFlight internal testing. The iOS source is not maintained in this repository. You can also open the pairing link generated by the desktop panel in a mobile browser without installing an app. After pairing, choose LAN or remote access in the client; the phone does not need an extra tunnel client.
+The iOS client is distributed through TestFlight internal testing. The iOS source is not maintained in this repository. You can also open the pairing link generated by the desktop panel in a mobile browser without installing an app. After pairing, choose LAN or remote access in the client; one computer keeps one pairing record, and the phone does not need an extra tunnel client.
 
 ## Connection guide
 
-LAN and remote access are independent channels. Prefer LAN near your computer for the lowest latency; enable remote access when you leave the current network. The desktop panel manages both switches and pairing authorization separately, while client apps keep all paired computers together.
+LAN and remote access are merged into one pairing record. The host keeps a single device identity per computer and all entries share device authorization; the client picks the best path for the current network instead of saving duplicate computers.
+
+### One pairing, path switching
+
+1. The first pairing — over LAN, FRP remote, or account login — creates the same device record. Changing IP, port, or entry later never requires re-pairing.
+2. Prefer LAN on the same Wi‑Fi. When you leave, try FRP or account P2P automatically; if remote fails, return to LAN without overwriting either credential.
+3. If the client is connected over LAN and sees a verified FRP entry from the host, it asks whether to add outside access. Confirming keeps both the remote and LAN origins and applies “LAN first, remote fallback”. Starting from a remote pairing also keeps the LAN entry.
+4. After account login, remote traffic continues over the P2P data plane for full HTTP / WebSocket sessions. The account-service origin is resolved from the built-in binary package and is never shown in the client UI.
 
 ### LAN access
 
 1. Connect the phone and computer to the same Wi-Fi, Ethernet, or hotspot network, then open **Mobile access → LAN** in the lower-left corner of DeepSeek Harness.
 2. If LAN access is off, enable it, then choose **Generate and copy key**; the panel displays a pairing QR code.
-3. In the mobile client open **LAN access**, scan for the computer, select it, and scan the QR code or paste the pairing key.
+3. In the mobile client, scan for the computer, select it, and scan the QR code or paste the pairing key.
 4. After pairing, persistent device trust is established. Future sessions discover and reconnect automatically; switching Wi-Fi, hotspot, or DHCP address usually does not require re-pairing.
 
 Ports: `dsh web --port` changes the DSH Web upstream port (default `3080`) and the plugin follows automatically; `dsh-yuyuan-m setup --port` changes the mobile HTTPS listener (default `3443`). The pairing QR code includes the actual port.
@@ -162,7 +170,7 @@ Remote access is off by default and the phone does not need Tailscale, cpolar, c
 
 1. Open **Mobile access → Remote** in the lower-left corner of DeepSeek Harness, choose a channel, and complete sign-in or configuration.
 2. When the status becomes “Remote access ready”, choose **Generate remote pairing QR code**. For bring-your-own proxy mode, “backend listening” does not mean public access is ready; verify public HTTPS and WebSocket connectivity.
-3. In the mobile client choose **Remote access** and scan the current QR code. Public-certificate endpoints can also be opened in a mobile browser.
+3. In the mobile client, scan the current QR code to pair; public-certificate endpoints can also be opened in a mobile browser. Remote pairing and LAN pairing share the same device record.
 4. Future sessions reconnect with the saved address and credentials. When a temporary address changes, rescan the current desktop QR code to verify the new address without clearing app data; old device tokens are never sent to a new Origin.
 
 If the page opens but stays on “Reconnecting”, distinguish WebSocket upgrade failures, slow data sync, and heartbeat timeouts as described in [slow connections](docs/SLOW_CONNECTIONS.md).
@@ -173,18 +181,20 @@ If the page opens but stays on “Reconnecting”, distinguish WebSocket upgrade
 
 ```mermaid
 flowchart LR
-  A["Mobile client / browser"] -->|"HTTPS + WebSocket, pinned CA or public certificate"| B["dsh-yuyuan-m gateway"]
+  A["Mobile client / browser"] -->|"LAN HTTPS first, FRP / P2P remote fallback"| B["dsh-yuyuan-m gateway"]
   B --> C["DSH local API & session event stream"]
   C --> D["DeepSeek Harness desktop/web runtime"]
-  B --> E["Pairing, trust & access control"]
+  B --> E["Unified pairing, trust & access control"]
+  B --> H["Built-in account endpoint (binary)"]
+  H -->|"Account signaling + P2P data plane"| A
   F["/yym customization & extensions"] --> B
   F --> G["$DSH_HOME/yuyuan-host/"]
 ```
 
 1. **Host plugin layer** — DeepSeek Harness loads `dsh-yuyuan-m` as a Cordis plugin. It registers the control panel, pairing service, and local gateway, and appends only its own entry in `cordis.patch.yml` so official components such as the adaptive directory picker remain enabled and choose their own platform implementation.
-2. **Pairing and transport layer** — the gateway listens on a dedicated HTTPS port (default `3443`) or a remote tunnel. Pairing exchanges a one-time key for a persistent device credential. LAN uses a private CA pinned by the client; public remote endpoints use system-trusted certificates; self-signed FRP endpoints require pinning the remote CA during pairing.
+2. **Pairing and connection layer** — the gateway listens on a dedicated HTTPS port (default `3443`), a remote tunnel, or the account P2P data plane. All entries share one device store and access controller, so one pairing switches across LAN, FRP, and P2P. LAN uses a private CA pinned by the client; public remote endpoints use system-trusted certificates; self-signed FRP endpoints require pinning the remote CA during pairing.
 3. **Session bridge layer** — authenticated HTTPS and WebSocket requests are proxied to the local DSH API and event stream. The client therefore sees the same sessions, workspaces, messages, tools, and approvals as the desktop, with no separate copy of conversation state.
-4. **Customization and extension layer** — `/yym <task>` steers the DSH agent with the current customization snapshot for `$DSH_HOME/yuyuan-host/`. `mobile.css` and `mobile.js` adjust the mobile surface; extensions under `extensions/<id>/` can expose host actions and routes over the same authenticated gateway. Changes stay inside the plugin state directory and never edit DSH source files.
+4. **Built-in service and customization layer** — the account-service endpoint is packed with an integrity-checked binary blob and numeric key shares; decryption happens only inside the Host process and the UI never echoes the address. `/yym <task>` steers the DSH agent with the current customization snapshot for `$DSH_HOME/yuyuan-host/`; changes stay inside the plugin state directory and never edit DSH source files.
 
 ## Extensions and customization
 
@@ -202,6 +212,7 @@ Changes take effect on paired mobile pages within seconds; a page reload is not 
 - Mobile access uses dedicated HTTPS and per-device pairing credentials, separate from ordinary DSH web login credentials.
 - The management panel API accepts loopback peers only and is never exposed through the mobile listener or a public reverse proxy.
 - Device tokens are scoped to their paired Origin and are not forwarded when a remote address changes.
+- The account endpoint and bundled server binary ship only as ciphertext plus numeric manifests, and the client UI never displays the server address. Runtime decryption happens inside the Host process; this prevents casual disclosure, not absolute reverse-engineering by an operator who fully controls the machine.
 - Never place untrusted code in `host.mjs`; host extensions run with the local user's privileges.
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 

@@ -1368,7 +1368,6 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           ])
           sendJson(response, 200, {
             endpoints: probes.map(probe => ({
-              url: probe.url,
               phoneReachable: probe.phoneReachable,
               reachable: probe.reachable,
               ...(probe.latencyMs === undefined ? {} : { latencyMs: probe.latencyMs }),

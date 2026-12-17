@@ -4,8 +4,12 @@
 
 ## 0.0.1 — 2026-12-17
 
-- 版本序列纠正为从 `0.0.1` 开始，仅发布 `v0.0.1`；历史 Release 已移除，Git tag 保留。
-- DSH 对话命令改为 `/yym <需求>`，Agent 指南统一使用 `$DSH_HOME/yuyuan-host/` 与 `dsh-yuyuan-m` 名称。
-- `cordis.patch.yml` 保持增量共存：官方组件（含自适应目录选择器）在 macOS、Windows、Linux 上继续启用。
-- 通过 GitHub 与 GitX 国内镜像提供 macOS、Linux、Windows 与通用安装包，并共用 `SHA256SUMS-0.0.1.txt`。
-- 围绕当前插件版本、客户端版本与下载入口重写英文优先的 GitHub 文档和中文优先的 GitX 文档。
+- 首个正式版本：统一版本线为 `0.0.1`，同步发布到 GitHub 与 GitX。
+- DSH 对话命令统一为 `/yym <需求>`，状态与定制目录统一使用 `$DSH_HOME/yuyuan-host/`，包名与命令行统一为 `dsh-yuyuan-m`。
+- 局域网、FRP 与账号 P2P 共用一份设备配对与访问控制；同一台电脑只保留一条连接记录，局域网优先、远程兜底，切换互不影响。
+- 客户端在局域网下检测到 FRP 就绪时弹出外网连接确认；确认后同时保存远程与局域网地址，直接远程配对也会保留局域网入口。
+- 账号服务端点改为二进制包与数字密钥分片内置，界面不显示服务端地址；登录后客户端自动切换到内置服务地址。
+- 账号登录链路继续使用 P2P 数据面传输完整 HTTP / WebSocket 数据，降低中继流量并保持外网体验一致。
+- 发布包内置驭元 Q 版二创图标 `logo.png`，README、安装说明与 Release 页面统一使用该图标。
+- `cordis.patch.yml` 保持增量共存，官方自适应目录选择器在 macOS、Windows、Linux 上继续启用。
+- 提供 macOS、Linux、Windows 与通用安装包以及 `SHA256SUMS-0.0.1.txt`，GitHub 英文优先、GitX 中文优先。

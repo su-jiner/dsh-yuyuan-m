@@ -37,10 +37,10 @@
 
 > `dsh-yuyuan-m`（Metasteer Host）是 **DeepSeek Harness 的本机设备控制插件**，桌面端与移动端共用一套代码。桌面端支持 macOS（Intel 与 Apple 芯片）、Windows（x64 与 arm64）和 Linux（x64 与 arm64）；移动端支持 iPhone、iPad、Apple Watch、iPhone Duo、Android、HarmonyOS 以及手机浏览器。每次配对都会显示真实设备名称、型号与首次配对时间。
 >
-> **当前版本：0.0.1。** 包名已由 `yuyuan-host` 更名为 `dsh-yuyuan-m`；DSH 侧栏与面板标题显示“驭元”，包名与命令行仍为 `dsh-yuyuan-m`。配对数据与 TLS 证书保存在 `$DSH_HOME/yuyuan-host/`，升级无需重新配对。仓库以 **AGPL-3.0-only** 开源。
+> **当前版本：0.0.1。** 插件在 DSH 侧栏与面板中显示“驭元”，包名与命令行为 `dsh-yuyuan-m`。账号服务端点以二进制包形式内置，客户端界面不显示服务端地址。配对数据与 TLS 证书保存在 `$DSH_HOME/yuyuan-host/`，升级无需重新配对。仓库以 **AGPL-3.0-only** 开源。
 
 <p align="center">
-  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="assets/brand/app-icon-rounded.svg" alt="Metasteer 应用图标" width="72" height="72"></a><br>
+  <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><img src="assets/brand/yuyuan-chibi-logo.svg" alt="驭元 Q 版二创图标" width="84" height="84"></a><br>
   <a href="https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1"><strong>下载 0.0.1 发布包</strong></a><br>
   <sub>macOS / Windows / Linux · GitX 国内下载与 SHA256 校验</sub>
 </p>
@@ -49,19 +49,20 @@
 
 - **一处会话，随时续接**：在电脑和手机上继续同一批会话、工作区、消息与工具调用。
 - **配对认证访问**：移动访问使用独立 HTTPS 与设备配对；iOS 客户端固定局域网私有 CA，公网远程入口使用系统受信证书，自签名 FRP 入口在配对时固定远程 CA。
-- **局域网与远程双通道互相独立**：在电脑附近优先使用局域网，延迟最低；离开当前网络后可启用 Tailscale Funnel、cpolar、cloudflared、自建 FRP 或自有反向代理。
+- **同一配对，多通道连接**：局域网、FRP 远程与账号 P2P 共用同一份设备配对；在同一 Wi‑Fi 下优先直连局域网，离开后自动回退到可用的远程入口。电脑端检测到 FRP 就绪时，客户端会弹出外网连接确认，确认后同时保留远程与局域网地址，互不影响、随时切换。
+- **内置账号服务与 P2P 传输**：账号服务端点以二进制包内置并校验完整性，界面不显示服务端地址；账号登录后客户端自动更新为内置服务地址，并通过 P2P 数据面传输会话、审批与事件，减少中继流量。
 - **设备管理**：电脑端列出真实设备名称、型号与首次配对时间；客户端把所有已配对电脑集中展示。
 - **不改 DSH 源码的定制能力**：在对话中运行 `/yym <需求>`，即可定制手机界面或添加电脑端能力，所有写入限定在 `$DSH_HOME/yuyuan-host/`。
 - **手表端完整适配**：移动客户端覆盖 Apple Watch、HarmonyOS 手表（旧鸿蒙与 HarmonyOS NEXT）以及 Wear OS / ColorOS / BlueOS / Vela 手表适配，在平台能力允许时同步账号头像、主题、会话详情、审批提醒与语音输入。
 
 ## 下载
 
-当前仅发布 `v0.0.1`。历史 Release 已清理，旧 Git tag 保留用于追溯。
+仓库以 `v0.0.1` 作为当前正式发布版本，GitHub 与 GitX 两处保持相同的版本、说明与校验文件。
 
 | 下载源 | Release 页面 | 说明 |
 | --- | --- | --- |
-| GitX（国内推荐） | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | 国内镜像下载，中文优先 |
-| GitHub（全球） | <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1> | 英文优先仓库与发布说明 |
+| GitX（国内推荐） | <https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1> | 国内下载仓库，同时作为 Host 插件发布库，中文优先 |
+| GitHub（全球） | <https://github.com/su-jiner/dsh-yuyuan-m/releases/tag/v0.0.1> | 英文优先源码仓库与发布说明 |
 
 ### 发布包
 
@@ -73,7 +74,7 @@
 | 通用安装包 | [dsh-yuyuan-m-0.0.1-universal.zip](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/dsh-yuyuan-m-0.0.1-universal.zip) | [dsh-yuyuan-m-0.0.1-universal.zip](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/dsh-yuyuan-m-0.0.1-universal.zip) |
 | 校验文件 | [SHA256SUMS-0.0.1.txt](https://gitx.cn.xyaax.com/Sujiner/metasteer-downloads/-/releases/v0.0.1/downloads/SHA256SUMS-0.0.1.txt) | [SHA256SUMS-0.0.1.txt](https://github.com/su-jiner/dsh-yuyuan-m/releases/download/v0.0.1/SHA256SUMS-0.0.1.txt) |
 
-每个压缩包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md` 与插件包本体。
+每个压缩包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md`、驭元 Q 版二创 `logo.png` 与插件包本体。
 
 ## 快速开始
 
@@ -114,17 +115,24 @@ dsh --profile web
 | Android 客户端系列 | 0.0.1 | Android 手机及 Wear OS / ColorOS / BlueOS / Vela 手表适配 |
 | HarmonyOS 客户端系列 | 0.0.2 | HarmonyOS 手机与手表，包含旧鸿蒙与 HarmonyOS NEXT 适配 |
 
-iOS 客户端通过 TestFlight 内部测试分发，iOS 源码不在本仓库维护。不安装 App 也可以直接用手机浏览器打开电脑端生成的配对链接。配对后在客户端选择局域网或远程访问即可，手机无需额外安装隧道客户端。
+iOS 客户端通过 TestFlight 内部测试分发，iOS 源码不在本仓库维护。不安装 App 也可以直接用手机浏览器打开电脑端生成的配对链接。配对后在客户端选择局域网或远程访问即可，同一台电脑只保留一条配对记录，手机无需额外安装隧道客户端。
 
 ## 连接教程
 
-局域网和远程访问是两套相互独立的通道：在电脑附近优先使用局域网，延迟最低；离开当前网络后再启用远程访问。电脑端分别管理开关与配对授权，客户端把所有已配对电脑集中展示。
+局域网与远程访问合并为同一条配对记录：电脑端只为同一台电脑保留一个设备身份，所有入口共享设备授权；客户端按当前网络选择最优连接方式，而不是保存多台重复电脑。
+
+### 统一配对与连接切换
+
+1. 首次配对无论通过局域网、FRP 远程还是账号登录完成，都会写入同一条设备记录。之后换 IP、换端口或切换入口，不需要重新配对。
+2. 同一 Wi‑Fi 下优先使用局域网；离开局域网后自动尝试 FRP 或账号 P2P 远程入口。远程入口不可用时回到局域网，两者互不覆盖设备凭据。
+3. 客户端在局域网连接期间如果检测到插件 FRP 已验证就绪，会弹出外网连接确认；用户确认后同时保存远程地址与局域网地址，并按“局域网优先、远程兜底”工作。直接通过远程入口配对时也会同时保留局域网入口。
+4. 账号登录后的远程连接继续使用 P2P 数据面承载完整 HTTP / WebSocket 会话流量；账号服务地址由插件内置二进制包解析，不在客户端界面展示。
 
 ### 局域网访问
 
 1. 让手机和电脑连接同一个 Wi-Fi、以太网或手机热点，在 DeepSeek Harness 左下角打开 **移动访问 → 局域网**。
 2. 若局域网访问未开启，先点击开启，再点击 **生成并复制密钥**，面板会显示配对二维码。
-3. 在移动客户端进入 **局域网访问**，扫描并选择电脑，然后扫描二维码或粘贴配对密钥。
+3. 在移动客户端扫描并选择电脑，然后扫描二维码或粘贴配对密钥。
 4. 配对完成后会建立持久设备信任，之后自动发现并重连；切换 Wi-Fi、热点或 DHCP 地址通常无需重新配对。
 
 端口说明：`dsh web --port` 修改 DSH Web 上游端口（默认 `3080`），插件自动跟随；`dsh-yuyuan-m setup --port` 修改移动 HTTPS 监听端口（默认 `3443`），配对二维码会包含实际端口。
@@ -162,7 +170,7 @@ iOS 客户端通过 TestFlight 内部测试分发，iOS 源码不在本仓库维
 
 1. 在 DeepSeek Harness 左下角打开 **移动访问 → 远程**，选择通道并完成登录或配置。
 2. 状态变为“远程访问已就绪”后，点击 **生成远程配对二维码**。自备代理模式下“后端已监听”不等于公网就绪，仍需确认公网 HTTPS 与 WebSocket 可用。
-3. 在移动客户端选择 **远程访问**，扫描当前二维码完成配对；公网证书入口也可用手机浏览器打开。
+3. 在移动客户端扫描当前二维码完成配对；公网证书入口也可用手机浏览器打开。远程配对与局域网配对共用同一条设备记录。
 4. 之后客户端使用保存的地址与凭据自动重连。临时地址变化时，重新扫描电脑端当前二维码验证新地址即可，无需清除 App 数据；旧设备 token 不会发送给新 Origin。
 
 若页面能打开但一直“重连中”，请按[慢链路与反复重连指南](docs/SLOW_CONNECTIONS.md)区分 WebSocket 升级失败、慢速数据同步与心跳超时。
@@ -173,18 +181,20 @@ iOS 客户端通过 TestFlight 内部测试分发，iOS 源码不在本仓库维
 
 ```mermaid
 flowchart LR
-  A["移动客户端 / 浏览器"] -->|"HTTPS + WebSocket，固定 CA 或受信证书"| B["dsh-yuyuan-m 网关"]
+  A["移动客户端 / 浏览器"] -->|"局域网 HTTPS 优先，FRP / P2P 远程兜底"| B["dsh-yuyuan-m 网关"]
   B --> C["DSH 本机 API 与会话事件流"]
   C --> D["DeepSeek Harness 桌面/网页运行时"]
-  B --> E["配对、信任与访问控制"]
+  B --> E["统一配对、信任与访问控制"]
+  B --> H["内置账号服务端点（二进制）"]
+  H -->|"账号信令 + P2P 数据面"| A
   F["/yym 定制与扩展"] --> B
   F --> G["$DSH_HOME/yuyuan-host/"]
 ```
 
 1. **宿主插件层**：DeepSeek Harness 以 Cordis 插件方式加载 `dsh-yuyuan-m`，注册控制面板、配对服务与本机网关；`cordis.patch.yml` 只追加插件自身条目，官方目录选择器等组件保持启用并自行选择各平台实现。
-2. **配对与传输层**：网关在独立 HTTPS 端口（默认 `3443`）或远程隧道上监听。配对时把一次性密钥换成持久设备凭据；局域网使用客户端固定的私有 CA，公网远程入口使用系统受信证书，自签名 FRP 入口需在配对时固定远程 CA。
+2. **配对与连接层**：网关在独立 HTTPS 端口（默认 `3443`）、远程隧道或账号 P2P 数据面上监听。三种入口共享同一设备存储与访问控制器，所以一次配对即可在局域网、FRP 与 P2P 之间切换；局域网使用客户端固定的私有 CA，公网远程入口使用系统受信证书，自签名 FRP 入口在配对时固定远程 CA。
 3. **会话桥接层**：已认证的 HTTPS 与 WebSocket 请求转发到本机 DSH API 与事件流，客户端看到的会话、工作区、消息、工具与审批和桌面端完全一致，不另存一份会话状态。
-4. **定制与扩展层**：`/yym <需求>` 把 `$DSH_HOME/yuyuan-host/` 的当前定制快照交给 DSH Agent；`mobile.css` 与 `mobile.js` 调整手机界面，`extensions/<id>/` 下的扩展通过同一认证网关暴露电脑端动作与路由。所有改动都留在插件状态目录内，不触碰 DSH 源码。
+4. **内置服务与定制层**：账号服务端点以带完整性校验的二进制包与数字密钥分片打包，解密只发生在 Host 进程内，界面不回显地址；`/yym <需求>` 把 `$DSH_HOME/yuyuan-host/` 的当前定制快照交给 DSH Agent，所有改动都留在插件状态目录内，不触碰 DSH 源码。
 
 ## 扩展与自定义
 
@@ -202,6 +212,7 @@ flowchart LR
 - 移动访问使用独立 HTTPS 与按设备发放的配对凭据，与普通 DSH 网页登录凭据分离。
 - 管理面板 API 仅接受本机回环对端，不会通过移动监听或公网反向代理暴露。
 - 设备 token 绑定配对 Origin，远程地址变化时不会转发到新 Origin。
+- 账号服务端点与内置服务端二进制只以密文和数字清单发布，客户端界面不展示服务端地址；运行时解密发生在 Host 私有进程内。该方案用于避免明文泄露与随手扫描，不等同于对拥有本机完全控制权者的绝对防逆向承诺。
 - 切勿在 `host.mjs` 中放入不可信代码；电脑端扩展拥有当前用户的完整本地权限。
 - 漏洞请按 [SECURITY.zh-CN.md](SECURITY.zh-CN.md) 私下报告。
 

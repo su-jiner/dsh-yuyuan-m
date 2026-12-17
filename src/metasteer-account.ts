@@ -75,7 +75,6 @@ export interface MetasteerAccountConnection {
 
 export interface MetasteerAccountView {
   readonly status: 'disconnected' | 'pending' | 'connected' | 'expired'
-  readonly serverUrl?: string
   readonly user?: MetasteerAccountUser
   readonly host?: MetasteerAccountHost
   readonly hostOnline: boolean
@@ -87,9 +86,8 @@ export interface MetasteerAccountView {
   readonly qrPayload?: string
   readonly expiresAt?: number
   readonly remainingMs?: number
-  /** Active account-server endpoint and whether a phone can actually open the QR origin. */
+  /** Built-in account service state; the actual origin stays internal to the Host. */
   readonly server?: {
-    readonly url: string
     readonly phoneReachable: boolean
     readonly tlsTrusted: boolean
     readonly latencyMs?: number
@@ -428,7 +426,6 @@ export class MetasteerAccountManager {
         hostOnline: false,
         connection: { online: false, sessions: 0, relaySessions: 0 },
         ...(pending === undefined ? {} : {
-          serverUrl: pending.serverUrl,
           userCode: pending.userCode,
           verificationUri: pending.verificationUri,
           verificationUriComplete: pending.verificationUriComplete,
@@ -436,7 +433,6 @@ export class MetasteerAccountManager {
           expiresAt: pending.expiresAt,
           remainingMs: Math.max(0, pending.expiresAt - Date.now()),
           server: {
-            url: pending.serverUrl,
             phoneReachable: pending.phoneReachable,
             tlsTrusted: pending.tlsTrusted,
             ...(this.lastProbe?.latencyMs === undefined ? {} : { latencyMs: this.lastProbe.latencyMs }),
@@ -448,7 +444,6 @@ export class MetasteerAccountManager {
     }
     return {
       status,
-      serverUrl: state.serverUrl,
       user: state.user,
       ...(state.host === undefined ? {} : { host: { ...state.host, online: this.link?.online() ?? false, status: this.link?.online() === true ? 'online' : 'offline' } }),
       hostOnline: this.link?.online() ?? false,

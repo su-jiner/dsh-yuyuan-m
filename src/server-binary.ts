@@ -1,10 +1,10 @@
 /**
  * Access to the Metasteer server executable that ships inside the Host plugin.
  *
- * The package stores only AES-256-GCM ciphertext. Decryption happens in the
- * Host process, the plaintext is verified against the build-time SHA-256 and is
- * written to a private 0700 path before execution. There is deliberately no
- * UI/HTTP route that exports the server binary: only the packaged CLI can do it.
+ * The package stores only AES-256-GCM ciphertext plus a numeric-only manifest.
+ * Decryption happens in the Host process, the plaintext is verified against the
+ * build-time SHA-256 and written to a private 0700 path before execution.
+ * There is deliberately no UI/HTTP route that exports the server binary.
  */
 import { createDecipheriv, createHash } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
@@ -18,6 +18,15 @@ import {
 
 const AAD_PREFIX = 'metasteer-host-server:v1'
 const ASSET_ROOT = fileURLToPath(new URL('../assets/server/', import.meta.url))
+
+interface BundledServerRecord {
+  readonly file: string
+  readonly sha256: readonly number[]
+  readonly size: number
+  readonly key: readonly number[]
+  readonly iv: readonly number[]
+  readonly tag: readonly number[]
+}
 
 export interface BundledServerArtifact {
   readonly platform: string
@@ -50,32 +59,38 @@ export function bundledServerPlatforms(): readonly string[] {
 }
 
 export function bundledServerArtifact(platform: string): BundledServerArtifact | undefined {
-  const record = (BUNDLED_SERVER_FILES as Record<string, { file: string; sha256: string; size: number }>)[platform]
+  const record = (BUNDLED_SERVER_FILES as Record<string, BundledServerRecord>)[platform]
   if (record === undefined) return undefined
-  return { platform, file: record.file, sha256: record.sha256, size: record.size }
+  if (record.sha256.length !== 32) return undefined
+  return {
+    platform,
+    file: record.file,
+    sha256: Buffer.from(record.sha256).toString('hex'),
+    size: record.size,
+  }
 }
 
 /** Decrypt and integrity-check one packaged server binary in memory. */
 export async function readBundledServerBinary(platform: string): Promise<Buffer> {
   const artifact = bundledServerArtifact(platform)
   if (artifact === undefined) throw new Error(`bundled_server_platform_unsupported:${platform}`)
-  const record = (BUNDLED_SERVER_FILES as Record<string, { file: string; sha256: string; size: number; key: string; iv: string; tag: string }>)[platform]!
+  const record = (BUNDLED_SERVER_FILES as Record<string, BundledServerRecord>)[platform]!
   let ciphertext: Buffer
   try {
     ciphertext = await readFile(join(ASSET_ROOT, artifact.file))
   } catch {
     throw new Error(`bundled_server_binary_missing:${platform}`)
   }
-  const mask = Buffer.from(BUNDLED_SERVER_KEY_MASK, 'base64')
-  const masked = Buffer.from(record.key, 'base64')
+  const mask = Buffer.from(BUNDLED_SERVER_KEY_MASK)
+  const masked = Buffer.from(record.key)
   if (mask.byteLength !== 32 || masked.byteLength !== 32) throw new Error('bundled_server_binary_corrupt')
   const key = Buffer.alloc(32)
   for (let index = 0; index < 32; index += 1) key[index] = masked[index]! ^ mask[index]!
   let plaintext: Buffer
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(record.iv, 'base64'))
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(record.iv))
     decipher.setAAD(Buffer.from(`${AAD_PREFIX}:${platform}:${artifact.sha256}`))
-    decipher.setAuthTag(Buffer.from(record.tag, 'base64'))
+    decipher.setAuthTag(Buffer.from(record.tag))
     plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()])
   } catch {
     throw new Error(`bundled_server_binary_corrupt:${platform}`)

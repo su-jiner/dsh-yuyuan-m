@@ -5,7 +5,7 @@
 本文是 `dsh-yuyuan-m` Host 插件仓库的默认协作流程。GitHub 与 GitX 两个远端共用同一套代码、成对维护的双语文档与发布产物：
 
 - GitHub（公开，英文优先）：<https://github.com/su-jiner/dsh-yuyuan-m>
-- GitX（内部镜像，中文优先）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
+- GitX（公开仓库，中文优先）：<https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin>
 
 ## 1. 长期分支
 
@@ -26,8 +26,8 @@
 | `device/<platform>` | 平台或穿戴设备适配 | `device/harmonyos-watch-api10` |
 | `docs/<scope>` | 文档与仓库治理 | `docs/bilingual-repo-standard` |
 | `chore/<scope>` | 依赖、构建脚本、工程工具 | `chore/dependabot-groups` |
-| `release/vX.Y.Z` | 版本升级与发布准备 | `release/v0.4.5` |
-| `hotfix/vX.Y.Z` | 基于发布 tag 的紧急修复 | `hotfix/v0.4.5` |
+| `release/vX.Y.Z` | 版本升级与发布准备 | `release/v0.1.0` |
+| `hotfix/vX.Y.Z` | 基于发布 tag 的紧急修复 | `hotfix/v0.1.0` |
 
 分支命名要求：
 

@@ -1433,9 +1433,9 @@ export function installControlBridge(
       {
         /**
          * Real remote-reachability state for the app's "continue outside" consent.
-         * Only a ready FRP/Tailscale/cpolar entry counts as a usable remote origin.
-         * The account P2P signal is reported separately; it must not be presented
-         * as a data path until the app can really carry gateway traffic over it.
+         * FRP and account P2P both carry authenticated gateway traffic; they are
+         * reported as one usable remote path so the app can pair once and switch
+         * between LAN, FRP and P2P without creating separate pair records.
          */
         method: 'GET', path: 'remote/status',
         async handle(request) {
@@ -1448,28 +1448,28 @@ export function installControlBridge(
           const frpReady = frpEnabled && frpState === 'ready'
           const p2pSupported = p2p !== undefined && p2p !== null
           const p2pAvailable = p2pSupported && typeof p2p === 'object' && (p2p as Record<string, unknown>).available === true
-          const remoteReady = frpReady
+          const remoteReady = frpReady || p2pAvailable
+          const remotePath = frpReady ? 'frp' : p2pAvailable ? 'p2p' : null
           // Why the channel is usable or not, in a vocabulary the app can render
-          // without guessing. It reports observed state only: the app decides what
-          // to tell the user, never the other way round.
+          // without guessing. FRP and account P2P both carry the full gateway
+          // data plane now, so either one is a real remote entry.
           const reason = remoteReady
-            ? 'frp-ready'
-            : p2pAvailable
-              ? 'p2p-signal-only'
-              : !frpEnabled
-                ? 'frp-off'
-                : frpState === 'starting' || frpState === 'connecting'
-                  ? 'frp-starting'
-                  : frpState === 'error'
-                    ? 'frp-error'
-                    : frpState === 'unavailable'
-                      ? 'frp-unavailable'
-                      : p2pSupported
-                        ? 'p2p-not-available'
-                        : 'remote-off'
+            ? remotePath === 'frp' ? 'frp-ready' : 'p2p-ready'
+            : !frpEnabled
+              ? 'frp-off'
+              : frpState === 'starting' || frpState === 'connecting'
+                ? 'frp-starting'
+                : frpState === 'error'
+                  ? 'frp-error'
+                  : frpState === 'unavailable'
+                    ? 'frp-unavailable'
+                    : p2pSupported
+                      ? 'p2p-not-available'
+                      : 'remote-off'
           return json({
             ok: true,
             remoteReady,
+            remotePath,
             reason,
             connect: {
               preferLan: status?.connect?.preferLan !== false,
