@@ -1,0 +1,8 @@
+# Repository ownership. Keep review routed to the maintainer account.
+* @su-jiner
+
+# Release and CI configuration require maintainer review.
+/.github/ @su-jiner
+/.gitlab/ @su-jiner
+/.gitlab-ci.yml @su-jiner
+/installer/ @su-jiner

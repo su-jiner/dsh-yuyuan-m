@@ -1,0 +1,8 @@
+# GitX 代码归属（中文优先）
+# 仓库内的 review 默认路由到维护者账号。
+* @Sujiner
+
+/.gitlab/ @Sujiner
+/.github/ @Sujiner
+/.gitlab-ci.yml @Sujiner
+/installer/ @Sujiner

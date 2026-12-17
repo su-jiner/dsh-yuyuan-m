@@ -1,8 +1,11 @@
-# GitX CI · Metasteer Host Plugin
-# 由共享 GitX runner 执行（无 tag 作业）
+# GitX CI · Metasteer Host Plugin（中文优先内部镜像）
+# 由共享 GitX runner 执行；门禁与 GitHub Actions 保持一致。
 
 stages:
   - check
+  - test
+  - build
+  - release
 
 workflow:
   rules:
@@ -15,17 +18,26 @@ workflow:
 default:
   interruptible: true
 
-repo_sanity:
+variables:
+  NPM_CONFIG_LEGACY_PEER_DEPS: "true"
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
+
+repo_governance:
   stage: check
   needs: []
   script:
     - |
       set -e
       test -s README.md
+      test -s README.zh-CN.md
+      node scripts/check-repo-governance.mjs
+      sh -n installer/install.sh
+      sh -n installer/build-release.sh
       if git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!*.md' ':!*.lock'; then
         echo "发现未解决的合并冲突标记"; exit 1
       fi
-      echo "仓库基础检查通过"
+      echo "仓库治理与双语标准检查通过"
 
 node_typecheck:
   stage: check
@@ -36,3 +48,61 @@ node_typecheck:
       npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
       npm run typecheck
       echo "TypeScript 类型检查通过"
+
+unit_test:
+  stage: test
+  needs: []
+  script:
+    - |
+      set -e
+      npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      npm test
+      echo "单元与契约测试通过"
+
+build_package:
+  stage: build
+  needs: []
+  script:
+    - |
+      set -e
+      npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      npm run check:version
+      npm run build
+      npm pack --dry-run --ignore-scripts
+      echo "构建与打包预检通过"
+
+release_artifacts:
+  stage: release
+  interruptible: false
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+  script:
+    - |
+      set -e
+      npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      GITHUB_REF_NAME="$CI_COMMIT_TAG" node scripts/check-release-version.mjs --tag-env
+      node scripts/check-repo-governance.mjs
+      npm run typecheck
+      npm test
+      npm run build
+      npm pack --ignore-scripts
+      version="${CI_COMMIT_TAG#v}"
+      sh installer/build-release.sh
+      cp "dsh-yuyuan-m-${version}.tgz" dist/release/
+      (
+        cd dist/release
+        sha256sum dsh-yuyuan-m-"${version}"* > "SHA256SUMS-${version}.txt"
+      )
+      ls -lh dist/release
+  artifacts:
+    name: "dsh-yuyuan-m-$CI_COMMIT_TAG"
+    paths:
+      - dist/release/
+    expire_in: 30 days
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: "Metasteer Host · dsh-yuyuan-m $CI_COMMIT_TAG"
+    description: |
+      Metasteer Host 插件 $CI_COMMIT_TAG 发布包。
+      包含 macOS / Linux / Windows / Universal 四个平台包与 SHA256SUMS。
+      发布说明见仓库根目录 CHANGELOG.zh-CN.md 与 GitHub Releases。

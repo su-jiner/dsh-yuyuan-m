@@ -1,0 +1,112 @@
+name: Bug report
+description: Report a reproducible defect in the Host plugin, installer, gateway, or mobile bridge.
+title: "[Bug] "
+labels:
+  - bug
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. English is preferred here; Chinese answers are welcome too.
+        请尽量附上可复现步骤和脱敏日志，不要在 issue 中粘贴设备令牌、Cookie、证书私钥或完整配置。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Pre-flight checks
+      options:
+        - label: I searched existing issues and release notes for the same problem.
+          required: true
+        - label: I removed tokens, cookies, private keys, and personal paths from all logs and screenshots.
+          required: true
+        - label: I am using a supported Node.js runtime (`^22.19.0` or `>=24`) and DeepSeek Harness version.
+          required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Output of `dsh-yuyuan-m --version` or the package version shown in DeepSeek Harness.
+      placeholder: "0.4.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: host-platform
+    attributes:
+      label: Host platform
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows x64
+        - Windows arm64
+        - Linux x64
+        - Linux arm64
+        - Other (describe below)
+    validations:
+      required: true
+  - type: dropdown
+    id: client-platform
+    attributes:
+      label: Client used to connect
+      options:
+        - iOS
+        - iPadOS
+        - watchOS
+        - iPhone Duo
+        - Android
+        - Wear OS
+        - HarmonyOS phone
+        - HarmonyOS watch
+        - Web browser
+        - Not applicable
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Connection channel
+      options:
+        - LAN
+        - Tailscale Funnel
+        - cpolar
+        - cloudflared
+        - Self-hosted FRP
+        - Account P2P
+        - Reverse proxy / Caddy
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest sequence that triggers the bug.
+      placeholder: |
+        1. Install dsh-yuyuan-m 0.4.4 on ...
+        2. Open ...
+        3. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error message and whether retrying reproduces it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs or diagnostics
+      description: Paste only redacted output. Prefer the built-in diagnostics report.
+      render: shell
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, recordings, or additional context
+      description: Drag files here if they help explain the problem. Remove personal information first.
