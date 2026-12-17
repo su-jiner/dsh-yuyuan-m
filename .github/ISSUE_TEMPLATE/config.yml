@@ -5,7 +5,7 @@ contact_links:
     about: Report vulnerabilities privately. Do not disclose credentials, tokens, or private keys in a public issue.
   - name: Chinese-first tracker on GitX / GitX 中文主跟踪仓
     url: https://gitx.cn.xyaax.com/metasteer/metasteer-host-plugin/-/issues
-    about: Internal and Chinese-first issue tracking for the Metasteer team.
+    about: Chinese-first public issue tracker on GitX for the Metasteer Host plugin.
   - name: Installation and pairing guide / 安装与配对文档
     url: https://github.com/su-jiner/dsh-yuyuan-m#quick-start
     about: Check the README, installer notes, and troubleshooting steps before filing an issue.

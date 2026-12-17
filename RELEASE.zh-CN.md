@@ -14,7 +14,7 @@
 仓库以 **AGPL-3.0-only** 开源。
 
 <p align="center">
-  <img src="assets/brand/yuyuan-chibi-logo.svg" alt="驭元 Q 版二创图标" width="84" height="84">
+  <img src="assets/brand/yuyuan-plugin-icon.png" alt="驭元 Q 版二创图标" width="84" height="84">
 </p>
 
 | 文件 | 用途 |
@@ -23,9 +23,10 @@
 | `dsh-yuyuan-m-0.0.1-linux.tar.gz` | Linux 安装包 |
 | `dsh-yuyuan-m-0.0.1-windows.zip` | Windows 安装包（双击 `install.cmd`） |
 | `dsh-yuyuan-m-0.0.1-universal.zip` | 通用安装包，三平台脚本齐全 |
+| `dsh-yuyuan-m-0.0.1.tgz` | npm 插件包本体，可直接用于 `dsh plugin add file:...` |
 | `SHA256SUMS-0.0.1.txt` | 所有发布包的 SHA-256 校验值 |
 
-每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md`、驭元 Q 版二创图标 `logo.png` 和插件包本体。
+每个包内含 `manifest.json`、`SHA256SUMS`、`README-INSTALL.md`、驭元 Q 版二创图标 `logo.png` 和插件包本体。GitHub 与 GitX 两处 Release 页面都为每个资产同时列出双下载地址。
 
 ## 一键安装
 

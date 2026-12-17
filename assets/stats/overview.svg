@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-label="Metasteer Host repository statistics">
+  <defs>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B82F6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="1" stop-color="#111C34"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="430" rx="24" fill="url(#bg)"/>
+  <circle cx="1080" cy="36" r="180" fill="#2563EB" opacity="0.08"/>
+  <circle cx="70" cy="410" r="160" fill="#22C55E" opacity="0.05"/>
+  <text x="48" y="64" fill="#F8FAFC" font-size="26" font-weight="750" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Metasteer Host · dsh-yuyuan-m</text>
+  <text x="48" y="92" fill="#94A3B8" font-size="13" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Repository overview · updated 2026-12-17 · release v0.0.1</text>
+  
+      <g transform="translate(48, 126)">
+        <rect width="254" height="108" rx="18" fill="#0F1A2F" stroke="#1E3A5F" stroke-width="1.5"/>
+        <text x="20" y="30" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="1.6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">STARS</text>
+        <text x="20" y="72" fill="#F8FAFC" font-size="34" font-weight="750" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">0</text>
+        <circle cx="226" cy="32" r="5" fill="#F59E0B"/>
+        <text x="20" y="94" fill="#64748B" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">GitHub stargazers</text>
+      </g>
+      <g transform="translate(326, 126)">
+        <rect width="254" height="108" rx="18" fill="#0F1A2F" stroke="#1E3A5F" stroke-width="1.5"/>
+        <text x="20" y="30" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="1.6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">VIEWS</text>
+        <text x="20" y="72" fill="#F8FAFC" font-size="34" font-weight="750" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">11</text>
+        <circle cx="226" cy="32" r="5" fill="#60A5FA"/>
+        <text x="20" y="94" fill="#64748B" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Last 14 days</text>
+      </g>
+      <g transform="translate(604, 126)">
+        <rect width="254" height="108" rx="18" fill="#0F1A2F" stroke="#1E3A5F" stroke-width="1.5"/>
+        <text x="20" y="30" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="1.6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">DOWNLOADS</text>
+        <text x="20" y="72" fill="#F8FAFC" font-size="34" font-weight="750" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">9</text>
+        <circle cx="226" cy="32" r="5" fill="#22C55E"/>
+        <text x="20" y="94" fill="#64748B" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Release assets</text>
+      </g>
+      <g transform="translate(882, 126)">
+        <rect width="254" height="108" rx="18" fill="#0F1A2F" stroke="#1E3A5F" stroke-width="1.5"/>
+        <text x="20" y="30" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="1.6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">FORKS</text>
+        <text x="20" y="72" fill="#F8FAFC" font-size="34" font-weight="750" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">0</text>
+        <circle cx="226" cy="32" r="5" fill="#C084FC"/>
+        <text x="20" y="94" fill="#64748B" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Community forks</text>
+      </g>
+  <g transform="translate(48, 264)">
+    <rect width="1104" height="128" rx="18" fill="#0F1A2F" stroke="#1E3A5F" stroke-width="1.5" opacity="0.95"/>
+    <text x="26" y="34" fill="#F8FAFC" font-size="14" font-weight="700" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Daily views · last 14 days</text>
+    <text x="26" y="58" fill="#94A3B8" font-size="12" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">4 unique visitors · peak 10/day</text>
+    <g transform="translate(276, 14)">
+    <path d="M 12.0 84.0 L 70.9 84.0 L 129.8 84.0 L 188.8 84.0 L 247.7 84.0 L 306.6 84.0 L 365.5 84.0 L 424.5 84.0 L 483.4 84.0 L 542.3 84.0 L 601.2 84.0 L 660.2 84.0 L 719.1 12.0 L 778.0 76.8 L 778.0 84.0 L 12.0 84.0 Z" fill="url(#area)"/>
+    <line x1="12" y1="84" x2="778" y2="84" stroke="#1E293B" stroke-width="1"/>
+    <path d="M 12.0 84.0 L 70.9 84.0 L 129.8 84.0 L 188.8 84.0 L 247.7 84.0 L 306.6 84.0 L 365.5 84.0 L 424.5 84.0 L 483.4 84.0 L 542.3 84.0 L 601.2 84.0 L 660.2 84.0 L 719.1 12.0 L 778.0 76.8" fill="none" stroke="#60A5FA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="12.0" cy="84.0" r="3" fill="#60A5FA"/><circle cx="70.9" cy="84.0" r="3" fill="#60A5FA"/><circle cx="129.8" cy="84.0" r="3" fill="#60A5FA"/><circle cx="188.8" cy="84.0" r="3" fill="#60A5FA"/><circle cx="247.7" cy="84.0" r="3" fill="#60A5FA"/><circle cx="306.6" cy="84.0" r="3" fill="#60A5FA"/><circle cx="365.5" cy="84.0" r="3" fill="#60A5FA"/><circle cx="424.5" cy="84.0" r="3" fill="#60A5FA"/><circle cx="483.4" cy="84.0" r="3" fill="#60A5FA"/><circle cx="542.3" cy="84.0" r="3" fill="#60A5FA"/><circle cx="601.2" cy="84.0" r="3" fill="#60A5FA"/><circle cx="660.2" cy="84.0" r="3" fill="#60A5FA"/><circle cx="719.1" cy="12.0" r="3" fill="#60A5FA"/><circle cx="778.0" cy="76.8" r="3" fill="#60A5FA"/></g>
+  </g>
+  <text x="48" y="414" fill="#64748B" font-size="11" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">Live data: GitHub Releases, traffic API, and repository metadata</text>
+</svg>

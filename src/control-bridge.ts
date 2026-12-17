@@ -21,7 +21,7 @@ const APPROVAL_TIMEOUT_MS = 10 * 60_000
 const GIT_TIMEOUT_MS = 30_000
 const MAX_BUFFER = 32 * 1024 * 1024
 const MAX_PATHS = 500
-const CONTROL_BRIDGE_VERSION = '0.9.0'
+const CONTROL_BRIDGE_VERSION = '0.9.1'
 const CONTROL_BRIDGE_FEATURES = [
   'approvals', 'rewind', 'file-read', 'computer-images', 'agent-teams', 'dsh-context',
   'host-metrics', 'remote-status', 'approval-tool-calls', 'workspace-changes', 'workspace-state', 'workspace-create', 'workspace-delete',
@@ -30,6 +30,11 @@ const CONTROL_BRIDGE_FEATURES = [
   'harness-catalog', 'harness-services', 'harness-events', 'harness-configs',
   'harness-providers', 'harness-inspect', 'harness-rpc', 'harness-rpc-invoke', 'harness-tools', 'harness-tools-execute',
   'agent-teams-state', 'agent-teams-plan', 'agent-teams-halt',
+  'harness-rc4-complete', 'harness-rc4-streams', 'approval-display', 'approval-countdown',
+  'session-search', 'workspace-files', 'terminal-control', 'connectors', 'cua-access',
+  'jobs-detail', 'schedule-catalog', 'deliverables-control', 'workflow-control',
+  'quotes', 'feedback', 'action-cards', 'subagents', 'agent-presets', 'auto-review',
+  'read-aloud', 'skills', 'mcp-manager', 'settings-write',
 ] as const
 
 /** What the host can truthfully say about its current remote entry. */
@@ -64,7 +69,12 @@ interface PendingApproval {
   readonly sessionId: string
   readonly toolName: string
   readonly reason: string
+  readonly displayReason?: string | undefined
+  readonly approveLabel?: string | undefined
+  readonly rejectLabel?: string | undefined
+  readonly rememberLabel?: string | undefined
   readonly createdAt: number
+  readonly expiresAt: number
   readonly toolCallId: string | null
   readonly settle: (outcome: 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable') => void
 }
@@ -723,19 +733,27 @@ function harnessInspect(
   return inspect.query(platform, provider, method, input as any, agent as any, signal)
 }
 
-function harnessJsonSafe(value: unknown, depth = 0): unknown {
+export function harnessJsonSafe(value: unknown, depth = 0): unknown {
   if (depth > 8) return undefined
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (typeof value === 'bigint') return value.toString()
-  if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol') return undefined
+  const kind = typeof value
+  if (value === null || kind === 'string' || kind === 'boolean') return value
+  if (kind === 'number') return Number.isFinite(value as number) ? value : null
+  if (kind === 'bigint') return (value as bigint).toString()
+  if (kind === 'undefined' || kind === 'function' || kind === 'symbol') return undefined
   if (Array.isArray(value)) {
-    return value.map(item => harnessJsonSafe(item, depth + 1)).filter(item => item !== undefined)
+    // 单次遍历直接构造紧凑数组，避免 map 临时数组 + filter 二次遍历。
+    const out: unknown[] = []
+    for (let index = 0; index < value.length; index += 1) {
+      const next = harnessJsonSafe(value[index], depth + 1)
+      if (next !== undefined) out.push(next)
+    }
+    return out
   }
-  if (typeof value === 'object') {
+  if (kind === 'object') {
     const out: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      const next = harnessJsonSafe(item, depth + 1)
+    for (const key in value as Record<string, unknown>) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue
+      const next = harnessJsonSafe((value as Record<string, unknown>)[key], depth + 1)
       if (next !== undefined) out[key] = next
     }
     return out
@@ -851,11 +869,17 @@ export function installControlBridge(
         pending.delete(id)
         resolveOutcome(outcome)
       }
+      const createdAt = Date.now()
       pending.set(id, {
         id, sessionId,
         toolName: typeof request?.toolName === 'string' ? request.toolName : 'tool',
         reason: typeof request?.reason === 'string' ? request.reason : '',
-        createdAt: Date.now(),
+        displayReason: approvalDisplayReason(request),
+        approveLabel: typeof request?.approveLabel === 'string' ? request.approveLabel : undefined,
+        rejectLabel: typeof request?.rejectLabel === 'string' ? request.rejectLabel : undefined,
+        rememberLabel: typeof request?.rememberLabel === 'string' ? request.rememberLabel : undefined,
+        createdAt,
+        expiresAt: createdAt + APPROVAL_TIMEOUT_MS,
         toolCallId: approvalToolCallId(request),
         settle,
       })
@@ -1674,7 +1698,10 @@ export function installControlBridge(
           return json({
             approvals: [...pending.values()].map(item => ({
               id: item.id, sessionId: item.sessionId, toolName: item.toolName,
-              reason: item.reason, createdAt: item.createdAt, ageMs: now - item.createdAt,
+              reason: item.reason, displayReason: item.displayReason,
+              approveLabel: item.approveLabel, rejectLabel: item.rejectLabel, rememberLabel: item.rememberLabel,
+              createdAt: item.createdAt, ageMs: now - item.createdAt,
+              expiresAt: item.expiresAt, remainingMs: Math.max(0, item.expiresAt - now),
               toolCallId: item.toolCallId,
             })),
           })
@@ -1864,6 +1891,27 @@ export function installControlBridge(
               snapshot: 'harness/snapshot',
               rawHttp: '/api（官方 Typert 网关，经主机登录态代理）',
               rawWs: '/api/remote.mux（官方 remote.mux，支持全部 follow/cancel 流）',
+              streamRpc: 'open /api/remote.mux + {type:open,endpoint,payload:{args}}，item 帧为下行、item/end 帧为上行',
+              settingsWrite: 'POST settings/replace | settings/mutate | settings/update',
+              plugins: 'pluginManager/* + pluginMarket/*',
+              jobs: 'job/list | job/kill | job/follow',
+              schedule: 'schedule/list | schedule/catalog | schedule/view | schedule/history | schedule/create | schedule/edit | schedule/run | schedule/deleteInactive',
+              deliverables: 'deliverables/* 与 presented/artifacts 投影',
+              workflow: 'workflow/* 与 workflowRuns 投影',
+              quotes: 'message-quotes 投影与 session-reference',
+              feedback: 'messageFeedback/put | delete | list',
+              actionCards: 'actionCards/act | action-cards/decision',
+              subagents: 'subagents/* | subagent/*',
+              agentPresets: 'agentPresets/list | read | select | composed',
+              autoReview: 'auto-review 事件/投影',
+              cua: 'cuaAccess/* 与 cua/cua_run_code 工具',
+              readAloud: 'readAloud/configure | plan | synthesize | follow | sample',
+              terminal: 'terminal/create | attach | watch | list | close | rename | shells | environment | handBack',
+              workspaceFiles: 'workspaceFiles/list | read | readBytes | search | stat | changes',
+              skills: 'skills/list',
+              connectors: 'connectors/* + connectorAccounts/* + mcpManager/*',
+              sessionSearch: 'session/search | session/title | session/fork | session/attachment',
+              fileUploads: 'fileUploads/upload + fileReferences/list',
             },
             liveServiceKeys,
           })
@@ -2136,6 +2184,24 @@ export function installControlBridge(
     unregister()
     for (const item of pending.values()) item.settle('cancelled')
   }
+}
+
+function approvalDisplayReason(request: any): string | undefined {
+  const candidates: unknown[] = [
+    request?.displayReason,
+    request?.display?.reason,
+    request?.reasonText,
+    request?.title,
+  ]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0 && candidate.length <= 2000) return candidate.trim()
+    if (candidate !== null && typeof candidate === 'object') {
+      const record = candidate as Record<string, unknown>
+      const nested = record.zh ?? record['zh-CN'] ?? record.en
+      if (typeof nested === 'string' && nested.trim().length > 0) return nested.trim()
+    }
+  }
+  return undefined
 }
 
 function approvalToolCallId(request: any): string | null {

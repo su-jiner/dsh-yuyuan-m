@@ -563,7 +563,24 @@ interface HostPeerSession {
   wsPending: Record<string, unknown>[]
   pendingCandidates: unknown[]
   relay: boolean
+  /** 对端声明 chunk-v1 后才对大帧分片，旧客户端保持原有裸帧行为。 */
+  chunking: boolean
+  outbox: Buffer[]
+  outboxRunning: boolean
+  chunkTransfer: { id: string; total: number; acked: number; wake: (() => void) | undefined } | undefined
+  incomingChunks: Map<string, { total: number; parts: Array<Buffer | undefined>; received: number }>
+  transferSeq: number
+  closed: boolean
 }
+
+const RELAY_CHUNK_FEATURE = 'chunk-v1'
+/** 单个分片原始字节数；外层两次 Base64 后仍明显低于服务端 8MiB 读取上限。 */
+const RELAY_CHUNK_SIZE = 512 * 1024
+/** 每个传输窗口允许的在途分片数，配合 ACK 为慢网络提供背压。 */
+const RELAY_CHUNK_WINDOW = 8
+const RELAY_CHUNK_ACK_TIMEOUT_MS = 30_000
+const RELAY_CHUNK_MAX_TOTAL = 32768
+const RELAY_CHUNK_MAX_INCOMING_TRANSFERS = 16
 
 interface HostLinkOptions {
   readonly wsUrl: string
@@ -697,7 +714,7 @@ export class MetasteerHostLink {
     if (sessionId === '') return
     if (type === 'session.invite' || type === 'offer' || type === 'candidate' || type === 'relay') {
       // Signaling can arrive slightly out of order; a placeholder keeps early ICE/relay frames.
-      if (!this.peers.has(sessionId)) this.peers.set(sessionId, { id: sessionId, pc: undefined as unknown as WeriftPeerConnection, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: [], relay: false })
+      if (!this.peers.has(sessionId)) this.peers.set(sessionId, { id: sessionId, pc: undefined as unknown as WeriftPeerConnection, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: [], relay: false, chunking: false, outbox: [], outboxRunning: false, chunkTransfer: undefined, incomingChunks: new Map(), transferSeq: 0, closed: false })
     }
     if (type === 'session.invite') return
     if (type === 'relay') {
@@ -751,7 +768,7 @@ export class MetasteerHostLink {
       return
     }
     const pc = new RTCPeerConnection({ iceServers: normalizeIceServers(this.options.iceServers) })
-    const session: HostPeerSession = { id: sessionId, pc, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: earlyCandidates, relay: false }
+    const session: HostPeerSession = { id: sessionId, pc, localWs: undefined, wsId: undefined, wsPending: [], pendingCandidates: earlyCandidates, relay: false, chunking: false, outbox: [], outboxRunning: false, chunkTransfer: undefined, incomingChunks: new Map(), transferSeq: 0, closed: false }
     this.peers.set(sessionId, session)
     pc.onIceCandidate.subscribe(candidate => {
       if (candidate === undefined) return
@@ -804,8 +821,16 @@ export class MetasteerHostLink {
 
   private async handleFrame(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
     const type = typeof frame.type === 'string' ? frame.type : ''
-    if (type === 'ping') { this.sendData(session, { type: 'pong', at: new Date().toISOString() }); return }
-    if (type === 'http.request') { await this.handleHttpFrame(session, frame); return }
+    if (type === 'hello') {
+      session.chunking = true
+      this.sendControl(session, { type: 'hello', features: [RELAY_CHUNK_FEATURE] })
+      return
+    }
+    if (type === 'chunk.ack') { this.onChunkAck(session, frame); return }
+    if (type === 'chunk') { this.onChunk(session, frame); return }
+    if (type === 'ping') { this.sendControl(session, { type: 'pong', at: new Date().toISOString() }); return }
+    // 不阻塞信令串行队列：HTTP 请求执行期间仍需及时处理 ping / chunk.ack / chunk。
+    if (type === 'http.request') { void this.handleHttpFrame(session, frame); return }
     if (type === 'ws.open') { await this.handleWsOpen(session, frame); return }
     if (type === 'ws.message') {
       const id = typeof frame.id === 'string' ? frame.id : ''
@@ -1151,16 +1176,166 @@ export class MetasteerHostLink {
     try { socket.send(frame.binary === true ? Buffer.from(data, 'base64') : data) } catch { /* the close event reports the failure */ }
   }
 
-  private sendData(session: HostPeerSession, value: unknown): void {
+  /** 发送无需保序的控制帧（hello / ping / pong / chunk / chunk.ack），不进入大帧队列。 */
+  private sendControl(session: HostPeerSession, value: unknown): void {
+    if (session.closed) return
+    this.sendRawInner(session, Buffer.from(JSON.stringify(value), 'utf8'))
+  }
+
+  /** 真正写入底层通道；relay 为外层 base64，DataChannel 为原样 JSON 文本。 */
+  private sendRawInner(session: HostPeerSession, payload: Buffer): void {
     if (session.relay) {
-      this.send({ type: 'relay', sessionId: session.id, data: Buffer.from(JSON.stringify(value)).toString('base64') })
+      this.send({ type: 'relay', sessionId: session.id, data: payload.toString('base64') })
       return
     }
     if (session.dc?.readyState !== 'open') return
-    try { session.dc.send(JSON.stringify(value)) } catch { /* data channel will close */ }
+    try { session.dc.send(payload.toString('utf8')) } catch { /* data channel will close */ }
+  }
+
+  /**
+   * 发送业务帧。小帧直接写；大帧且对端支持 chunk-v1 时按单通道有序队列分片发送。
+   * 返回 void（与原有调用方兼容）；分片过程中通过 ACK 窗口控制背压，不会淹没服务端发送队列。
+   */
+  private sendData(session: HostPeerSession, value: unknown): void {
+    if (session.closed) return
+    const payload = Buffer.from(JSON.stringify(value), 'utf8')
+    if ((!session.chunking || payload.length <= RELAY_CHUNK_SIZE) && !session.outboxRunning && session.outbox.length === 0) {
+      this.sendRawInner(session, payload)
+      return
+    }
+    session.outbox.push(payload)
+    void this.pumpOutbox(session)
+  }
+
+  private async pumpOutbox(session: HostPeerSession): Promise<void> {
+    if (session.outboxRunning) return
+    session.outboxRunning = true
+    try {
+      while (!session.closed && session.outbox.length > 0) {
+        const payload = session.outbox.shift()!
+        if (!session.chunking || payload.length <= RELAY_CHUNK_SIZE) {
+          this.sendRawInner(session, payload)
+          continue
+        }
+        await this.sendChunked(session, payload)
+      }
+    } catch {
+      // 分片确认超时或会话关闭：丢弃该会话剩余大帧，避免队列永久卡死。
+      session.outbox = []
+    } finally {
+      session.outboxRunning = false
+      if (!session.closed && session.outbox.length > 0) void this.pumpOutbox(session)
+    }
+  }
+
+  private async sendChunked(session: HostPeerSession, payload: Buffer): Promise<void> {
+    const transferId = `h${Date.now().toString(36)}-${String(++session.transferSeq)}`
+    const total = Math.ceil(payload.length / RELAY_CHUNK_SIZE)
+    if (total <= 0 || total > RELAY_CHUNK_MAX_TOTAL) throw new Error('chunk_too_large')
+    const transfer = { id: transferId, total, acked: 0, wake: undefined as (() => void) | undefined }
+    session.chunkTransfer = transfer
+    try {
+      for (let index = 0; index < total; index += 1) {
+        while (index - transfer.acked >= RELAY_CHUNK_WINDOW) {
+          await this.waitChunkAck(session, transfer, index - RELAY_CHUNK_WINDOW + 1)
+        }
+        if (session.closed) throw new Error('session_closed')
+        const start = index * RELAY_CHUNK_SIZE
+        const chunk = payload.subarray(start, Math.min(payload.length, start + RELAY_CHUNK_SIZE))
+        this.sendControl(session, {
+          type: 'chunk', transferId, index, total,
+          data: chunk.toString('base64'), last: index === total - 1,
+        })
+      }
+      await this.waitChunkAck(session, transfer, total)
+    } finally {
+      if (session.chunkTransfer === transfer) session.chunkTransfer = undefined
+    }
+  }
+
+  private waitChunkAck(session: HostPeerSession, transfer: { id: string; total: number; acked: number; wake: (() => void) | undefined }, target: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const cleanup = (): void => {
+        if (timer !== undefined) clearTimeout(timer)
+        timer = undefined
+        if (transfer.wake === onAck) transfer.wake = undefined
+      }
+      const finish = (error?: Error): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        if (error === undefined) resolve()
+        else reject(error)
+      }
+      const onAck = (): void => {
+        if (settled) return
+        if (session.closed) { finish(new Error('session_closed')); return }
+        if (transfer.acked >= target) { finish(); return }
+        // 被提前唤醒但目标尚未达到时，继续等待下一次 ACK 并重新计时。
+        if (timer !== undefined) clearTimeout(timer)
+        timer = setTimeout(() => finish(new Error('chunk_ack_timeout')), RELAY_CHUNK_ACK_TIMEOUT_MS)
+        transfer.wake = onAck
+      }
+      if (session.closed) { finish(new Error('session_closed')); return }
+      if (transfer.acked >= target) { finish(); return }
+      timer = setTimeout(() => finish(new Error('chunk_ack_timeout')), RELAY_CHUNK_ACK_TIMEOUT_MS)
+      transfer.wake = onAck
+    })
+  }
+
+  private onChunkAck(session: HostPeerSession, frame: Record<string, unknown>): void {
+    const transferId = typeof frame.transferId === 'string' ? frame.transferId : ''
+    const index = typeof frame.index === 'number' && Number.isInteger(frame.index) ? frame.index : -1
+    const transfer = session.chunkTransfer
+    if (transfer === undefined || transfer.id !== transferId || index < 0 || index >= transfer.total) return
+    if (index + 1 > transfer.acked) transfer.acked = index + 1
+    const wake = transfer.wake
+    transfer.wake = undefined
+    wake?.()
+  }
+
+  private onChunk(session: HostPeerSession, frame: Record<string, unknown>): void {
+    const transferId = typeof frame.transferId === 'string' ? frame.transferId : ''
+    const index = typeof frame.index === 'number' && Number.isInteger(frame.index) ? frame.index : -1
+    const total = typeof frame.total === 'number' && Number.isInteger(frame.total) ? frame.total : -1
+    const encoded = typeof frame.data === 'string' ? frame.data : ''
+    if (transferId === '' || index < 0 || total <= 0 || total > RELAY_CHUNK_MAX_TOTAL || index >= total) return
+    let entry = session.incomingChunks.get(transferId)
+    if (entry === undefined) {
+      if (session.incomingChunks.size >= RELAY_CHUNK_MAX_INCOMING_TRANSFERS) return
+      entry = { total, parts: new Array<Buffer | undefined>(total), received: 0 }
+      session.incomingChunks.set(transferId, entry)
+    } else if (entry.total !== total || index >= entry.total) {
+      return
+    }
+    if (entry.parts[index] === undefined) {
+      entry.parts[index] = Buffer.from(encoded, 'base64')
+      entry.received += 1
+    }
+    this.sendControl(session, { type: 'chunk.ack', transferId, index })
+    if (entry.received < entry.total) return
+    session.incomingChunks.delete(transferId)
+    const parts = entry.parts
+    if (parts.some(part => part === undefined)) return
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(Buffer.concat(parts as Buffer[]).toString('utf8'))
+    } catch {
+      this.sendControl(session, { type: 'error', message: 'invalid_chunk' })
+      return
+    }
+    if (typeof parsed === 'object' && parsed !== null) void this.handleFrame(session, parsed as Record<string, unknown>)
   }
 
   private closePeer(session: HostPeerSession): void {
+    session.closed = true
+    const wake = session.chunkTransfer?.wake
+    session.chunkTransfer = undefined
+    wake?.()
+    session.outbox = []
+    session.incomingChunks.clear()
     session.localWs?.close(1000, 'session closed')
     session.localWs = undefined
     session.dc?.close()

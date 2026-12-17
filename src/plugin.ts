@@ -525,12 +525,33 @@ function remoteControlPayload(
     ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
     ...(gateway === undefined ? {} : { extensions: gateway.extensionStatus() }),
     providers: {
+      tailscale: { bundled: true, running: providerStatuses.tailscale.enabled, state: providerStatuses.tailscale.state },
+      cpolar: {
+        bundled: false,
+        running: providerStatuses.cpolar.enabled,
+        state: providerStatuses.cpolar.state,
+        component: cpolarComponent,
+      },
+      cloudflared: {
+        bundled: false,
+        running: providerStatuses.cloudflared.enabled,
+        state: providerStatuses.cloudflared.state,
+        component: cloudflaredComponent,
+        configuration: cloudflaredConfiguration,
+      },
       frp: {
         bundled: false,
         running: providerStatuses.frp.enabled,
         state: providerStatuses.frp.state,
         component: frpComponent,
         configuration: frpConfiguration,
+      },
+      origin: {
+        bundled: true,
+        running: providerStatuses.origin.enabled,
+        state: providerStatuses.origin.state,
+        configuration: originConfiguration,
+        component: caddyComponentStatus,
       },
     },
   }
@@ -1763,6 +1784,26 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           const body = await readJsonObject(request, 4096)
           const running = body.running
           if (typeof running !== 'boolean') throw new HttpError(400, 'bad_request')
+          // 远程开关必须在所选通道完成配置后开启；后端按通道强制校验，避免绕过 UI。
+          if (running) {
+            const selected = remoteProviders.selected
+            if (selected === 'frp') {
+              if (frpConfig.status().configured !== true) throw new HttpError(409, 'remote_config_required')
+              if (frpComponent.status().installed !== true) throw new HttpError(409, 'frp_component_missing')
+            } else if (selected === 'cpolar') {
+              if (cpolarComponent.status().installed !== true) throw new HttpError(409, 'cpolar_component_missing')
+              if (cpolarComponent.status().configured !== true) throw new HttpError(409, 'cpolar_config_missing')
+            } else if (selected === 'cloudflared') {
+              if (cloudflaredComponent.status().installed !== true) throw new HttpError(409, 'cloudflared_component_missing')
+            } else if (selected === 'origin') {
+              if (originController.mode() === 'managed') {
+                if (caddyComponent.status().installed !== true) throw new HttpError(409, 'caddy_component_unavailable')
+                if (caddyConfig.status().configured !== true) throw new HttpError(409, 'origin_config_missing')
+              } else if (originConfig.status().configured !== true) {
+                throw new HttpError(409, 'origin_config_missing')
+              }
+            }
+          }
           await remoteProviders.mutate(async controller => controller.setEnabled(running))
           sendJson(response, 200, remotePayload(), false)
           return

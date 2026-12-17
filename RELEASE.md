@@ -14,7 +14,7 @@
 The repository is public under **AGPL-3.0-only**.
 
 <p align="center">
-  <img src="assets/brand/yuyuan-chibi-logo.svg" alt="Yuyuan chibi mascot logo" width="84" height="84">
+  <img src="assets/brand/yuyuan-plugin-icon.png" alt="Yuyuan chibi mascot logo" width="84" height="84">
 </p>
 
 | File | Purpose |
@@ -23,9 +23,10 @@ The repository is public under **AGPL-3.0-only**.
 | `dsh-yuyuan-m-0.0.1-linux.tar.gz` | Linux installer archive |
 | `dsh-yuyuan-m-0.0.1-windows.zip` | Windows installer archive (run `install.cmd`) |
 | `dsh-yuyuan-m-0.0.1-universal.zip` | Universal archive with scripts for all three platforms |
+| `dsh-yuyuan-m-0.0.1.tgz` | Direct npm plugin package for `dsh plugin add file:...` |
 | `SHA256SUMS-0.0.1.txt` | SHA-256 checksums for all release assets |
 
-Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, the Yuyuan chibi mascot `logo.png`, and the plugin package.
+Each archive contains `manifest.json`, `SHA256SUMS`, `README-INSTALL.md`, the Yuyuan chibi mascot `logo.png`, and the plugin package. Both release pages list GitHub and GitX download links for every asset.
 
 ## One-step install
 

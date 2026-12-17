@@ -26,7 +26,7 @@ describe('Harness universal control bridge', () => {
       cordisInspect: {
         list: () => [{ id: 'Service', platform: 'host' }],
         query: async (_platform: string, provider: string, method: string) => {
-          if (provider === 'Runtime') return { version: '0.3.0-rc.2' }
+          if (provider === 'Runtime') return { version: '0.3.0-rc.4' }
           if (provider === 'Service') return { mode: 'catalog', services: [{ key: 'tools', methods: [{ signature: 'list()' }] }] }
           if (provider === 'Event') return { mode: 'catalog', events: [{ name: 'tools/change' }] }
           if (provider === 'Config') return { entries: [], total: 0 }
@@ -96,7 +96,7 @@ describe('Harness universal control bridge', () => {
 
     const catalog = JSON.parse((await route('GET', 'harness/catalog')(makeRequest('GET', 'harness/catalog'))).body)
     expect(catalog.ok).toBe(true)
-    expect(catalog.runtime).toEqual({ version: '0.3.0-rc.2' })
+    expect(catalog.runtime).toEqual({ version: '0.3.0-rc.4' })
     expect(catalog.counts.rpcEndpoints).toBe(2)
     expect(catalog.counts.tools).toBe(1)
 

@@ -1806,7 +1806,7 @@ interface ServerCertificateAuthority {
 export declare function issueServerCertificate(authority: ServerCertificateAuthority, target: ServerCertificateTarget, output: ServerCertificateFiles, lifetimeDays?: number): Promise<void>;
 //#endregion
 //#region src/remote.d.ts
-/** Remote transports kept for API compatibility; at runtime only frpc is selectable. */
+/** Remote transports supported by the desktop plugin and Android client. */
 type RemoteProvider = 'tailscale' | 'cpolar' | 'cloudflared' | 'frp' | 'origin';
 /** Common safe status returned by every remote provider controller. */
 interface RemoteProviderStatus {
@@ -1859,8 +1859,8 @@ export declare class JsonRemoteProviderStore {
   load(): Promise<RemoteProviderState>;
   save(state: RemoteProviderState): Promise<void>;
 }
-/** Resolve the remote provider. Only frpc is supported; any environment value is ignored. */
-export declare function configuredRemoteProvider(_environment: NodeJS.ProcessEnv): RemoteProvider;
+/** Resolve the first-run provider without letting environment values bypass validation. */
+export declare function configuredRemoteProvider(environment: NodeJS.ProcessEnv): RemoteProvider;
 //#endregion
 //#region src/frp.d.ts
 /** Product-facing states for the restricted self-hosted FRP transport. */
@@ -2615,7 +2615,20 @@ export declare class MetasteerHostLink {
   private getUpstreamCookie;
   private handleWsOpen;
   private sendLocalWsFrame;
+  /** 发送无需保序的控制帧（hello / ping / pong / chunk / chunk.ack），不进入大帧队列。 */
+  private sendControl;
+  /** 真正写入底层通道；relay 为外层 base64，DataChannel 为原样 JSON 文本。 */
+  private sendRawInner;
+  /**
+   * 发送业务帧。小帧直接写；大帧且对端支持 chunk-v1 时按单通道有序队列分片发送。
+   * 返回 void（与原有调用方兼容）；分片过程中通过 ACK 窗口控制背压，不会淹没服务端发送队列。
+   */
   private sendData;
+  private pumpOutbox;
+  private sendChunked;
+  private waitChunkAck;
+  private onChunkAck;
+  private onChunk;
   private closePeer;
   private send;
 }

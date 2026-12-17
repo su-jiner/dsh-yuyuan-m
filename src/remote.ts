@@ -8,7 +8,7 @@ import type { MobileAccessGateway } from './gateway.js'
 import type { MobileAccessControlState } from './control.js'
 import { restrictPrivateFile } from './private-file.js'
 
-/** Remote transports kept for API compatibility; at runtime only frpc is selectable. */
+/** Remote transports supported by the desktop plugin and Android client. */
 export type RemoteProvider = 'tailscale' | 'cpolar' | 'cloudflared' | 'frp' | 'origin'
 
 /** Common safe status returned by every remote provider controller. */
@@ -54,7 +54,7 @@ export interface RemoteProviderState {
   readonly provider: RemoteProvider
 }
 
-export const REMOTE_PROVIDERS: readonly RemoteProvider[] = Object.freeze(['frp'])
+export const REMOTE_PROVIDERS: readonly RemoteProvider[] = Object.freeze(['tailscale', 'cpolar', 'cloudflared', 'frp', 'origin'])
 
 /** Persist only the selected remote provider. */
 export interface RemoteProviderStore {
@@ -254,7 +254,8 @@ export function parseRemoteProviderState(value: unknown): RemoteProviderState {
   }
   const record = value as Record<string, unknown>
   if (record.version !== 1
-    || record.provider !== 'frp'
+    || (record.provider !== 'tailscale' && record.provider !== 'cpolar' && record.provider !== 'cloudflared'
+      && record.provider !== 'frp' && record.provider !== 'origin')
     || Reflect.ownKeys(record).some(key => key !== 'version' && key !== 'provider')) {
     throw new Error('remote provider state has an unsupported format')
   }
@@ -283,13 +284,7 @@ export class JsonRemoteProviderStore {
     try { parsed = JSON.parse(await readFile(this.file, 'utf8')) as unknown } catch (error) {
       throw new Error('remote provider state is not valid JSON', { cause: error })
     }
-    try {
-      return parseRemoteProviderState(parsed)
-    } catch {
-      // Legacy states referencing removed providers (tailscale/cpolar/cloudflared/origin)
-      // migrate to the single supported frpc provider instead of failing startup.
-      return Object.freeze({ version: 1, provider: this.defaultProvider })
-    }
+    return parseRemoteProviderState(parsed)
   }
 
   async save(state: RemoteProviderState): Promise<void> {
@@ -316,7 +311,11 @@ export class JsonRemoteProviderStore {
   }
 }
 
-/** Resolve the remote provider. Only frpc is supported; any environment value is ignored. */
-export function configuredRemoteProvider(_environment: NodeJS.ProcessEnv): RemoteProvider {
-  return 'frp'
+/** Resolve the first-run provider without letting environment values bypass validation. */
+export function configuredRemoteProvider(environment: NodeJS.ProcessEnv): RemoteProvider {
+  const value = environment.DSH_MOBILE_REMOTE_PROVIDER ?? 'tailscale'
+  if (value !== 'tailscale' && value !== 'cpolar' && value !== 'cloudflared' && value !== 'frp' && value !== 'origin') {
+    throw new Error('DSH_MOBILE_REMOTE_PROVIDER must be tailscale, cpolar, cloudflared, frp, or origin')
+  }
+  return value
 }
