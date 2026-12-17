@@ -86,7 +86,7 @@
   <img src="assets/stats/star-history.svg" alt="GitHub 星标增长曲线" width="88%">
 </p>
 
-<p align="center"><sub>图表由 <code>scripts/update-repo-stats.mjs</code> 根据 GitHub 仓库元数据、Release 与访问统计每日自动刷新。</sub></p>
+<p align="center"><sub>图表与 Shields 数据由 <code>scripts/update-repo-stats.mjs</code> 根据 GitHub 仓库元数据、Release 与访问统计生成（<code>npm run stats</code>）。</sub></p>
 
 ## 下载
 

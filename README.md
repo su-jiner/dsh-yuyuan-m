@@ -87,7 +87,7 @@
   <img src="assets/stats/star-history.svg" alt="GitHub star history chart" width="88%">
 </p>
 
-<p align="center"><sub>Charts refresh daily from GitHub metadata, Releases, and traffic statistics via <code>scripts/update-repo-stats.mjs</code>.</sub></p>
+<p align="center"><sub>Charts and Shields payloads are generated from GitHub metadata, Releases, and traffic statistics by <code>scripts/update-repo-stats.mjs</code> (<code>npm run stats</code>).</sub></p>
 
 ## Download
 
