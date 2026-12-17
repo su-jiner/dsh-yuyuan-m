@@ -12,11 +12,11 @@ The built-in cloudflared provider runs in one of two modes, chosen in the panel 
 | Availability | Officially for testing: rate-limited, no uptime guarantee | Carried by your own Cloudflare account |
 | Settings | None | Connector token, public hostname, local forward port |
 
-Cloudflare provides the public hostname and TLS. The plugin runs `cloudflared` locally and forwards requests to its paired-device gateway. The computer connects out to Cloudflare, so a home-network inbound port and managed Caddy's Tencent Cloud DNSPod credentials are not required. Select **Remote access** in the Android app; a mobile browser can also use the public HTTPS pairing link. The tunnel does not replace DSH Mobile pairing.
+Cloudflare provides the public hostname and TLS. The plugin runs `cloudflared` locally and forwards requests to its paired-device gateway. The computer connects out to Cloudflare, so a home-network inbound port and managed Caddy's Tencent Cloud DNSPod credentials are not required. Select **Remote access** in the Android app; a mobile browser can also use the public HTTPS pairing link. The tunnel does not replace dsh-yuyuan-m pairing.
 
 ## Quick tunnel feature limits
 
-[Cloudflare's official limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations) include no uptime guarantee, up to 200 in-flight requests and no SSE. DSH Mobile uses SSE for extension changes, task completion and online revocation events. Quick-tunnel extension updates fall back to periodic checks; completion notifications and immediate revocation notices may not arrive, and missed completion events are not replayed. Server-side revocation still blocks access. For regular use, choose a named tunnel or another channel.
+[Cloudflare's official limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations) include no uptime guarantee, up to 200 in-flight requests and no SSE. dsh-yuyuan-m uses SSE for extension changes, task completion and online revocation events. Quick-tunnel extension updates fall back to periodic checks; completion notifications and immediate revocation notices may not arrive, and missed completion events are not replayed. Server-side revocation still blocks access. For regular use, choose a named tunnel or another channel.
 
 ## Prerequisites
 
@@ -24,22 +24,22 @@ Cloudflare provides the public hostname and TLS. The plugin runs `cloudflared` l
 2. A Cloudflare account permitted to manage that domain and Tunnel.
 3. The cloudflared component installed in the panel. Named and quick tunnels share the same official client.
 
-The component supports Windows x64, Linux x64/arm64 and macOS x64/arm64. Official downloads are verified before installation; macOS also verifies the extracted executable. Components remain inside DSH Mobile's private directory.
+The component supports Windows x64, Linux x64/arm64 and macOS x64/arm64. Official downloads are verified before installation; macOS also verifies the extracted executable. Components remain inside dsh-yuyuan-m's private directory.
 
 ## Create the tunnel in the Cloudflare dashboard
 
 1. In the Cloudflare dashboard, open **Networking → Tunnels** and create a tunnel named, for example, `dsh-mobile`.
-2. Obtain its Tunnel token from the connector instructions. **Do not run the service-install command**: DSH Mobile manages the verified cloudflared process.
+2. Obtain its Tunnel token from the connector instructions. **Do not run the service-install command**: dsh-yuyuan-m manages the verified cloudflared process.
 3. Open **Routes → Add route → Published application** and add a public hostname:
    - Subdomain `dsh`, and pick your domain, giving `dsh.example.com`
    - Service: **HTTP** → `127.0.0.1:3444`
-4. Save the route and enter the connector token in the DSH Mobile panel below. It is a credential: never put it in an issue, screenshot or log.
+4. Save the route and enter the connector token in the dsh-yuyuan-m panel below. It is a credential: never put it in an issue, screenshot or log.
 
 These labels follow [Cloudflare's current official guide](https://developers.cloudflare.com/tunnel/get-started/); older dashboards may call the published route Public Hostname. This setup uses an HTTP loopback Service and does not require disabling TLS verification.
 
 > `127.0.0.1:3444` is the panel's "Local forward port". Cloudflare routes the public hostname to exactly that port, so it must match what you enter in the panel and must not change afterwards.
 
-## Fill in the DSH Mobile panel
+## Fill in the dsh-yuyuan-m panel
 
 1. **Mobile access → Remote → cloudflared**.
 2. Set the tunnel type to **Named**.
@@ -66,9 +66,9 @@ The old address may show **Address may have changed** or temporarily unreachable
 
 ## Security boundary
 
-- The token is written only into the DSH Mobile private directory (by default `$DSH_HOME/mobile-access/remote/cloudflared/tunnel.json`; Unix mode `0600`, restricted ACL on Windows) and is passed to `cloudflared` **only** through the `TUNNEL_TOKEN` environment variable, never on the command line.
+- The token is written only into the dsh-yuyuan-m private directory (by default `$DSH_HOME/yuyuan-host/remote/cloudflared/tunnel.json`; Unix mode `0600`, restricted ACL on Windows) and is passed to `cloudflared` **only** through the `TUNNEL_TOKEN` environment variable, never on the command line.
 - The token is never returned to a browser or a phone. Panel status carries only whether it is configured, plus the hostname and port.
-- Behind the tunnel sits DSH Mobile's own authenticated gateway: the public hostname exposes that gateway, and DSH still requires paired-device credentials.
+- Behind the tunnel sits dsh-yuyuan-m's own authenticated gateway: the public hostname exposes that gateway, and DSH still requires paired-device credentials.
 - The plugin adds no system service, startup item, registry entry or PATH entry. Disabling the channel ends the process.
 
 ## Error codes

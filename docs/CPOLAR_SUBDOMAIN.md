@@ -2,11 +2,11 @@
 
 [English guide](CPOLAR_SUBDOMAIN.en.md)
 
-> 需要插件 **0.6.7 或更新版本**；0.6.6 及之前版本尚不读取这两个配置项。此功能不要求更新 Android App。
+> 已包含在插件 **0.0.1** 中，此功能不要求更新 Android App。
 
 cpolar 默认分配临时公网地址。账号预留子域名后，可请求使用固定地址，减少重启隧道后更新书签或重新配对的次数。固定地址不意味着隧道永远在线，也不取消设备凭据过期或撤销后的重新配对要求。
 
-公网入口仍由 DSH Mobile Gateway 处理，沿用 HTTPS、设备配对和授权检查；不是直接开放 DSH 的普通 WebServer。此通道由电脑主动连接 cpolar，不要求家中有公网入站端口或使用腾讯云 DNSPod；隧道可用性与速度仍取决于 cpolar 套餐和两端网络。
+公网入口仍由 dsh-yuyuan-m Gateway 处理，沿用 HTTPS、设备配对和授权检查；不是直接开放 DSH 的普通 WebServer。此通道由电脑主动连接 cpolar，不要求家中有公网入站端口或使用腾讯云 DNSPod；隧道可用性与速度仍取决于 cpolar 套餐和两端网络。
 
 ## 前置条件
 
@@ -20,19 +20,19 @@ cpolar 默认分配临时公网地址。账号预留子域名后，可请求使�
 
 > 面板暂时没有子域名和地区输入框，需要编辑当前 DSH profile 的 `cordis.patch.yml`。先备份；不要改生成的 `cordis.yml` 或插件管理的 `cpolar.yml`。
 
-找到当前 profile 目录，例如 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`。修改已有的 `mobile-access` 配置覆盖条目；没有时，可在已加载 DSH Mobile bundle 的 profile 中添加下面的覆盖。**不要新增第二个 `mobile-access` 实例，也不要重新复制 bundle 的 `insert` 列表。**
+找到当前 profile 目录，例如 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`。修改已有的 `dsh-yuyuan-m` 配置覆盖条目；没有时，可在已加载 dsh-yuyuan-m bundle 的 profile 中添加下面的覆盖。**不要新增第二个 `dsh-yuyuan-m` 实例，也不要重新复制 bundle 的 `insert` 列表。**
 
 DSH 加载器会整体替换条目的 `config`，不是逐键合并。因此不能只粘贴子域名和地区两个字段。下面展示本仓库标准 bundle 的全部配置，再追加两个设置；**仅适用于尚未自定义该条目的标准安装**：
 
 ```yaml
-- id: mobile-access
-  name: dsh-mobile
+- id: dsh-yuyuan-m
+  name: dsh-yuyuan-m
   config:
-    setupFile: !!js dshHomePath('mobile-access/setup.json')
-    stateFile: !!js dshHomePath('mobile-access/devices.json')
-    controlFile: !!js dshHomePath('mobile-access/control.json')
-    customCssFile: !!js dshHomePath('mobile-access/mobile.css')
-    customScriptFile: !!js dshHomePath('mobile-access/mobile.js')
+    setupFile: !!js dshHomePath('yuyuan-host/setup.json')
+    stateFile: !!js dshHomePath('yuyuan-host/devices.json')
+    controlFile: !!js dshHomePath('yuyuan-host/control.json')
+    customCssFile: !!js dshHomePath('yuyuan-host/yym.css')
+    customScriptFile: !!js dshHomePath('yuyuan-host/yym.js')
     initiallyEnabled: false
     listenHost: 127.0.0.1
     listenPort: 3443
@@ -67,7 +67,7 @@ DSH 加载器会整体替换条目的 `config`，不是逐键合并。因此不�
 
 | 现象 | 检查与处理 |
 | --- | --- |
-| 仍显示临时地址 | 确认插件为 0.6.7 或更新版本、字段位于已有 `mobile-access` 的完整 `config` 中，并已完整重启。再核对账号预留和地区，不要仅凭本地字段存在判断成功。 |
+| 仍显示临时地址 | 确认插件为 0.0.1、字段位于已有 `dsh-yuyuan-m` 的完整 `config` 中，并已完整重启。再核对账号预留和地区，不要仅凭本地字段存在判断成功。 |
 | 插件报 `cpolar subdomain is invalid` | 检查前述请求格式和 63 字符上限，只填预留名字；符合本地格式仍可能被 cpolar 拒绝。 |
 | 插件报 `cpolar region is invalid` | 地区格式为小写字母开头，后续仅小写字母、数字或下划线，最多 32 字符；再按账号预留记录确认它确实有效。 |
 | cpolar 拒绝固定名字或无法启动 | 核对当前套餐、账号、预留名字和地区；查看错误信息并按 cpolar 当前说明处理。插件不会把请求值当成成功返回的公网地址。 |

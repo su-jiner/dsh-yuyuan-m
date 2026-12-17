@@ -12,7 +12,7 @@
 | 可用性 | 官方定位为测试用途：有限流、无可用性保证 | 由你的 Cloudflare 账号承载 |
 | 配置项 | 无 | 连接器令牌、公网域名、本机转发端口 |
 
-Cloudflare 提供公网域名与 TLS，插件在本机运行 `cloudflared`，把请求交给有设备配对认证的私有网关。电脑主动连接 Cloudflare，不要求家庭网络开放公网入站端口，也不使用托管 Caddy 的腾讯云 DNSPod 凭据。在 Android App 中请选择 **远程访问**；手机浏览器也可打开公开 HTTPS 配对链接。隧道不能替代 DSH Mobile 配对。
+Cloudflare 提供公网域名与 TLS，插件在本机运行 `cloudflared`，把请求交给有设备配对认证的私有网关。电脑主动连接 Cloudflare，不要求家庭网络开放公网入站端口，也不使用托管 Caddy 的腾讯云 DNSPod 凭据。在 Android App 中请选择 **远程访问**；手机浏览器也可打开公开 HTTPS 配对链接。隧道不能替代 dsh-yuyuan-m 配对。
 
 ## 快速隧道的功能限制
 
@@ -24,7 +24,7 @@ Cloudflare 提供公网域名与 TLS，插件在本机运行 `cloudflared`，把
 2. 可以管理该域名和 Tunnel 的 Cloudflare 账号。
 3. 面板中 cloudflared 组件已安装（命名隧道和快速隧道使用同一个官方客户端）。
 
-组件支持 Windows x64、Linux x64/arm64 与 macOS x64/arm64。所有平台都在安装前校验官方发布文件；macOS 另校验解压后的可执行文件，组件仅保存在 DSH Mobile 私有目录。
+组件支持 Windows x64、Linux x64/arm64 与 macOS x64/arm64。所有平台都在安装前校验官方发布文件；macOS 另校验解压后的可执行文件，组件仅保存在 dsh-yuyuan-m 私有目录。
 
 ## 在 Cloudflare 控制台创建隧道
 
@@ -33,13 +33,13 @@ Cloudflare 提供公网域名与 TLS，插件在本机运行 `cloudflared`，把
 3. 打开 **Routes → Add route → Published application**，添加公网主机名：
    - Subdomain：`dsh`，Domain：选你的域名（得到 `dsh.example.com`）
    - Service：**HTTP** → `127.0.0.1:3444`
-4. 保存路由，再把连接器令牌填写到下节的 DSH Mobile 面板。令牌是凭据，不要发到 issue、截图或日志中。
+4. 保存路由，再把连接器令牌填写到下节的 dsh-yuyuan-m 面板。令牌是凭据，不要发到 issue、截图或日志中。
 
 步骤按 [Cloudflare 当前官方指南](https://developers.cloudflare.com/tunnel/get-started/)核对；旧控制台可能仍将公开路由称为 Public Hostname。此处的 Service 使用 HTTP 回环后端，不需要关闭 TLS 验证。
 
 > `127.0.0.1:3444` 就是面板里的「本机转发端口」。Cloudflare 把公网主机名固定转发到这个端口，所以它必须与面板中填写的端口一致，并且长期不变。
 
-## 在 DSH Mobile 面板中填写
+## 在 dsh-yuyuan-m 面板中填写
 
 1. **移动访问 → 远程 → cloudflared**。
 2. 隧道类型选 **命名隧道**。
@@ -66,9 +66,9 @@ Cloudflare 提供公网域名与 TLS，插件在本机运行 `cloudflared`，把
 
 ## 安全边界
 
-- 令牌只写入 DSH Mobile 私有目录（默认 `$DSH_HOME/mobile-access/remote/cloudflared/tunnel.json`；Unix 权限 `0600`，Windows 使用受限 ACL），并且**只**通过子进程环境变量 `TUNNEL_TOKEN` 传给 `cloudflared`，不出现在命令行里。
+- 令牌只写入 dsh-yuyuan-m 私有目录（默认 `$DSH_HOME/yuyuan-host/remote/cloudflared/tunnel.json`；Unix 权限 `0600`，Windows 使用受限 ACL），并且**只**通过子进程环境变量 `TUNNEL_TOKEN` 传给 `cloudflared`，不出现在命令行里。
 - 令牌从不回传给浏览器或手机端；面板状态里只有「是否已配置」、域名和端口。
-- 隧道背后是 DSH Mobile 自己的认证网关：公网主机名只暴露该网关，DSH 本体仍然需要配对设备凭据。
+- 隧道背后是 dsh-yuyuan-m 自己的认证网关：公网主机名只暴露该网关，DSH 本体仍然需要配对设备凭据。
 - 插件不会创建系统服务、开机启动项、注册表项或 PATH 项；关闭通道即结束进程。
 
 ## 错误码

@@ -2,11 +2,11 @@
 
 [中文指南](CPOLAR_SUBDOMAIN.md)
 
-> Requires plugin **0.6.7 or later**; versions through 0.6.6 do not read these two settings. No Android App update is required.
+> Included in plugin **0.0.1**. No Android App update is required.
 
 cpolar assigns a temporary public address by default. Reserving a subdomain lets an account request a fixed address, reducing bookmark updates and re-pairing after tunnel restarts. A fixed address does not keep the tunnel permanently online or remove re-pairing requirements after credentials expire or a device is revoked.
 
-The public entry still reaches the DSH Mobile Gateway with HTTPS, device pairing and authorization checks; it does not expose the ordinary DSH WebServer directly. The computer connects out to cpolar, so this channel needs neither a home-network inbound port nor Tencent Cloud DNSPod. Availability and speed still depend on the cpolar plan and both network paths.
+The public entry still reaches the dsh-yuyuan-m Gateway with HTTPS, device pairing and authorization checks; it does not expose the ordinary DSH WebServer directly. The computer connects out to cpolar, so this channel needs neither a home-network inbound port nor Tencent Cloud DNSPod. Availability and speed still depend on the cpolar plan and both network paths.
 
 ## Prerequisites
 
@@ -20,19 +20,19 @@ The region must match the reservation. The official command example uses `cn_vip
 
 > The panel has no subdomain or region fields yet. Edit the current DSH profile's `cordis.patch.yml` after making a backup; do not edit generated `cordis.yml` or the plugin-managed `cpolar.yml`.
 
-Find the current profile directory, for example `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Update the existing `mobile-access` configuration override. If none exists, add the override below to a profile that already loads the DSH Mobile bundle. **Do not create a second `mobile-access` instance or copy the bundle's `insert` list again.**
+Find the current profile directory, for example `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Update the existing `dsh-yuyuan-m` configuration override. If none exists, add the override below to a profile that already loads the dsh-yuyuan-m bundle. **Do not create a second `dsh-yuyuan-m` instance or copy the bundle's `insert` list again.**
 
 The DSH loader replaces an entry's entire `config`, rather than merging individual keys. Do not paste an override containing only the subdomain and region. This example includes every configuration field from this repository's standard bundle, followed by the two new settings; **it is only suitable for a standard installation without custom configuration for this entry**:
 
 ```yaml
-- id: mobile-access
-  name: dsh-mobile
+- id: dsh-yuyuan-m
+  name: dsh-yuyuan-m
   config:
-    setupFile: !!js dshHomePath('mobile-access/setup.json')
-    stateFile: !!js dshHomePath('mobile-access/devices.json')
-    controlFile: !!js dshHomePath('mobile-access/control.json')
-    customCssFile: !!js dshHomePath('mobile-access/mobile.css')
-    customScriptFile: !!js dshHomePath('mobile-access/mobile.js')
+    setupFile: !!js dshHomePath('yuyuan-host/setup.json')
+    stateFile: !!js dshHomePath('yuyuan-host/devices.json')
+    controlFile: !!js dshHomePath('yuyuan-host/control.json')
+    customCssFile: !!js dshHomePath('yuyuan-host/yym.css')
+    customScriptFile: !!js dshHomePath('yuyuan-host/yym.js')
     initiallyEnabled: false
     listenHost: 127.0.0.1
     listenPort: 3443
@@ -67,7 +67,7 @@ Existing pairings are bound to an exact HTTPS Origin. Switching from a temporary
 
 | Symptom | Checks and action |
 | --- | --- |
-| A temporary address is still displayed | Confirm that plugin 0.6.7 or later is running, the fields are inside the existing `mobile-access` entry's complete `config`, and DSH has fully restarted. Then check the account reservation and region; local configuration alone is not success. |
+| A temporary address is still displayed | Confirm that plugin 0.0.1 is running, the fields are inside the existing `dsh-yuyuan-m` entry's complete `config`, and DSH has fully restarted. Then check the account reservation and region; local configuration alone is not success. |
 | The plugin reports `cpolar subdomain is invalid` | Check the request syntax and 63-character limit above, using only the reserved name. Passing local syntax checks still does not ensure cpolar accepts it. |
 | The plugin reports `cpolar region is invalid` | The format starts with a lowercase letter, followed only by lowercase letters, digits or underscores, up to 32 characters. Also confirm the identifier is valid for the account reservation. |
 | cpolar rejects the name or fails to start | Check the current plan, account, reserved name and region; inspect the error and follow cpolar's current instructions. The plugin does not treat the requested value as a successfully returned public address. |

@@ -1,8 +1,8 @@
 # Mobile page modules
 
-[中文](CLIENT_MODULES.md) · [Back to README](../README.en.md#optional-modules-and-advanced-configuration)
+[中文](CLIENT_MODULES.md) · [Back to README](../README.md#extensions-and-customization)
 
-> Module management has been available since plugin 0.6.0; the search, grouping and recovery improvements below require plugin 0.6.5 or later. Plugin and App version numbers need not match.
+> Module management is available in plugin 0.0.1; the search, grouping, and recovery features below are included. Plugin and App version numbers need not match.
 
 Choose which client components the dedicated mobile page loads. This does not uninstall computer plugins, stop their services, or restrict device permissions. A paired device remains a trusted DSH operator.
 
@@ -38,8 +38,8 @@ Computer pages and `?frontend=stock` pages are unaffected. DSH or community-plug
 
 ## Data and authorization
 
-Selections are atomically stored in the computer's private DSH Mobile data directory, without copying conversation drafts. The catalog returns only module IDs, required markers, dependencies, and selections—not upstream download URLs, host file paths, or pairing credentials. A phone reads its own selection through the authenticated Gateway; changes also require same-origin and CSRF checks.
+Selections are atomically stored in the computer's private dsh-yuyuan-m data directory, without copying conversation drafts. The catalog returns only module IDs, required markers, dependencies, and selections—not upstream download URLs, host file paths, or pairing credentials. A phone reads its own selection through the authenticated Gateway; changes also require same-origin and CSRF checks.
 
 Revoking a pairing removes that identity's module override. To stop a phone from operating the computer, revoke the device on the computer rather than disabling one client component.
 
-Direct edits to the profile's advanced configuration still require a DSH restart. See [Third-party plugin compatibility](../README.en.md#third-party-plugin-compatibility) for examples and limits.
+Direct edits to the profile's advanced configuration still require a DSH restart. See [Compatibility](../README.md#compatibility) for examples and limits.

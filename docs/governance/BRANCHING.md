@@ -104,7 +104,7 @@ Hotfixes follow the same flow from a `hotfix/vX.Y.Z` branch, with the patch vers
 
 ## 7. Repository metadata and automation
 
-- GitHub repository description is English-first; topics describe the plugin, supported desktop/mobile platforms, and transports.
+- GitHub repository description is English-first; topics describe the plugin, supported desktop/yym platforms, and transports.
 - GitX project description and issue/MR templates are Chinese-first.
 - Dependabot updates npm dependencies and GitHub Actions monthly in grouped PRs; dependency PRs still need the same CI gates.
 - `node scripts/check-repo-governance.mjs` must pass locally before opening a PR/MR. It is safe to run on macOS, Windows, and Linux.

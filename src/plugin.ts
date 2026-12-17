@@ -1817,14 +1817,14 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       ])
     }
     const disposeMobileCommand = ctx.commands.register({
-      name: 'mobile',
+      name: 'yym',
       description: '定制手机界面或添加电脑能力',
       input: { hint: '<要做什么>' },
       handler: async ({ agent, rawInput }) => {
         const task = rawInput.trim()
-        if (task === '') return { kind: 'error', text: '请带上需求，例如：/mobile 把手机端改成深色主题' }
+        if (task === '') return { kind: 'error', text: '请带上需求，例如：/yym 把手机端改成深色主题' }
         // Collect the current customization state so the guide does not
-        // overwrite earlier /mobile work blindly.
+        // overwrite earlier /yym work blindly.
         const hostStates = new Map(mobileAccess.hostStatus().hosts.map(host => [host.id, host]))
         const state: MobileGuideState = {
           directory: stateDirectory,
@@ -1846,7 +1846,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           source: {
             kind: 'plugin:dsh-mobile',
             form: 'notice',
-            summary: boundContextSummary(`/mobile ${task}`),
+            summary: boundContextSummary(`/yym ${task}`),
           },
         }))
         return { kind: 'success', text: '已把需求交给 DSH 处理，改动会在手机端几秒内生效。' }
@@ -1933,7 +1933,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         unregisterBuiltin,
       ])
     }
-  }, 'dsh-mobile: independent LAN and selectable remote providers with /mobile command')
+  }, 'dsh-mobile: independent LAN and selectable remote providers with /yym command')
 }
 
 /** Diagnostic wrapper: surface any activation-time failure with a stack trace. */

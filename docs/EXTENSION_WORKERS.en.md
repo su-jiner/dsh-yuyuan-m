@@ -1,20 +1,20 @@
 # Computer-side extension Workers
 
-[简体中文](EXTENSION_WORKERS.md) · [Customization](../README.en.md#extend-and-customize)
+[简体中文](EXTENSION_WORKERS.md) · [Customization](../README.md#extensions-and-customization)
 
-> Added in plugin 0.6.3. This computer-side feature does not require a matching App version or new pairing.
+> Included in plugin 0.0.1. This computer-side feature does not require a matching App version or new pairing.
 
 Worker mode runs selected local `host.mjs` files in separate threads so synchronous JavaScript does not occupy the gateway's event loop. The default remains `in-process`; existing extensions and ordinary Cordis plugins are not automatically migrated.
 
 ## Which extensions fit
 
-Use trusted local-directory extensions created through `/mobile` or directly, using Node.js and the extension API. Workers retain `api.manifest`, `api.schema`, `api.action`, `api.route` and `api.effect`; `api.context.logger` provides only `debug`, `info`, `warn` and `error`, not the full Cordis Context or Logger API. Extensions needing live Cordis services stay in-process. Incompatible hosts do not silently fall back.
+Use trusted local-directory extensions created through `/yym` or directly, using Node.js and the extension API. Workers retain `api.manifest`, `api.schema`, `api.action`, `api.route` and `api.effect`; `api.context.logger` provides only `debug`, `info`, `warn` and `error`, not the full Cordis Context or Logger API. Extensions needing live Cordis services stay in-process. Incompatible hosts do not silently fall back.
 
 Workers are **not a security sandbox**. Code retains local-user access to files, networks and processes. V8 limits do not cover all native/ArrayBuffer memory or prevent every process-wide OOM. Termination does not guarantee cleanup callbacks or undo completed file/remote operations. [Node's limitations](https://nodejs.org/download/release/v22.19.0/docs/api/worker_threads.html#new-workerfilename-options).
 
 ## Enable selectively
 
-Merge these fields into the existing `mobile-access` entry's `config` in the current DSH profile, then normally restart or reload the plugin; do not modify `extension.json`. This is a configuration fragment, not a complete profile patch. A DSH entry override replaces the entire `config`, so retain existing required interface, certificate and state-file fields rather than replacing them with this fragment:
+Merge these fields into the existing `dsh-yuyuan-m` entry's `config` in the current DSH profile, then normally restart or reload the plugin; do not modify `extension.json`. This is a configuration fragment, not a complete profile patch. A DSH entry override replaces the entire `config`, so retain existing required interface, certificate and state-file fields rather than replacing them with this fragment:
 
 ```yaml
 hostExecution:
@@ -44,6 +44,6 @@ New calls can still receive `extension_busy` while abandoned work remains unfini
 | Action JSON and streams | `resultMaxBytes`, `streamWindowBytes`, `streamChunkBytes`, `streamAggregateBytes` |
 | Logging | `logWindowMs`, `logMessagesPerWindow`, `logMessageBytes` |
 
-Values must be integers within the accepted ranges. Chunks cannot exceed the per-stream window, and a window cannot exceed the aggregate budget. Start with the defaults; [configuration definitions and validation](https://github.com/saya-ch/dsh-mobile/blob/main/src/extension-worker-config.ts) list every default and range. Global Node heap flags can override Worker settings, so detected overriding parent launch flags reject startup before importing the extension with `extension_worker_heap_override`. Check DSH's launch options; keep in-process execution when those flags are required rather than silently bypassing the limits.
+Values must be integers within the accepted ranges. Chunks cannot exceed the per-stream window, and a window cannot exceed the aggregate budget. Start with the defaults; [configuration definitions and validation](https://github.com/su-jiner/dsh-yuyuan-m/blob/main/src/extension-worker-config.ts) list every default and range. Global Node heap flags can override Worker settings, so detected overriding parent launch flags reject startup before importing the extension with `extension_worker_heap_override`. Check DSH's launch options; keep in-process execution when those flags are required rather than silently bypassing the limits.
 
 Consumption refills stream credit, and unread EOF bytes retain their budget. Logs and results are converted to bounded data inside the Worker before reaching the gateway. This contains transport and JavaScript-blocking risks, not all operating-system or process resources.

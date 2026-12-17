@@ -2,17 +2,17 @@
 
 [中文指南](SELF_HOSTED_ORIGIN.md)
 
-> This provider ships from **0.4.2** onward.
+> This provider is available in plugin **0.0.1**.
 
 This guide covers the default **external proxy** mode, where you manage public HTTPS. On Windows/Linux x64, you can instead choose [Managed Caddy](CADDY_MANAGED.en.md) in the same panel; it requires Tencent Cloud DNSPod credentials and public HTTPS ingress to the computer, and does not traverse CGNAT. The two modes have separate configuration and readiness checks.
 
 ## When to use it
 
-Use an existing Lucky, Nginx or Caddy HTTPS proxy rather than a tunnel. Under **Mobile Access → Remote → Self-hosted connection → Own reverse proxy**, DSH Mobile creates a separate private HTTP backend with device authentication:
+Use an existing Lucky, Nginx or Caddy HTTPS proxy rather than a tunnel. Under **Mobile Access → Remote → Self-hosted connection → Own reverse proxy**, dsh-yuyuan-m creates a separate private HTTP backend with device authentication:
 
 ```text
 phone → https://phone.example.com:8815 (your proxy terminates TLS)
-      → http://192.168.50.10:3444 (private Mobile backend)
+      → http://192.168.50.10:3444 (private mobile backend)
       → current DSH WebServer
 ```
 
@@ -37,7 +37,7 @@ Bind to an explicit loopback or RFC1918 IPv4 already assigned to the DSH compute
 
 CIDRs match the proxy's **direct TCP peer**, not the phone or `X-Forwarded-For` / `X-Real-IP` / `Forwarded`. Docker or NAT may change that peer. Prefer the actual single-host /32, not an entire subnet. Up to 16 canonical private/loopback CIDRs are accepted, separated by spaces or commas; explicit private proxy sources are required for a LAN bind.
 
-Phones behind a proxy may share that direct peer. From plugin 0.6.12, invalid credentials still share its failure budget, but anonymous failures cannot exhaust a valid one-time pairing secret's admission. Authenticated renewals and probes have per-device limits and bounded pending work. Adding or trusting forwarded-IP headers is unnecessary. For `429 rate_limited` on older versions, update the plugin while retaining pairings; do not widen source CIDRs or expose the ordinary DSH listener.
+Phones behind a proxy may share that direct peer. In plugin 0.0.1, invalid credentials still share its failure budget, but anonymous failures cannot exhaust a valid one-time pairing secret's admission. Authenticated renewals and probes have per-device limits and bounded pending work. Adding or trusting forwarded-IP headers is unnecessary. For `429 rate_limited`, update the plugin while retaining pairings; do not widen source CIDRs or expose the ordinary DSH listener.
 
 Select **Save and start backend**. An active backend reloads its settings. The panel separates the public HTTPS origin from the actual listening HTTP backend; saved settings remain visible after stopping.
 
@@ -57,7 +57,7 @@ For a separate proxy host, configure routing and a firewall rule limited to its 
 
 **Backend listening proves the local listener only, not public HTTPS, certificates or WebSocket connectivity.** External-proxy diagnostics do not probe the public origin.
 
-Generate a remote pairing QR code and use **Remote access** in Android app **0.4.0 or later**, not Local network. A publicly trusted origin also supports mobile-browser pairing. Verify from the intended external network:
+Generate a remote pairing QR code and use **Remote access** in a current mobile client, not Local network. A publicly trusted origin also supports mobile-browser pairing. Verify from the intended external network:
 
 - The hostname, public port and trusted certificate are correct.
 - Pairing and DSH login succeed.
@@ -75,7 +75,7 @@ Local real-socket HTTPS/HTTP/WebSocket tests do not replace your own proxy and p
 | Reset remote devices, after confirmation | Clears shared remote authorizations; remote devices must pair again, while proxy settings and LAN devices remain |
 | Switch provider | Stops the previous remote provider; LAN is unaffected |
 
-Under the default `$DSH_HOME/mobile-access/` root, settings are in `remote/origin/config/settings.json`, enabled state in `remote/origin/control.json`, and remote devices in shared `remote/devices.json`. Normal shutdown retains settings; only the selected, enabled provider resumes after DSH restarts.
+Under the default `$DSH_HOME/yuyuan-host/` root, settings are in `remote/origin/config/settings.json`, enabled state in `remote/origin/control.json`, and remote devices in shared `remote/devices.json`. Normal shutdown retains settings; only the selected, enabled provider resumes after DSH restarts.
 
 ## Troubleshooting
 
