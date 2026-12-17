@@ -4,24 +4,74 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_CONFIG_LEGACY_PEER_DEPS: "true"
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
+
 jobs:
-  build:
-    name: Typecheck · Build
+  repo-governance:
+    name: Repo governance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+      - name: Check bilingual repository standard
+        run: node scripts/check-repo-governance.mjs
+      - name: Check installer scripts
+        run: |
+          sh -n installer/install.sh
+          sh -n installer/build-release.sh
+
+  typecheck-test:
+    name: Typecheck · Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.x", "24.x"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and contract tests
+        run: npm test
+
+  build-package:
+    name: Build · Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24.x
           cache: npm
-      - run: npm ci
-      - name: Typecheck
-        run: npx tsc --noEmit
-      - name: Build
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check release version consistency
+        run: npm run check:version
+      - name: Build bundles
         run: npm run build
-      - name: Pack dry-run
-        run: npm pack --dry-run
+      - name: Validate npm package contents
+        run: npm pack --dry-run --ignore-scripts
+      - name: Validate installer scripts
+        run: |
+          sh -n installer/install.sh
+          sh -n installer/build-release.sh

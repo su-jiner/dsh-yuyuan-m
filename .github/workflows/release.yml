@@ -2,44 +2,74 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - "v*"
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NPM_CONFIG_LEGACY_PEER_DEPS: "true"
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
 
 jobs:
   release:
     name: Build and publish GitHub release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24.x
           cache: npm
-      - name: Gate: tag must equal package version
+      - name: Verify tag matches package.json
         run: |
+          set -euo pipefail
           pkg_version="$(node -p "require('./package.json').version")"
-          tag_version="${GITHUB_REF_NAME#v}"
-          if [ "$pkg_version" != "$tag_version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg_version" >&2
+          if [ "${GITHUB_REF_NAME}" != "v${pkg_version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${pkg_version}" >&2
             exit 1
           fi
-      - run: npm ci
-      - name: Typecheck
-        run: npx tsc --noEmit
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check repository governance
+        run: node scripts/check-repo-governance.mjs
+      - name: Verify release candidate
+        run: |
+          npm run typecheck
+          npm test
+          npm run check:version
       - name: Build and pack
         run: |
+          set -euo pipefail
           npm run build
-          npm pack
+          npm pack --ignore-scripts
+          test -f "dsh-yuyuan-m-${GITHUB_REF_NAME#v}.tgz"
+      - name: Build platform release archives and checksums
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          command -v zip >/dev/null || { echo "zip is required for platform archives" >&2; exit 1; }
+          sh installer/build-release.sh
+          cp "dsh-yuyuan-m-${version}.tgz" dist/release/
+          (
+            cd dist/release
+            sha256sum dsh-yuyuan-m-"${version}"* > "SHA256SUMS-${version}.txt"
+          )
+          ls -lh dist/release
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset="$(ls dsh-mobile-apple-*.tgz | head -1)"
-          sha256sum "$asset" > "${asset}.sha256"
-          gh release create "$GITHUB_REF_NAME" "$asset" "${asset}.sha256" \
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --generate-notes \
-            --title "dsh-mobile-apple $GITHUB_REF_NAME"
+            --title "Metasteer Host · dsh-yuyuan-m v${version}"
