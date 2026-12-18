@@ -222,7 +222,7 @@ describe('Host P2P relay transport', () => {
             'Content-Type': 'application/json',
             'Accept-Encoding': 'gzip, deflate, br',
             Cookie: 'dsh_ma_session=fresh-session',
-            Origin: 'https://192.168.1.7:3443',
+            Origin: 'https://192.168.1.7:6666',
             'X-Yuyuan-Mobile-CSRF': 'csrf-token',
           },
           bodyBase64: Buffer.from('{"type":"client-request"}').toString('base64'),

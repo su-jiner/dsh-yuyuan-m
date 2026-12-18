@@ -117,7 +117,7 @@ const link = new MetasteerHostLink({
   hostToken: device.hostToken,
   ...(Array.isArray(device.iceServers) ? { iceServers: device.iceServers } : {}),
   localOrigin: 'http://127.0.0.1:3080',
-  mobileGateway: () => ({ origin: 'https://127.0.0.1:3443', caFile }),
+  mobileGateway: () => ({ origin: 'https://127.0.0.1:6666', caFile }),
 })
 link.start()
 const deadline = Date.now() + 8_000

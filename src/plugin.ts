@@ -21,7 +21,8 @@ import { createRequire } from 'node:module'
 import { X509Certificate } from 'node:crypto'
 import { copyFile, lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { parseControlFile, parseGatewayConfig, type PluginConfig, type ResolvedGatewayConfig } from './config.js'
+import { collectHostEntries, hostEntryOrigins, type HostEntry } from './host-entries.js'
+import { DEFAULT_LISTEN_PORT, parseControlFile, parseGatewayConfig, type PluginConfig, type ResolvedGatewayConfig } from './config.js'
 import { collectConnectionDiagnostics, hasCompetingRemoteChannelBoot } from './diagnostics.js'
 import { buildMobileGuide, type MobileGuideState } from './mobile-guide.js'
 import { createVpsUninstallScript, deployVps, fetchVpsHostKeys, parseVpsDeploymentInput, uninstallVps } from './vps-deploy.js'
@@ -435,6 +436,7 @@ export function frpIngressGatewayConfig(
   stateFile: string,
   ingress: Pick<FrpIngressCertificate, 'paths' | 'caFingerprint'>,
   listenPort = 0,
+  identity: string = ingress.caFingerprint,
 ): ResolvedGatewayConfig {
   if (!isFrpSelfSignedIngress(settings)) throw new Error('frp_entry_tls_invalid')
   const publicHost = new URL(settings.publicOrigin).hostname
@@ -448,11 +450,11 @@ export function frpIngressGatewayConfig(
     // Only frpc originates the connection, from the same computer.
     allowedCidrs: Object.freeze([parseCidr('127.0.0.0/8')]),
     stateFile,
-    // The app validates `instance` against the CA it pins (gateway.ts checks the
-    // same fingerprint), so this channel must use the CA fingerprint, not the
-    // plugin-wide installation id.
-    instanceId: ingress.caFingerprint,
+    // 入口 CA 只用于 TLS 钉扎；手机看到的 Host 身份必须和局域网入口一致，
+    // 否则同一次配对在远程入口会被当成另一台电脑，直接判定不可用。
+    instanceId: identity,
     pairingCaFile: ingress.paths.caCertFile,
+    pairingCaFingerprint: ingress.caFingerprint,
     tls: Object.freeze({ mode: 'provided', certFile: ingress.paths.certFile, keyFile: ingress.paths.keyFile }),
     publicTls: true,
     discovery: false,
@@ -620,6 +622,11 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
     maxRateLimitKeys: template.maxRateLimitKeys,
   })
   await sharedAccess.initialize()
+  // 统一入口表的延迟引用：局域网 / FRP / Cloudflared / CPolar / Tailscale / 自建源站
+  // 都是同一台 Host 的入口，任何网关在任意时刻都按这份表校验 Host 与 Origin。
+  let hostEntryTableSource: (() => readonly HostEntry[]) | undefined
+  const currentHostEntries = (): readonly HostEntry[] => hostEntryTableSource?.() ?? []
+  const currentHostEntryOrigins = (): readonly string[] => hostEntryOrigins(currentHostEntries())
   const configuredDshHome = process.env.DSH_HOME?.trim()
   const dshHome = configuredDshHome === undefined || configuredDshHome === ''
     ? dirname(stateDirectory)
@@ -665,9 +672,10 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   } catch (error) {
     logger.warn('Metasteer account state could not be restored: %s', error instanceof Error ? error.message : String(error))
   }
-  // Public entries serve no pairing CA, so their new pairings can use this
-  // installation's random identity while legacy credentials retain their ID.
-  const remoteInstanceId = loaded.kind === 'managed' ? frpIdentity : loaded.config.instanceId ?? frpIdentity
+  // 局域网入口和每一个远程入口（FRP / Cloudflared / CPolar / Tailscale / 自建源站）
+  // 都是同一台 Host 的不同连接方式，因此对外报告的 identity 必须完全一致：
+  // 手机据此判断“还是同一台电脑”，才可能凭一次配对在任意入口续期与同步。
+  const remoteInstanceId = instanceId
   const frpConfig = new FrpConfigStore(join(remoteDirectory, 'frp', 'config'), frpProxyName(frpIdentity), stateDirectory)
   await frpConfig.initialize()
   const originConfig = new OriginConfigStore(join(remoteDirectory, 'origin', 'config'), stateDirectory)
@@ -717,6 +725,9 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
           return {}
         }
       })(),
+      // 同一台 Host 的全部可用入口（局域网 + 已就绪的远程通道）。手机据此在同一
+      // 份配对里自动切换连接方式，而不是把远程地址当成另一台电脑重新配对。
+      entries: currentHostEntries().map(entry => ({ origin: entry.origin, kind: entry.kind, verified: entry.verified })),
       lan: (() => {
         let snapshot: Record<string, unknown>
         try {
@@ -814,6 +825,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       entry => { logger.warn('p2p http failure %s', JSON.stringify(entry)) },
       sharedAccess,
     )
+    candidate.setDynamicPublicEntries(currentHostEntryOrigins)
     await candidate.start()
     p2pGateway = candidate
     p2pCaFile = caCertFile
@@ -863,6 +875,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
       sharedAccess,
     )
+    candidate.setDynamicPublicEntries(currentHostEntryOrigins)
     await candidate.start()
     lanGateway = candidate
     const removeTaskSink = taskEventHub.add(candidate)
@@ -947,6 +960,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
         sharedAccess,
       )
+      candidate.setDynamicPublicEntries(currentHostEntryOrigins)
       await candidate.start()
       return candidate
   }
@@ -961,7 +975,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const createFrpGateway = async (publicOrigin: string, settings: FrpSettings): Promise<MobileAccessGateway> => {
     if (!isFrpSelfSignedIngress(settings)) return createRemoteGateway(publicOrigin)
     const ingress = await ensureFrpIngressCertificate(settings, remoteDeviceFile, Date.now(), undefined, stateDirectory)
-    const resolved = frpIngressGatewayConfig(template, settings, remoteDeviceFile, ingress)
+    const resolved = frpIngressGatewayConfig(template, settings, remoteDeviceFile, ingress, 0, remoteInstanceId)
     const candidate = new MobileAccessGateway(
       resolved,
       sharedDeviceStore,
@@ -975,6 +989,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
       sharedAccess,
     )
+    candidate.setDynamicPublicEntries(currentHostEntryOrigins)
     try { await candidate.start() } catch (error) {
       await candidate.close()
       throw error
@@ -990,6 +1005,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       entry => { logger.warn('http failure %s', JSON.stringify(entry)) },
       sharedAccess,
     )
+    candidate.setDynamicPublicEntries(currentHostEntryOrigins)
     try { await candidate.start() } catch (error) {
       await candidate.close()
       throw error
@@ -1055,7 +1071,13 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
       autoReconnect: () => connectPolicy.autoReconnect,
       resolveDiscoveryTrustAnchor: settings => readFrpIngressTrustAnchor(settings, remoteDeviceFile, stateDirectory),
       maintainIngressCertificate: async (settings, gateway) => {
-        await ensureFrpIngressCertificate(settings, remoteDeviceFile, Date.now(), gateway.config.instanceId, stateDirectory)
+        await ensureFrpIngressCertificate(
+          settings,
+          remoteDeviceFile,
+          Date.now(),
+          gateway.config.pairingCaFingerprint ?? gateway.config.instanceId,
+          stateDirectory,
+        )
         await gateway.refreshProvidedTls()
       },
     }),
@@ -1064,6 +1086,43 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const remoteProviders = new RemoteProviderCoordinator(initialRemoteProvider, remoteControllers, remoteProviderStore)
   const remoteController = () => remoteProviders.controller()
   // 把电脑端远程开关状态实时同步给账号 P2P 控制面：客户端据此识别“未开启远程访问”并自动重连。
+  /**
+   * 汇总当前所有可用入口。
+   *
+   * 只包含已经 ready 的通道：`starting`/`connecting` 阶段的地址此刻连不上，
+   * 提前登记会让手机在错误地址上超时，反而像“远程入口不可用”。
+   */
+  const hostEntryTable = (): readonly HostEntry[] => {
+    const lanOrigins: string[] = []
+    if (lanGateway !== undefined) {
+      try { lanOrigins.push(lanGateway.address().origin) } catch { /* listener is closing */ }
+    }
+    const providers: Record<string, { enabled: boolean; state: string; origin?: string } | undefined> = {}
+    for (const provider of REMOTE_PROVIDERS) {
+      try {
+        const status = remoteControllers[provider].status()
+        providers[provider] = {
+          enabled: status.enabled === true,
+          state: String(status.state ?? 'off'),
+          ...(status.origin === undefined ? {} : { origin: status.origin }),
+        }
+      } catch { /* provider may still be initializing; retried on the next tick */ }
+    }
+    return collectHostEntries({ lan: lanOrigins, providers })
+  }
+  hostEntryTableSource = hostEntryTable
+  /** Push the entry table into every listener that is live right now. */
+  const publishHostEntries = (): readonly HostEntry[] => {
+    const entries = hostEntryTable()
+    const origins = hostEntryOrigins(entries)
+    for (const gateway of [p2pGateway, lanGateway]) {
+      try { gateway?.setPublicEntries(origins) } catch { /* listener is closing */ }
+    }
+    for (const provider of REMOTE_PROVIDERS) {
+      try { remoteControllers[provider].gateway()?.setPublicEntries(origins) } catch { /* provider rotating */ }
+    }
+    return entries
+  }
   const syncHostRemoteAccess = (): void => {
     try {
       const status = remoteController().status()
@@ -1074,6 +1133,8 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         provider: remoteProviders.selected,
       })
     } catch { /* provider may still be initializing; next tick retries */ }
+    // 入口表每轮都重新汇总：远程通道刚 ready 的那一刻，所有监听器就能接受新地址。
+    try { publishHostEntries() } catch { /* listeners rotate with their providers */ }
   }
   syncHostRemoteAccess()
   // Remote gateways rotate inside their controllers; forward through the
@@ -1159,7 +1220,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         cidr: network.cidr,
         recommended: network.address === recommendedAddress,
       })),
-      listenPort: 3443,
+      listenPort: DEFAULT_LISTEN_PORT,
       windowsFirewall: process.platform === 'win32',
     }
   }
@@ -1366,7 +1427,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
               setupFile: loaded.setupFile,
               controlFile: lanControlFile,
               network,
-              listenPort: 3443,
+              listenPort: DEFAULT_LISTEN_PORT,
               dshPort: ctx.webServer.port,
               configureFirewall: body.configureFirewall !== false,
             })

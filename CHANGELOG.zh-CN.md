@@ -4,6 +4,11 @@
 
 ## 0.0.1 — 2026-12-18
 
+- 远程入口与局域网地址共用同一套信任策略：`/mobile-access/metadata`、`/mobile-access/discovery`、`/mobile-access/auth/native/pair`、`/native/renew`、`/native/probe` 与 `remote/status` 均返回 `entries` 列表，已配对的手机在同一份配对内切换局域网与各条远程地址，不再把远程入口当成第二台电脑重新扫码。
+- 新增 `src/host-entries.ts`：一张入口表汇总局域网地址与所有达到 `ready` 的通道，相同地址自动去重，局域网排最前；该表每次请求重新读取，隧道晚一步就绪也能立刻使用，隧道断开后立即不再被接受。
+- `RequestTrustPolicy` 由单一 authority 改为接受公共入口白名单，`Host` 头带不带显式端口都能匹配，未登记的主机与来源依旧拒绝。
+- 局域网、自建 FRP（两种 TLS 模式）、Cloudflared、CPolar、Tailscale、自有源站与账号 P2P 统一回报同一个 `instanceId`；自签 FRP 入口仍由配对 CA 签发证书，但身份是这台电脑本身，证书续期改从 `pairingCaFingerprint` 读取 CA 指纹而不是主机身份。
+- 新增 `docs/UNIFIED_ENTRY_MODEL.md` / `.en.md` 与两套回归用例（`tests/host-entries.test.ts`、`tests/host-entries-gateway.test.ts`）：启动真实网关，确认已登记公共入口返回 200、陌生主机与陌生 Origin 返回 403。
 - 首个正式版本：统一版本线为 `0.0.1`，同步发布到 GitHub 与 GitX。
 - DSH 对话命令统一为 `/yym <需求>`，状态与定制目录统一使用 `$DSH_HOME/yuyuan-host/`，包名与命令行统一为 `dsh-yuyuan-m`。
 - 局域网、五种远程通道（Tailscale Funnel、cpolar、cloudflared、自建 FRP、自有源站/托管 Caddy）与账号 P2P 共用一份设备配对与访问控制；同一台电脑只保留一条连接记录，局域网优先、远程兜底，切换互不影响。

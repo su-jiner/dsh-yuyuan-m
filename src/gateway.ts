@@ -78,7 +78,7 @@ import {
   MINIMUM_ANDROID_APP_VERSION,
   MOBILE_METADATA_VERSION,
 } from './version.js'
-import { addressAllowed, isLoopbackAddress, type ParsedCidr, RequestTrustPolicy } from './network.js'
+import { addressAllowed, isLoopbackAddress, parsePublicEntry, type ParsedCidr, RequestTrustPolicy } from './network.js'
 import type { DeviceStore } from './storage.js'
 import { listComputerImages, readComputerImage } from './computer-images.js'
 import {
@@ -1145,6 +1145,17 @@ export class MobileAccessGateway {
   private readonly listenerTlsEnabled: boolean
   private readonly tlsEnabled: boolean
   private policy: RequestTrustPolicy | undefined
+  /**
+   * Public origins accepted on this listener besides its own bound authority.
+   *
+   * The LAN listener and every remote listener are entries of one Host: the same
+   * pairing, the same devices, the same sessions. Keeping the accepted origin set
+   * here (instead of one authority per listener) is what lets a phone that paired
+   * over Wi-Fi open the FRP address without a 403 and vice versa.
+   */
+  private readonly publicEntries = new Set<string>()
+  /** Live entry source installed by the plugin; entries appear the moment a tunnel is ready. */
+  private dynamicEntriesSource: (() => readonly string[]) | undefined
   private server: GatewayServer | undefined
   private discoverySocket: DatagramSocket | undefined
   private discoveryTimer: NodeJS.Timeout | undefined
@@ -1272,6 +1283,57 @@ export class MobileAccessGateway {
     await this.access.reloadDevices()
   }
 
+  /**
+   * Accept these public entries on this listener in addition to its own authority.
+   *
+   * Called whenever a remote channel starts, stops or changes its public origin, so
+   * one pairing works over LAN and over every remote entry without re-pairing. An
+   * unstarted listener keeps the values and applies them when it binds.
+   * @param origins - Public origins such as `https://phone.example.com`; malformed values are dropped.
+   * @returns The normalized origins now accepted, in caller order.
+   */
+  setPublicEntries(origins: readonly string[]): readonly string[] {
+    const accepted: string[] = []
+    for (const origin of origins) {
+      const entry = parsePublicEntry(origin)
+      if (entry !== undefined && !accepted.includes(entry.origin)) accepted.push(entry.origin)
+    }
+    this.publicEntries.clear()
+    for (const origin of accepted) this.publicEntries.add(origin)
+    this.policy?.replacePublicOrigins(accepted)
+    return Object.freeze(accepted)
+  }
+
+  /** Public entries this listener accepts besides its own bound authority. */
+  publicEntryList(): readonly string[] {
+    return Object.freeze(this.policy?.listPublicOrigins() ?? [...this.publicEntries])
+  }
+
+  /**
+   * Read the accepted entry set from a live source instead of a fixed snapshot.
+   *
+   * A tunnel becomes ready at an arbitrary moment, and the phone reconnects the
+   * instant it does. Registering entries only at start-up would answer that first
+   * request with 403 — the "remote address is completely unusable" symptom — so
+   * every listener resolves its entries per request through this source.
+   * @param source - Returns public origins such as `https://phone.example.com`.
+   */
+  setDynamicPublicEntries(source: (() => readonly string[]) | undefined): void {
+    this.dynamicEntriesSource = source
+    this.policy?.setDynamicPublicOrigins(source === undefined ? undefined : () => this.resolveDynamicEntries())
+  }
+
+  private resolveDynamicEntries(): readonly string[] {
+    const source = this.dynamicEntriesSource
+    if (source === undefined) return [...this.publicEntries]
+    const merged: string[] = [...this.publicEntries]
+    for (const origin of source()) {
+      const entry = parsePublicEntry(origin)
+      if (entry !== undefined && !merged.includes(entry.origin)) merged.push(entry.origin)
+    }
+    return merged
+  }
+
   async start(): Promise<void> {
     if (this.started || this.server !== undefined) throw new Error('mobile-access gateway cannot be started twice')
     this.started = true
@@ -1281,9 +1343,13 @@ export class MobileAccessGateway {
       if (this.config.pairingCaFile !== undefined) {
         const certificate = new X509Certificate(await readFile(this.config.pairingCaFile))
         const fingerprint = certificate.fingerprint256.replaceAll(':', '').toLowerCase()
+        // The pinned CA and the reported Host identity are allowed to differ: a
+        // self-signed FRP ingress pins its own CA, while the phone must still see
+        // the one installation identity it paired with on the LAN entry.
+        const expected = this.config.pairingCaFingerprint ?? this.config.instanceId
         if (!certificate.ca || certificate.subject !== certificate.issuer
-          || !certificate.verify(certificate.publicKey) || fingerprint !== this.config.instanceId) {
-          throw new Error('pairingCaFile must be the self-signed CA identified by instanceId')
+          || !certificate.verify(certificate.publicKey) || fingerprint !== expected) {
+          throw new Error('pairingCaFile must be the self-signed CA identified by pairingCaFingerprint')
         }
         this.pairingCaCertificate = certificate.raw.toString('base64')
       }
@@ -1357,7 +1423,11 @@ export class MobileAccessGateway {
         address.port,
         this.config.allowedCidrs,
         this.tlsEnabled,
+        this.resolveDynamicEntries(),
       )
+      if (this.dynamicEntriesSource !== undefined) {
+        this.policy.setDynamicPublicOrigins(() => this.resolveDynamicEntries())
+      }
       if (this.config.discovery) await this.startDiscovery(address.port)
       await this.pollLegacyCustomChanges()
       this.extensionChangeTimer = setInterval(() => { void this.pollLegacyCustomChanges() }, EXTENSION_CHANGE_POLL_MS)
@@ -1716,6 +1786,15 @@ export class MobileAccessGateway {
       : this.config.instanceId
   }
 
+  /**
+   * 这台 Host 当前可用的全部入口（自身监听地址在前，其余按入口表顺序）。
+   * 已配对的手机据此切换局域网/远程，不需要重新扫码或重新配对。
+   */
+  private entryOrigins(): string[] {
+    const list = [this.address().origin, ...this.publicEntryList()]
+    return list.filter((value, index) => list.indexOf(value) === index)
+  }
+
   private async handleNativePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
     if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
@@ -1741,6 +1820,7 @@ export class MobileAccessGateway {
       sessionToken: result.sessionToken,
       csrfToken: result.csrfToken,
       sessionExpiresAt: result.sessionExpiresAt,
+      entries: this.entryOrigins(),
     }, this.tlsEnabled)
   }
 
@@ -1774,6 +1854,8 @@ export class MobileAccessGateway {
           sessionToken: result.sessionToken,
           csrfToken: result.csrfToken,
           sessionExpiresAt: result.sessionExpiresAt,
+          // 同一份配对在任意入口续期都会拿到完整入口表。
+          entries: this.entryOrigins(),
         }, this.tlsEnabled)
       },
     )
@@ -1794,6 +1876,7 @@ export class MobileAccessGateway {
           instanceId: this.nativeResponseInstanceId(result),
           deviceId: result.deviceId,
           deviceExpiresAt: result.deviceExpiresAt,
+          entries: this.entryOrigins(),
         }, this.tlsEnabled)
       },
     )
@@ -1841,6 +1924,9 @@ export class MobileAccessGateway {
         pluginVersion: DSH_MOBILE_VERSION,
         minimumAndroidAppVersion: MINIMUM_ANDROID_APP_VERSION,
         discoveryProtocol: DISCOVERY_PROTOCOL,
+        // One Host, several entries: clients use this to recognise the same
+        // installation behind a different address instead of re-pairing.
+        entries: [this.address().origin, ...this.publicEntryList()],
       }, this.tlsEnabled)
       return
     }
@@ -1851,6 +1937,7 @@ export class MobileAccessGateway {
         port: this.address().port,
         protocol: DISCOVERY_PROTOCOL,
         instanceId: this.config.instanceId,
+        entries: [this.address().origin, ...this.publicEntryList()],
       }, this.tlsEnabled)
       return
     }

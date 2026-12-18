@@ -18,6 +18,7 @@ import {
   readBundledServerBinary,
 } from './server-binary.js'
 import { LEGACY_STATE_DIRECTORY } from './state-migration.js'
+import { DEFAULT_LISTEN_PORT } from './config.js'
 
 interface SetupOptions {
   readonly address?: string
@@ -28,7 +29,7 @@ interface SetupOptions {
 
 function parseOptions(args: readonly string[]): SetupOptions {
   let address: string | undefined
-  let port = 3453
+  let port = DEFAULT_LISTEN_PORT
   let dshPort = 3080
   let configureFirewall = true
   for (let index = 0; index < args.length; index += 1) {
@@ -276,7 +277,7 @@ async function purge(args: readonly string[]): Promise<void> {
 
 function help(): void {
   console.log([
-    'dsh-yuyuan-m setup [--address 192.168.x.x] [--port 3453] [--dsh-port 3080] [--no-firewall]',
+    `dsh-yuyuan-m setup [--address 192.168.x.x] [--port ${DEFAULT_LISTEN_PORT}] [--dsh-port 3080] [--no-firewall]`,
     'dsh-yuyuan-m extension create <id> [--name <name>]',
     'dsh-yuyuan-m server list',
     'dsh-yuyuan-m server verify [--platform linux-amd64]',

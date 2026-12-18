@@ -24,7 +24,7 @@ Mobile client / browser → public HTTPS hostname (Caddy terminates TLS)
 
 Both are upstream modes of the same own-proxy provider. External mode remains the default: you manage Nginx, Caddy, or another proxy, and the plugin provides the HTTP backend. Managed mode owns a separate Caddy child and loopback Gateway, stopping the previous mode before starting the next. External proxy settings and paired-device records are retained.
 
-Configure the public HTTPS origin, DNS-01 credentials, and local HTTPS port separately. The public URL can use port 443 while the router forwards to local port 8443; the local HTTPS port range is 1024–65535, excluding reserved ports 3080, 3443, and 3444. Ensure the port is free and permit inbound HTTPS through the host firewall, router, or cloud security group. Never expose the loopback HTTP backend. Use a least-privilege DNS credential restricted to the target zone.
+Configure the public HTTPS origin, DNS-01 credentials, and local HTTPS port separately. The public URL can use port 443 while the router forwards to local port 8443; the local HTTPS port range is 1024–65535, excluding reserved ports 3080, 6666, and 3444. Ensure the port is free and permit inbound HTTPS through the host firewall, router, or cloud security group. Never expose the loopback HTTP backend. Use a least-privilege DNS credential restricted to the target zone.
 
 ## Installation and startup
 

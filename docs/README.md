@@ -16,6 +16,7 @@
 
 ### 连接与网络
 
+- [一台电脑多个入口：局域网与远程合并](UNIFIED_ENTRY_MODEL.md) / [English](UNIFIED_ENTRY_MODEL.en.md)
 - [信任的网络](TRUSTED_NETWORKS.md) / [English](TRUSTED_NETWORKS.en.md)
 - [慢链路与重连](SLOW_CONNECTIONS.md) / [English](SLOW_CONNECTIONS.en.md)
 - [Cloudflare Tunnel](CLOUDFLARE_TUNNEL.md) / [English](CLOUDFLARE_TUNNEL.en.md)
@@ -52,6 +53,7 @@ Start with [Quick start](../README.md#quick-start) and [Connection guide](../REA
 
 ### Connection and networking
 
+- [One Host, several entries: LAN and remote merged](UNIFIED_ENTRY_MODEL.en.md) / [中文](UNIFIED_ENTRY_MODEL.md)
 - [Trusted networks](TRUSTED_NETWORKS.en.md) / [中文](TRUSTED_NETWORKS.md)
 - [Slow connections](SLOW_CONNECTIONS.en.md) / [中文](SLOW_CONNECTIONS.md)
 - [Cloudflare Tunnel](CLOUDFLARE_TUNNEL.en.md) / [中文](CLOUDFLARE_TUNNEL.md)

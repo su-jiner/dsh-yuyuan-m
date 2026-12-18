@@ -15,11 +15,11 @@ export type FrpMode = 'deploy' | 'attach'
 
 /** Public entry port used by the self-signed TCP passthrough (never 443 by requirement).
  * Re-numbered away from every legacy DSH Mobile port so coexisting plugin
- * instances never collide: old defaults were 3080/3443/3444/33080. */
+ * instances never collide: defaults are 3080/6666/3444/33080. */
 export const FRP_DEFAULT_PUBLIC_PORT = 38_080
 
 /** Ports owned by other DSH Mobile listeners; the public entry may never reuse them. */
-export const FRP_RESERVED_PORTS: readonly number[] = Object.freeze([3080, 3443, 3444, 33080])
+export const FRP_RESERVED_PORTS: readonly number[] = Object.freeze([3080, 6666, 3444, 33080])
 
 /** Every key `settings.json` may contain. Unknown keys stay rejected. */
 const FRP_SETTINGS_KEYS: ReadonlySet<string> = new Set([

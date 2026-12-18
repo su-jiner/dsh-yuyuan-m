@@ -174,12 +174,12 @@ LAN and remote access are merged into one pairing record: the host keeps one dev
 3. In the mobile client, select the computer, scan the QR code, or paste the pairing key.
 4. Persistent device trust is created after pairing. Future sessions discover and reconnect automatically; switching Wi‑Fi, hotspot, or DHCP address usually needs no re-pairing.
 
-Ports: `dsh web --port` changes the DSH Web upstream port (default `3080`) and the plugin follows automatically; `dsh-yuyuan-m setup --port` changes the mobile HTTPS listener (default `3443`). The pairing QR code includes the actual port.
+Ports: `dsh web --port` changes the DSH Web upstream port (default `3080`) and the plugin follows automatically; `dsh-yuyuan-m setup --port` changes the mobile HTTPS listener (default `6666`). The pairing QR code includes the actual port.
 
 <details>
 <summary>Headless hosts, internal proxies, and extra source networks</summary>
 
-On headless Linux hosts, or when DSH Web is opened through a LAN IP or reverse proxy, the **Mobile access** panel remains available. The management API still accepts only loopback TCP peers (for example a local `socat` or reverse proxy connected to `127.0.0.1`), so the control surface is never exposed to the public internet. Browser `Host` values may be `localhost`, RFC1918, or IPv4 link-local addresses; public IPs and arbitrary domains receive `403`. Reverse proxies must accept only trusted local or intranet requests and must not forward `/api/mobile-access` to the internet. The separate mobile HTTPS listener (default `3443`) serves the mobile UI only.
+On headless Linux hosts, or when DSH Web is opened through a LAN IP or reverse proxy, the **Mobile access** panel remains available. The management API still accepts only loopback TCP peers (for example a local `socat` or reverse proxy connected to `127.0.0.1`), so the control surface is never exposed to the public internet. Browser `Host` values may be `localhost`, RFC1918, or IPv4 link-local addresses; public IPs and arbitrary domains receive `403`. Reverse proxies must accept only trusted local or intranet requests and must not forward `/api/mobile-access` to the internet. The separate mobile HTTPS listener (default `6666`) serves the mobile UI only.
 
 If you already use a controlled routing network such as WireGuard, see [trusted networks](docs/TRUSTED_NETWORKS.md). It appends explicit source CIDRs only and does not create a VPN, routes, or Windows firewall rules.
 
@@ -225,7 +225,7 @@ flowchart LR
 ```
 
 1. **Host plugin layer** — DeepSeek Harness loads `dsh-yuyuan-m` as a Cordis plugin. It registers the control panel, pairing service, local gateway, and mobile bridge. `cordis.patch.yml` only appends this plugin entry, leaving official components such as the adaptive directory picker enabled on every platform.
-2. **Pairing and connection layer** — the gateway listens on a dedicated HTTPS port (default `3443`), a remote tunnel, or the account P2P data plane. All entries share one device store and access controller, so one pairing works across LAN, remote channels, and P2P. LAN uses a private CA pinned by the client; public remote entries use system-trusted certificates; self-signed FRP entries pin the remote CA during pairing.
+2. **Pairing and connection layer** — the gateway listens on a dedicated HTTPS port (default `6666`), a remote tunnel, or the account P2P data plane. All entries share one device store and access controller, so one pairing works across LAN, remote channels, and P2P. LAN uses a private CA pinned by the client; public remote entries use system-trusted certificates; self-signed FRP entries pin the remote CA during pairing.
 3. **Session bridge layer** — authenticated HTTPS and WebSocket requests proxy to the local DSH API and event stream. Clients see the same sessions, workspaces, messages, tools, and approvals as the desktop, with no separate conversation store.
 4. **Bundled service and customization layer** — the account endpoint and server runtime ship as ciphertext plus numeric manifests, and decryption stays inside the Host process. `/yym <task>` hands the current `$DSH_HOME/yuyuan-host/` snapshot to the DSH agent; edits stay inside that state directory.
 

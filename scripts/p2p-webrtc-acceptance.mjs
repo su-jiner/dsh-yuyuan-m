@@ -81,7 +81,7 @@ const link = new MetasteerHostLink({
   hostId: device.host.id,
   hostToken: device.hostToken,
   localOrigin: 'http://127.0.0.1:3080',
-  mobileGateway: () => ({ origin: 'https://127.0.0.1:3443', caFile }),
+  mobileGateway: () => ({ origin: 'https://127.0.0.1:6666', caFile }),
 })
 link.start()
 const onlineDeadline = Date.now() + 8_000

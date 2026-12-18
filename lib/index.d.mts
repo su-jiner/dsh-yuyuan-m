@@ -268,10 +268,41 @@ export declare function resolveAuthority(spec: AuthoritySpec, listenerPort: numb
 /** Exact Host/Origin/CIDR policy for the directly exposed listener. */
 export declare class RequestTrustPolicy {
   readonly cidrs: readonly ParsedCidr[];
-  readonly authorities: ReadonlySet<string>;
-  readonly origins: ReadonlySet<string>;
+  readonly authorities: Set<string>;
+  readonly origins: Set<string>;
   private readonly scheme;
-  constructor(specs: readonly AuthoritySpec[], listenerPort: number, cidrs: readonly ParsedCidr[], tls: boolean);
+  /** Authorities derived from the bound listener itself; never mutated after construction. */
+  private readonly listenerAuthorities;
+  /** Origins derived from the bound listener itself; never mutated after construction. */
+  private readonly listenerOrigins;
+  /** Public entries in the order the caller supplied them, for stable diagnostics. */
+  private publicOriginsValue;
+  /** Live source of public entries; re-read per request so a new tunnel is usable at once. */
+  private dynamicSource;
+  /** Last dynamic snapshot key, so repeated requests do not re-parse unchanged entries. */
+  private dynamicKey;
+  constructor(specs: readonly AuthoritySpec[], listenerPort: number, cidrs: readonly ParsedCidr[], tls: boolean, publicOrigins?: readonly string[]);
+  /**
+   * Accept exactly these public origins on top of the listener's own authority.
+   *
+   * 局域网入口和每一个远程入口都属于同一台 Host：手机无论从哪条路径进来，
+   * 浏览器发出的 Host / Origin 都必须被同一条策略接受，否则远程地址一律 403。
+   * 因此这里只做“白名单替换”，不做通配——任何未登记的 host 仍然被拒绝。
+   * @param values - Public origins such as `https://phone.example.com` or `https://203.0.113.10:38080`.
+   */
+  replacePublicOrigins(values: readonly string[]): void;
+  /**
+   * Read accepted public entries from this source on every request.
+   *
+   * 远程通道可能在任何时刻变成 ready。若只在启动时登记一次，手机第一次连新地址
+   * 就会撞上 403，看起来就是“远程完全不可用”。这里改成按请求实时读取，
+   * 只对未变化的快照做一次字符串比较，不产生额外解析开销。
+   * @param source - Returns public origins such as `https://phone.example.com`.
+   */
+  setDynamicPublicOrigins(source: (() => readonly string[]) | undefined): void;
+  /** Public origins currently accepted in addition to the listener's own authority. */
+  listPublicOrigins(): readonly string[];
+  private refreshDynamicOrigins;
   /** Validate the exact Host header after WHATWG authority normalization. */
   acceptsHost(header: string | undefined): boolean;
   /** Return the canonical accepted Host authority, otherwise undefined. */
@@ -378,6 +409,14 @@ interface PluginConfig {
   instanceId?: string;
   /** Managed CA certificate offered to the Android installer after fingerprint binding. */
   pairingCaFile?: string;
+  /**
+   * Fingerprint of `pairingCaFile` when it is not the Host identity itself.
+   *
+   * 自带证书的远程入口（FRP 自签穿透）在 TLS 上钉的是入口 CA，但手机看到的
+   * instanceId 必须是同一台 Host 的身份，否则换一条连接方式就等于换了一台电脑。
+   * 这里把"证书指纹"和"Host 身份"拆开，避免远程入口被当成另一台主机。
+   */
+  pairingCaFingerprint?: string;
   /** First-run state used only while the control file does not exist. */
   initiallyEnabled: boolean;
   tls?: {
@@ -433,6 +472,8 @@ interface ResolvedGatewayConfig {
   /** Identity returned only for authenticated legacy native credentials without a stored binding. */
   readonly legacyInstanceId?: string;
   readonly pairingCaFile?: string;
+  /** Fingerprint that `pairingCaFile` must match; defaults to `instanceId`. */
+  readonly pairingCaFingerprint?: string;
   readonly tls: TlsConfig;
   /** Whether the public hop is HTTPS, even when a trusted loopback proxy terminates TLS. */
   readonly publicTls: boolean;
@@ -1013,6 +1054,17 @@ export declare class MobileAccessGateway {
   private readonly listenerTlsEnabled;
   private readonly tlsEnabled;
   private policy;
+  /**
+   * Public origins accepted on this listener besides its own bound authority.
+   *
+   * The LAN listener and every remote listener are entries of one Host: the same
+   * pairing, the same devices, the same sessions. Keeping the accepted origin set
+   * here (instead of one authority per listener) is what lets a phone that paired
+   * over Wi-Fi open the FRP address without a 403 and vice versa.
+   */
+  private readonly publicEntries;
+  /** Live entry source installed by the plugin; entries appear the moment a tunnel is ready. */
+  private dynamicEntriesSource;
   private server;
   private discoverySocket;
   private discoveryTimer;
@@ -1074,6 +1126,29 @@ export declare class MobileAccessGateway {
   /** Initialize durable state, validate TLS, and bind the externally reachable listener. */
   /** Refresh paired devices written by another gateway sharing the same device file. */
   reloadDevices(): Promise<void>;
+  /**
+   * Accept these public entries on this listener in addition to its own authority.
+   *
+   * Called whenever a remote channel starts, stops or changes its public origin, so
+   * one pairing works over LAN and over every remote entry without re-pairing. An
+   * unstarted listener keeps the values and applies them when it binds.
+   * @param origins - Public origins such as `https://phone.example.com`; malformed values are dropped.
+   * @returns The normalized origins now accepted, in caller order.
+   */
+  setPublicEntries(origins: readonly string[]): readonly string[];
+  /** Public entries this listener accepts besides its own bound authority. */
+  publicEntryList(): readonly string[];
+  /**
+   * Read the accepted entry set from a live source instead of a fixed snapshot.
+   *
+   * A tunnel becomes ready at an arbitrary moment, and the phone reconnects the
+   * instant it does. Registering entries only at start-up would answer that first
+   * request with 403 — the "remote address is completely unusable" symptom — so
+   * every listener resolves its entries per request through this source.
+   * @param source - Returns public origins such as `https://phone.example.com`.
+   */
+  setDynamicPublicEntries(source: (() => readonly string[]) | undefined): void;
+  private resolveDynamicEntries;
   start(): Promise<void>;
   /** Install a newly signed provided leaf for future TLS handshakes without dropping sessions. */
   refreshProvidedTls(): Promise<void>;
@@ -1115,6 +1190,11 @@ export declare class MobileAccessGateway {
   private handleRenew;
   /** CA-backed entries retain their pin; public entries project the authenticated credential's identity. */
   private nativeResponseInstanceId;
+  /**
+   * 这台 Host 当前可用的全部入口（自身监听地址在前，其余按入口表顺序）。
+   * 已配对的手机据此切换局域网/远程，不需要重新扫码或重新配对。
+   */
+  private entryOrigins;
   private handleNativePair;
   private handleNativeRenew;
   private handleNativeProbe;
@@ -1408,7 +1488,7 @@ export declare function createRestrictedFrpServerTemplate(serverPort: number, to
 type FrpMode = 'deploy' | 'attach';
 /** Public entry port used by the self-signed TCP passthrough (never 443 by requirement).
  * Re-numbered away from every legacy DSH Mobile port so coexisting plugin
- * instances never collide: old defaults were 3080/3443/3444/33080. */
+ * instances never collide: defaults are 3080/6666/3444/33080. */
 export declare const FRP_DEFAULT_PUBLIC_PORT = 38080;
 /** Ports owned by other DSH Mobile listeners; the public entry may never reuse them. */
 export declare const FRP_RESERVED_PORTS: readonly number[];

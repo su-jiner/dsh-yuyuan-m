@@ -35,7 +35,7 @@ The DSH loader replaces an entry's entire `config`, rather than merging individu
     customScriptFile: !!js dshHomePath('yuyuan-host/yym.js')
     initiallyEnabled: false
     listenHost: 127.0.0.1
-    listenPort: 3443
+    listenPort: 6666
     allowedCidrs: [127.0.0.0/8]
     tls:
       mode: disabled

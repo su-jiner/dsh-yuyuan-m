@@ -35,7 +35,7 @@ DSH 加载器会整体替换条目的 `config`，不是逐键合并。因此不�
     customScriptFile: !!js dshHomePath('yuyuan-host/yym.js')
     initiallyEnabled: false
     listenHost: 127.0.0.1
-    listenPort: 3443
+    listenPort: 6666
     allowedCidrs: [127.0.0.0/8]
     tls:
       mode: disabled

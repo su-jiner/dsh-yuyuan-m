@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { renderStyledQrSvg, styledQrVariants } from '../src/qr-style.js'
 
-const payload = 'https://192.168.1.7:3443/mobile-access/pair#token=test&key=yuyuan2.test'
+const payload = 'https://192.168.1.7:6666/mobile-access/pair#token=test&key=yuyuan2.test'
 
 describe('styled pairing QR', () => {
   it('renders three visually distinct, transparent SVGs', () => {

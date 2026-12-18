@@ -65,7 +65,7 @@ const DEFAULT_PLAN_CONFIG_FILE = '<DSH Mobile 私有目录>/remote/frp/config/fr
 
 /**
  * Pick a local loopback port for frpc automatically: random in 39000–59999 and
- * never colliding with any legacy DSH Mobile port (3080/3443/3444/33080), so
+ * never colliding with any legacy DSH Mobile port (3080/6666/3444/33080), so
  * coexisting plugin instances always stay clear of each other.
  */
 function randomLocalPort(reserved: readonly number[]): number {

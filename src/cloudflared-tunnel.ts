@@ -27,7 +27,7 @@ const MAX_PORT = 65_535
  * never available to a tunnel, so a configuration naming it must be refused up
  * front rather than failing later as a generic "port in use".
  */
-const RESERVED_LAN_GATEWAY_PORT = 3443
+const RESERVED_LAN_GATEWAY_PORT = 6666
 const MAX_TOKEN_LENGTH = 4096
 
 /** Which tunnel flavour the cloudflared provider runs. */
@@ -95,7 +95,7 @@ export function validateCloudflaredTunnelPort(value: unknown): number {
   if (!Number.isSafeInteger(value) || Number(value) < MIN_PORT || Number(value) > MAX_PORT) {
     throw new Error('cloudflared_tunnel_port_invalid')
   }
-  // The LAN gateway always owns 3443, so this is not a transient conflict and the
+  // The LAN gateway always owns 6666, so this is not a transient conflict and the
   // user must be told which port to avoid instead of "the port is busy".
   if (value === RESERVED_LAN_GATEWAY_PORT) throw new Error('cloudflared_tunnel_port_reserved')
   return Number(value)

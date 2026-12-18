@@ -210,23 +210,139 @@ export function resolveAuthority(spec: AuthoritySpec, listenerPort: number): str
   return `${formatHostname(spec.hostname)}:${String(spec.port ?? listenerPort)}`
 }
 
+/** A public entry accepted in addition to the bound listener's own authority. */
+export interface PublicEntry {
+  /** Canonical origin, always lower-case and without a trailing slash. */
+  readonly origin: string
+  /** The `Host` value browsers send for this entry: `host[:port]` with the port always explicit. */
+  readonly authority: string
+  /** Whether the public entry itself is served over TLS. */
+  readonly tls: boolean
+}
+
+/**
+ * Parse one externally reachable origin without trusting it.
+ *
+ * 远程入口（FRP / Cloudflared / CPolar / Tailscale / 自建源站）在浏览器看来就是
+ * 一个独立的 origin：Host、Origin 都按它生成。这里只接受干净的 https/http 源，
+ * 带路径、查询、账号或末尾斜杠的一律丢弃，避免把畸形值变成放行规则。
+ * @param value - Candidate origin text from a provider status or a pairing payload.
+ * @returns The normalized entry, or undefined when the value is not a bare origin.
+ */
+export function parsePublicEntry(value: string): PublicEntry | undefined {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 512 || value.trim() !== value) return undefined
+  let url: URL
+  try { url = new URL(value) } catch { return undefined }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
+  if (url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') return undefined
+  const tls = url.protocol === 'https:'
+  const port = url.port === '' ? (tls ? '443' : '80') : url.port
+  if (!/^\d+$/u.test(port) || Number(port) < 1 || Number(port) > 65_535) return undefined
+  const hostname = url.hostname.toLowerCase()
+  if (hostname === '' || hostname === '0.0.0.0' || hostname === '[::]') return undefined
+  return Object.freeze({
+    // `URL.origin` already drops a default port, which is exactly what a browser
+    // puts in the Origin header for `https://host` and `https://host:443` alike.
+    origin: url.origin.toLowerCase(),
+    authority: `${hostname}:${port}`,
+    tls,
+  })
+}
+
 /** Exact Host/Origin/CIDR policy for the directly exposed listener. */
 export class RequestTrustPolicy {
-  readonly authorities: ReadonlySet<string>
-  readonly origins: ReadonlySet<string>
+  readonly authorities: Set<string>
+  readonly origins: Set<string>
   private readonly scheme: 'http' | 'https'
+  /** Authorities derived from the bound listener itself; never mutated after construction. */
+  private readonly listenerAuthorities: ReadonlySet<string>
+  /** Origins derived from the bound listener itself; never mutated after construction. */
+  private readonly listenerOrigins: ReadonlySet<string>
+  /** Public entries in the order the caller supplied them, for stable diagnostics. */
+  private publicOriginsValue: readonly string[] = Object.freeze([])
+  /** Live source of public entries; re-read per request so a new tunnel is usable at once. */
+  private dynamicSource: (() => readonly string[]) | undefined
+  /** Last dynamic snapshot key, so repeated requests do not re-parse unchanged entries. */
+  private dynamicKey = ''
 
   constructor(
     specs: readonly AuthoritySpec[],
     listenerPort: number,
     readonly cidrs: readonly ParsedCidr[],
     tls: boolean,
+    publicOrigins: readonly string[] = [],
   ) {
     this.scheme = tls ? 'https' : 'http'
-    this.authorities = new Set(specs.map(spec => resolveAuthority(spec, listenerPort).toLowerCase()))
-    this.origins = new Set([...this.authorities].map(
+    this.listenerAuthorities = new Set(specs.map(spec => resolveAuthority(spec, listenerPort).toLowerCase()))
+    this.listenerOrigins = new Set([...this.listenerAuthorities].map(
       authority => new URL(`${this.scheme}://${authority}`).origin.toLowerCase(),
     ))
+    this.authorities = new Set(this.listenerAuthorities)
+    this.origins = new Set(this.listenerOrigins)
+    this.replacePublicOrigins(publicOrigins)
+  }
+
+  /**
+   * Accept exactly these public origins on top of the listener's own authority.
+   *
+   * 局域网入口和每一个远程入口都属于同一台 Host：手机无论从哪条路径进来，
+   * 浏览器发出的 Host / Origin 都必须被同一条策略接受，否则远程地址一律 403。
+   * 因此这里只做“白名单替换”，不做通配——任何未登记的 host 仍然被拒绝。
+   * @param values - Public origins such as `https://phone.example.com` or `https://203.0.113.10:38080`.
+   */
+  replacePublicOrigins(values: readonly string[]): void {
+    const authorities = new Set(this.listenerAuthorities)
+    const origins = new Set(this.listenerOrigins)
+    const accepted: string[] = []
+    for (const value of values) {
+      const entry = parsePublicEntry(value)
+      if (entry === undefined) continue
+      if (accepted.includes(entry.origin)) continue
+      accepted.push(entry.origin)
+      authorities.add(entry.authority)
+      origins.add(entry.origin)
+    }
+    this.publicOriginsValue = Object.freeze(accepted)
+    this.authorities.clear()
+    for (const authority of authorities) this.authorities.add(authority)
+    this.origins.clear()
+    for (const origin of origins) this.origins.add(origin)
+  }
+
+  /**
+   * Read accepted public entries from this source on every request.
+   *
+   * 远程通道可能在任何时刻变成 ready。若只在启动时登记一次，手机第一次连新地址
+   * 就会撞上 403，看起来就是“远程完全不可用”。这里改成按请求实时读取，
+   * 只对未变化的快照做一次字符串比较，不产生额外解析开销。
+   * @param source - Returns public origins such as `https://phone.example.com`.
+   */
+  setDynamicPublicOrigins(source: (() => readonly string[]) | undefined): void {
+    this.dynamicSource = source
+    this.dynamicKey = ''
+    this.refreshDynamicOrigins()
+  }
+
+  /** Public origins currently accepted in addition to the listener's own authority. */
+  listPublicOrigins(): readonly string[] {
+    this.refreshDynamicOrigins()
+    return this.publicOriginsValue
+  }
+
+  private refreshDynamicOrigins(): void {
+    if (this.dynamicSource === undefined) return
+    let values: readonly string[]
+    try {
+      values = this.dynamicSource()
+    } catch {
+      // A provider that cannot report its entry must not take the listener down;
+      // an empty set simply fails closed.
+      values = []
+    }
+    const key = values.join('\n')
+    if (key === this.dynamicKey) return
+    this.dynamicKey = key
+    this.replacePublicOrigins(values)
   }
 
   /** Validate the exact Host header after WHATWG authority normalization. */
@@ -236,19 +352,26 @@ export class RequestTrustPolicy {
 
   /** Return the canonical accepted Host authority, otherwise undefined. */
   canonicalHost(header: string | undefined): string | undefined {
+    this.refreshDynamicOrigins()
     if (header === undefined || /[/?#@\\]/u.test(header)) return undefined
-    let normalized: string
+    let parsed: URL
     try {
-      const parsed = new URL(`${this.scheme}://${header}`)
-      if (parsed.pathname !== '/' || parsed.username !== '' || parsed.password !== '') return undefined
-      normalized = resolveAuthority({
-        hostname: parsed.hostname,
-        port: Number(parsed.port || (this.scheme === 'https' ? '443' : '80')),
-      }, 80).toLowerCase()
+      parsed = new URL(`${this.scheme}://${header}`)
     } catch {
       return undefined
     }
-    return this.authorities.has(normalized) ? normalized : undefined
+    if (parsed.pathname !== '/' || parsed.username !== '' || parsed.password !== '') return undefined
+    if (parsed.port !== '') {
+      const exact = resolveAuthority({ hostname: parsed.hostname, port: Number(parsed.port) }, 80).toLowerCase()
+      return this.authorities.has(exact) ? exact : undefined
+    }
+    // 未写端口的 Host 只可能是该协议默认端口；远程入口常常是 443（自带证书的
+    // 域名）也可能是 38080 这类显式端口，两者都要按登记值精确比对。
+    for (const fallback of [this.scheme === 'https' ? '443' : '80', this.scheme === 'https' ? '80' : '443']) {
+      const candidate = resolveAuthority({ hostname: parsed.hostname, port: Number(fallback) }, 80).toLowerCase()
+      if (this.authorities.has(candidate)) return candidate
+    }
+    return undefined
   }
 
   /** Validate an exact same-scheme browser Origin. */
@@ -258,6 +381,7 @@ export class RequestTrustPolicy {
 
   /** Return the canonical accepted Origin, otherwise undefined. */
   canonicalOrigin(header: string | undefined): string | undefined {
+    this.refreshDynamicOrigins()
     if (header === undefined) return undefined
     // 微信小程序 wx.connectSocket 会把允许的 Origin 与 undefined 用逗号合并。
     let normalized: string | undefined

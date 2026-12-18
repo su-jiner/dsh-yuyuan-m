@@ -47,7 +47,7 @@ export function parseCaddySettings(value: unknown): CaddySettings {
   if (!isCaddyDnsProvider(record.dnsProvider)) throw new Error('caddy_dns_provider_invalid')
   const listenPort = record.listenPort ?? DEFAULT_CADDY_LISTEN_PORT
   if (!Number.isSafeInteger(listenPort) || Number(listenPort) < 1024 || Number(listenPort) > 65535) throw new Error('caddy_listen_port_invalid')
-  if ([3444, 3443, 3080].includes(Number(listenPort))) throw new Error('caddy_listen_port_reserved')
+  if ([3444, 6666, 3080].includes(Number(listenPort))) throw new Error('caddy_listen_port_reserved')
   const publicOrigin = validateOriginPublicOrigin(record.publicOrigin)
   if (isIP(new URL(publicOrigin).hostname) !== 0) throw new Error('caddy_domain_required')
   return Object.freeze({ version: 1, publicOrigin, dnsProvider: record.dnsProvider, listenPort: Number(listenPort) })

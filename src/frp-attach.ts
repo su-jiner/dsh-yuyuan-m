@@ -130,11 +130,11 @@ function attachConfigFile(options: FrpAttachOptions): string {
 
 function attachLocalPort(options: FrpAttachOptions): number {
   // Random loopback port 39000–59999, avoiding every legacy DSH Mobile port
-  // (3080/3443/3444/33080) so coexisting plugin instances never collide.
+  // (3080/6666/3444/33080) so coexisting plugin instances never collide.
   const fallback = () => {
     for (;;) {
       const port = 39_000 + Math.floor(Math.random() * 21_000)
-      if (port !== 3080 && port !== 3443 && port !== 3444 && port !== 33_080) return port
+      if (port !== 3080 && port !== 6666 && port !== 3444 && port !== 33_080) return port
     }
   }
   const port = options.localPort ?? fallback()

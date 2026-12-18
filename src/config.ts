@@ -9,6 +9,9 @@ import { isLoopbackAddress, parseAuthority, parseCidr, type AuthoritySpec, type 
 import { normalizeWebSocketPaths } from './websocket-paths.js'
 import { resolveHostExecution, type HostExecutionConfig, type ResolvedHostExecutionConfig } from './extension-worker-config.js'
 
+/** Default HTTPS listener port for the plugin's LAN gateway. */
+export const DEFAULT_LISTEN_PORT = 6666
+
 /** Optional compression for exact, already authorized WebSocket paths. */
 export interface WebSocketCompressionConfig {
   paths?: string[]
@@ -78,6 +81,14 @@ export interface PluginConfig {
   instanceId?: string
   /** Managed CA certificate offered to the Android installer after fingerprint binding. */
   pairingCaFile?: string
+  /**
+   * Fingerprint of `pairingCaFile` when it is not the Host identity itself.
+   *
+   * 自带证书的远程入口（FRP 自签穿透）在 TLS 上钉的是入口 CA，但手机看到的
+   * instanceId 必须是同一台 Host 的身份，否则换一条连接方式就等于换了一台电脑。
+   * 这里把"证书指纹"和"Host 身份"拆开，避免远程入口被当成另一台主机。
+   */
+  pairingCaFingerprint?: string
   /** First-run state used only while the control file does not exist. */
   initiallyEnabled: boolean
   tls?: {
@@ -134,6 +145,8 @@ export interface ResolvedGatewayConfig {
   /** Identity returned only for authenticated legacy native credentials without a stored binding. */
   readonly legacyInstanceId?: string
   readonly pairingCaFile?: string
+  /** Fingerprint that `pairingCaFile` must match; defaults to `instanceId`. */
+  readonly pairingCaFingerprint?: string
   readonly tls: TlsConfig
   /** Whether the public hop is HTTPS, even when a trusted loopback proxy terminates TLS. */
   readonly publicTls: boolean
@@ -190,6 +203,7 @@ export const Config: z<PluginConfig> = z.object({
   }),
   instanceId: z.string().hidden(),
   pairingCaFile: z.string().hidden(),
+  pairingCaFingerprint: z.string().hidden(),
   initiallyEnabled: z.boolean().hidden().required(),
   tls: z.object({
     mode: z.union([z.const('provided'), z.const('disabled')]),
@@ -341,7 +355,7 @@ export function parseGatewayConfig(raw: unknown): ResolvedGatewayConfig {
   }
   const listenHost = value.listenHost ?? (publicOrigin === undefined ? '127.0.0.1' : '0.0.0.0')
   if (isIP(listenHost) === 0) throw new Error('listenHost must be an IP literal')
-  const listenPort = publicOrigin?.port ?? integer(value.listenPort, 'listenPort', 3443, 0, 65535)
+  const listenPort = publicOrigin?.port ?? integer(value.listenPort, 'listenPort', DEFAULT_LISTEN_PORT, 0, 65535)
   const upstreamOrigin = parseUpstream(value.upstreamOrigin)
   const tls = parseTls(value.tls, listenHost)
   if (publicOrigin !== undefined && tls.mode !== 'provided') {
@@ -410,6 +424,13 @@ export function parseGatewayConfig(raw: unknown): ResolvedGatewayConfig {
         ? value.instanceId
         : (() => { throw new Error('instanceId must be a lowercase SHA-256 value') })(),
     ...(value.pairingCaFile === undefined ? {} : { pairingCaFile: absoluteFile(value.pairingCaFile, 'pairingCaFile') }),
+    ...(value.pairingCaFingerprint === undefined
+      ? {}
+      : {
+          pairingCaFingerprint: /^[a-f\d]{64}$/u.test(value.pairingCaFingerprint)
+            ? value.pairingCaFingerprint
+            : (() => { throw new Error('pairingCaFingerprint must be a lowercase SHA-256 value') })(),
+        }),
     tls,
     publicTls: tls.mode === 'provided',
     discovery: true,

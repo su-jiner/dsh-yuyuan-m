@@ -31,7 +31,7 @@ describe('control bridge remote/status', () => {
     const body = await runRemoteStatus(() => ({
       frp: { enabled: false, state: 'off' },
       p2p: { enabled: true, ready: true, status: 'ready' },
-      lan: { enabled: true, origin: 'http://192.168.1.20:3443' },
+      lan: { enabled: true, origin: 'http://192.168.1.20:6666' },
     }))
     expect(body.ok).toBe(true)
     expect(body.remoteReady).toBe(true)

@@ -3361,9 +3361,9 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
         remoteStatus.textContent = t('cloudflaredTunnelPortInvalid')
         return
       }
-      // The LAN gateway owns 3443 for as long as DSH runs, so this is not a
+      // The LAN gateway owns 6666 for as long as DSH runs, so this is not a
       // transient conflict worth a round trip.
-      if (port === 3443) { remoteStatus.textContent = t('cloudflaredTunnelPortReserved'); return }
+      if (port === 6666) { remoteStatus.textContent = t('cloudflaredTunnelPortReserved'); return }
       if (token === '' && !cloudflaredTunnelConfigured) { remoteStatus.textContent = t('cloudflaredTunnelConfigMissing'); return }
       if (token !== '' && (token.length < 32 || !/^[A-Za-z0-9_=+/-]+$/u.test(token))) {
         remoteStatus.textContent = t('cloudflaredTunnelTokenInvalid')
