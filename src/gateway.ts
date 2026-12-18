@@ -1786,15 +1786,6 @@ export class MobileAccessGateway {
       : this.config.instanceId
   }
 
-  /**
-   * 这台 Host 当前可用的全部入口（自身监听地址在前，其余按入口表顺序）。
-   * 已配对的手机据此切换局域网/远程，不需要重新扫码或重新配对。
-   */
-  private entryOrigins(): string[] {
-    const list = [this.address().origin, ...this.publicEntryList()]
-    return list.filter((value, index) => list.indexOf(value) === index)
-  }
-
   private async handleNativePair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readJsonObject(request, MAX_CONTROL_BODY_BYTES)
     if (typeof body.token !== 'string' || (body.label !== undefined && typeof body.label !== 'string')
@@ -1820,7 +1811,6 @@ export class MobileAccessGateway {
       sessionToken: result.sessionToken,
       csrfToken: result.csrfToken,
       sessionExpiresAt: result.sessionExpiresAt,
-      entries: this.entryOrigins(),
     }, this.tlsEnabled)
   }
 
@@ -1854,8 +1844,6 @@ export class MobileAccessGateway {
           sessionToken: result.sessionToken,
           csrfToken: result.csrfToken,
           sessionExpiresAt: result.sessionExpiresAt,
-          // 同一份配对在任意入口续期都会拿到完整入口表。
-          entries: this.entryOrigins(),
         }, this.tlsEnabled)
       },
     )
@@ -1876,7 +1864,6 @@ export class MobileAccessGateway {
           instanceId: this.nativeResponseInstanceId(result),
           deviceId: result.deviceId,
           deviceExpiresAt: result.deviceExpiresAt,
-          entries: this.entryOrigins(),
         }, this.tlsEnabled)
       },
     )

@@ -14,7 +14,7 @@ Every request passes a trust policy: the `Host` and `Origin` headers must match 
 - **One pairing.** Every gateway shares the same `AccessController` and device store, so pairing, renewal and revocation on any entry apply to all of them immediately.
 - **One entry table** (`src/host-entries.ts`). Only `ready` channels are listed, LAN comes first, and duplicate addresses collapse into one.
 - **Checked per request.** The gateway hands the entry table to the trust policy as a live source and re-reads it on every request: a tunnel that becomes ready is usable on the next request, and a tunnel that drops out stops being accepted at once.
-- **Delivered with the auth responses.** `/mobile-access/metadata`, `/mobile-access/discovery`, the native `pair` / `renew` / `probe` responses and `remote/status` all return `entries`, so a client can switch address inside its existing pairing instead of treating the remote entry as a second computer and asking for a new code.
+- **Delivered with the readable endpoints.** `/mobile-access/metadata`, `/mobile-access/discovery` and `remote/status` return `entries`. The native `pair` / `renew` / `probe` responses keep their original field set: released apps compare the key set exactly and reject any extra field.
 
 ## Guarantees
 

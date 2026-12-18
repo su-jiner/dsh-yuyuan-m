@@ -1190,11 +1190,6 @@ export declare class MobileAccessGateway {
   private handleRenew;
   /** CA-backed entries retain their pin; public entries project the authenticated credential's identity. */
   private nativeResponseInstanceId;
-  /**
-   * 这台 Host 当前可用的全部入口（自身监听地址在前，其余按入口表顺序）。
-   * 已配对的手机据此切换局域网/远程，不需要重新扫码或重新配对。
-   */
-  private entryOrigins;
   private handleNativePair;
   private handleNativeRenew;
   private handleNativeProbe;

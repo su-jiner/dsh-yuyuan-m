@@ -14,7 +14,7 @@ Metasteer Host 把局域网和远程访问当成同一台电脑的不同入口�
 - **一份配对**：所有网关共用同一个 `AccessController` 与设备存储，任何一个入口完成的配对、续期、撤销都立刻对其它入口生效。
 - **一份入口表**（`src/host-entries.ts`）：只收已经 `ready` 的通道，局域网排最前，相同地址自动合并。
 - **按请求校验**：网关把入口表作为实时数据源交给信任策略，每次请求都重新读取；隧道刚 ready 的那一秒新地址就能用，隧道断开后立刻不再被接受。
-- **随认证响应下发**：`/mobile-access/metadata`、`/mobile-access/discovery`、原生 `pair` / `renew` / `probe` 响应以及 `remote/status` 都会带上 `entries`，客户端因此能在同一份配对里切换地址，而不是把远程入口当成第二台电脑重新扫码。
+- **随可读接口下发**：`/mobile-access/metadata`、`/mobile-access/discovery` 与 `remote/status` 都会带上 `entries`。原生 `native-pair` / `native-renew` / `native-probe` 的响应字段保持原样：已发布客户端对这三处响应做严格字段集合校验，多一个字段都会被判为无效响应。
 
 ## 保证项
 

@@ -107,3 +107,41 @@ describe('remote entry trust', () => {
     expect(await rawGet('/mobile-access/metadata', 'phone.example.com')).toBe(403)
   })
 })
+
+describe('legacy native clients stay compatible', () => {
+  it('keeps the exact pair / probe / renew response keys released apps expect', async () => {
+    const port = gateway.address().port
+    const base = `http://127.0.0.1:${String(port)}`
+    const host = new URL(lanOrigin).host
+    const pairing = await gateway.access.openPairing()
+    const pair = await fetch(`${base}/mobile-access/auth/native-pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: lanOrigin, host },
+      body: JSON.stringify({ token: pairing.token, label: 'compat-test' }),
+    })
+    expect(pair.status).toBe(201)
+    const pairBody = await pair.json() as Record<string, unknown>
+    // 已发布的 iOS App 用 `Set(json.keys) == 预期集合` 做严格校验，多一个字段都会被判 invalidResponse。
+    expect(Object.keys(pairBody).sort()).toEqual([
+      'csrfToken', 'deviceExpiresAt', 'deviceId', 'deviceToken',
+      'instanceId', 'sessionExpiresAt', 'sessionToken',
+    ])
+    const deviceToken = String(pairBody.deviceToken)
+    const probe = await fetch(`${base}/mobile-access/auth/native-probe`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: lanOrigin, host },
+      body: JSON.stringify({ deviceToken }),
+    })
+    expect(probe.status).toBe(200)
+    expect(Object.keys(await probe.json() as object).sort()).toEqual(['deviceExpiresAt', 'deviceId', 'instanceId'])
+    const renew = await fetch(`${base}/mobile-access/auth/native-renew`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: lanOrigin, host },
+      body: JSON.stringify({ deviceToken }),
+    })
+    expect(renew.status).toBe(200)
+    expect(Object.keys(await renew.json() as object).sort()).toEqual([
+      'csrfToken', 'deviceId', 'instanceId', 'sessionExpiresAt', 'sessionToken',
+    ])
+  })
+})

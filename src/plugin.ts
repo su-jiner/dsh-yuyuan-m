@@ -975,7 +975,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   const createFrpGateway = async (publicOrigin: string, settings: FrpSettings): Promise<MobileAccessGateway> => {
     if (!isFrpSelfSignedIngress(settings)) return createRemoteGateway(publicOrigin)
     const ingress = await ensureFrpIngressCertificate(settings, remoteDeviceFile, Date.now(), undefined, stateDirectory)
-    const resolved = frpIngressGatewayConfig(template, settings, remoteDeviceFile, ingress, 0, remoteInstanceId)
+    const resolved = frpIngressGatewayConfig(template, settings, remoteDeviceFile, ingress)
     const candidate = new MobileAccessGateway(
       resolved,
       sharedDeviceStore,

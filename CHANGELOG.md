@@ -4,10 +4,10 @@
 
 ## 0.0.1 — 2026-12-18
 
-- Remote entries are now part of the same trust policy as the LAN address: `/mobile-access/metadata`, `/mobile-access/discovery`, `/mobile-access/auth/native/pair`, `/native/renew`, `/native/probe` and `remote/status` all return the `entries` list, so a paired phone switches between LAN and every remote address inside one pairing instead of re-pairing against what looked like a second computer.
+- Remote entries are now part of the same trust policy as the LAN address: `/mobile-access/metadata`, `/mobile-access/discovery` and `remote/status` return the `entries` list so clients can recognise every entry of one computer. The native `pair` / `renew` / `probe` responses keep their original fields because released apps validate the exact key set.
 - Added `src/host-entries.ts`, one table that lists the LAN origin plus every channel that has reached `ready`, deduplicates the same address published twice, and keeps LAN first; the table is re-read on each request, so a tunnel that becomes ready later is usable immediately and a dropped tunnel stops being accepted at once.
 - `RequestTrustPolicy` accepts a whitelist of public entries instead of a single authority, matches a `Host` header with or without an explicit port, and keeps rejecting any host or origin that was never registered.
-- LAN, self-hosted FRP (both TLS modes), Cloudflared, CPolar, Tailscale, self-hosted origin and account P2P now report one `instanceId`; the self-signed FRP ingress still signs with the pairing CA but identifies itself as this computer, and certificate renewal reads the CA fingerprint from `pairingCaFingerprint` rather than the Host identity.
+- The self-signed FRP ingress keeps its own CA fingerprint as `instanceId` (clients verify `sha256(ca.cer) == instanceId`), and certificate renewal reads the CA fingerprint from `pairingCaFingerprint` instead of the Host identity; publicly trusted remote channels share the Host identity with the LAN entry.
 - Added `docs/UNIFIED_ENTRY_MODEL.md` / `.en.md` and two regression suites (`tests/host-entries.test.ts`, `tests/host-entries-gateway.test.ts`) that start a real gateway and assert 200 for a registered public entry and 403 for unknown hosts or origins.
 - Initial public release: version line unified at `0.0.1` and published to both GitHub and GitX.
 - Unified the DSH slash command as `/yym <request>`, the state/customization directory as `$DSH_HOME/yuyuan-host/`, and the package/CLI name as `dsh-yuyuan-m`.
