@@ -15,6 +15,7 @@ import {
   CONTEXT_INTELLIGENCE_ENGINE_VERSION,
   CONTEXT_INTELLIGENCE_SCHEMA_VERSION,
   type ContextCompositionEntry,
+  type ContextCompressionGuard,
   type ContextCompressionOpportunity,
   type ContextIntelligence,
   type ContextMemoryItem,
@@ -495,6 +496,68 @@ function priorityForSavings(tokens: number, total: number): RecommendationPriori
   return 'low'
 }
 
+interface ProtectedTokenEstimate {
+  code: number
+  command: number
+  error: number
+  numeric: number
+  union: number
+}
+
+/**
+ * 估算一段上下文里必须保护、不能做 token 级裁剪的内容量。
+ * 参考 LLMLingua 系列评测结论：代码、结构化数值和精确命令在 token pruning 下容易退化，
+ * 因此插件只把它们标记为保护区间，并把压缩收益从这些区间中扣除；不会真正改写会话。
+ */
+function protectedTokenEstimate(text: string, tokens: number): ProtectedTokenEstimate {
+  if (text === '' || tokens <= 0) return { code: 0, command: 0, error: 0, numeric: 0, union: 0 }
+  interface Span { start: number; end: number }
+  const collect = (pattern: RegExp): Span[] => {
+    const spans: Span[] = []
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index ?? 0
+      const raw = match[0] ?? ''
+      if (raw.length > 0) spans.push({ start, end: Math.min(text.length, start + raw.length) })
+    }
+    return spans
+  }
+  const codeSpans = [
+    ...collect(/```[\s\S]*?```/gu),
+    ...collect(/`[^`\n]+`/gu),
+    ...collect(/^(?: {4}|\t)\S.*$/gmu),
+  ]
+  const commandSpans = collect(/^(?:\$|>|PS>|[A-Za-z]:\\)\s*\S.*$/gmu)
+  const errorSpans = collect(/(?:Error:|TypeError|ReferenceError|SyntaxError|Traceback|Exception|ENOENT|EACCES|TS\d{4}|\bat\s+\S+:\d+(?::\d+)?)[^\n]*/gu)
+  const numericSpans = collect(/(?:\b\d+(?:\.\d+)?\b|"[^"\n]{1,40}"\s*:|[A-Za-z0-9_.-]+\s*=\s*[^\s,;]+)/gu)
+  const merge = (spans: Span[]): Span[] => {
+    if (spans.length === 0) return []
+    const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end)
+    const merged: Span[] = []
+    for (const span of sorted) {
+      const last = merged[merged.length - 1]
+      if (last !== undefined && span.start <= last.end) {
+        last.end = Math.max(last.end, span.end)
+      } else {
+        merged.push({ ...span })
+      }
+    }
+    return merged
+  }
+  const charsOf = (spans: Span[]): number => merge(spans).reduce((sum, span) => sum + (span.end - span.start), 0)
+  const totalChars = Math.max(1, text.length)
+  const toTokens = (chars: number): number => Math.round(Math.min(1, chars / totalChars) * tokens)
+  const numericRaw = toTokens(charsOf(numericSpans))
+  const numeric = Math.round(Math.min(numericRaw, tokens * 0.35))
+  const unionSpans = merge([...codeSpans, ...commandSpans, ...errorSpans, ...numericSpans])
+  return {
+    code: toTokens(charsOf(codeSpans)),
+    command: toTokens(charsOf(commandSpans)),
+    error: toTokens(charsOf(errorSpans)),
+    numeric,
+    union: Math.min(tokens, toTokens(charsOf(unionSpans))),
+  }
+}
+
 function buildCompressionPlan(
   snapshot: Snapshot,
   docs: readonly MemoryDoc[],
@@ -502,6 +565,26 @@ function buildCompressionPlan(
   const liveDocs = docs.filter(doc => doc.live)
   const total = nonNegative(snapshot.current.total)
   const opportunities: ContextCompressionOpportunity[] = []
+  const guardTotals = { code: 0, command: 0, error: 0, numeric: 0, protected: 0 }
+  for (const doc of liveDocs) {
+    const estimate = protectedTokenEstimate(doc.text, doc.tokens)
+    guardTotals.code += estimate.code
+    guardTotals.command += estimate.command
+    guardTotals.error += estimate.error
+    guardTotals.numeric += estimate.numeric
+    guardTotals.protected += estimate.union
+  }
+  const guard: ContextCompressionGuard = {
+    name: 'guarded-hybrid',
+    autoApplyInHost: false,
+    protectedTokens: guardTotals.protected,
+    protectionRatio: total > 0 ? clamp01(guardTotals.protected / total) : 0,
+    codeProtectedTokens: guardTotals.code,
+    commandProtectedTokens: guardTotals.command,
+    errorProtectedTokens: guardTotals.error,
+    numericProtectedTokens: guardTotals.numeric,
+    strategies: ['dedupe-safe', 'protect-code', 'protect-commands-and-errors', 'selective-prune'],
+  }
   const clustered = new Set<number>()
   const { clusters } = findDuplicateClusters(liveDocs)
   for (const cluster of clusters) {
@@ -529,14 +612,21 @@ function buildCompressionPlan(
     .sort((a, b) => b.node.seq - a.node.seq)
   const oldTools = toolDocs.slice(RECENT_TOOL_KEEP)
   const oldToolTokens = oldTools.reduce((sum, doc) => sum + doc.tokens, 0)
-  if (oldToolTokens > 0) {
-    const savings = Math.round(oldToolTokens * TOOL_PRUNE_RATIO)
+  const oldToolSavings = oldTools.reduce((sum, doc) => {
+    const estimate = protectedTokenEstimate(doc.text, doc.tokens)
+    const protectedTokens = Math.max(estimate.union, estimate.error)
+    const unprotectedTokens = Math.max(0, doc.tokens - protectedTokens)
+    return sum + unprotectedTokens * TOOL_PRUNE_RATIO
+  }, 0)
+  if (oldToolTokens > 0 && oldToolSavings > 0) {
+    const savings = Math.round(oldToolSavings)
+    const protectedShare = oldToolTokens > 0 ? 1 - oldToolSavings / (oldToolTokens * TOOL_PRUNE_RATIO) : 0
     opportunities.push({
       id: 'prune-old-tool-results',
       strategy: 'compress',
       action: 'prune_stale_tool_results',
-      title: '裁剪较早的工具输出',
-      detail: `保留最近 ${RECENT_TOOL_KEEP} 条工具结果，较早的 ${oldTools.length} 条共占 ${oldToolTokens} tokens，可交给原生工具结果裁剪器压缩。`,
+      title: '裁剪较早的工具输出（保护代码与命令）',
+      detail: `保留最近 ${RECENT_TOOL_KEEP} 条工具结果，较早的 ${oldTools.length} 条共占 ${oldToolTokens} tokens；扣除约 ${Math.round(protectedShare * 100)}% 的代码/命令/错误栈保护区间后，可交给原生工具结果裁剪器选择性压缩。`,
       estimatedSavingsTokens: savings,
       confidence: 0.78,
       priority: priorityForSavings(savings, total),
@@ -548,13 +638,16 @@ function buildCompressionPlan(
     .sort((a, b) => b.tokens - a.tokens)
     .slice(0, 3)
   for (const doc of largeInject) {
-    const savings = Math.round(doc.tokens * 0.4)
+    const estimate = protectedTokenEstimate(doc.text, doc.tokens)
+    const unprotectedRatio = doc.tokens > 0 ? Math.max(0, doc.tokens - estimate.union) / doc.tokens : 0
+    const savings = Math.round(doc.tokens * unprotectedRatio * 0.4)
+    if (savings < 60) continue
     opportunities.push({
       id: `summarize-inject-${doc.node.seq}`,
       strategy: 'compress',
       action: 'summarize_large_injection',
-      title: '压缩大段注入上下文',
-      detail: `序列 ${doc.node.seq} 的注入内容约 ${doc.tokens} tokens，超过建议阈值，可保留结论与约束、将细节外置。`,
+      title: '压缩大段注入上下文（保留代码与精确参数）',
+      detail: `序列 ${doc.node.seq} 的注入内容约 ${doc.tokens} tokens，其中约 ${estimate.union} tokens 属于代码/命令/结构化数值保护区间；仅对非保护叙述部分保留结论与约束、将细节外置。`,
       estimatedSavingsTokens: savings,
       confidence: 0.62,
       priority: priorityForSavings(savings, total),
@@ -589,7 +682,7 @@ function buildCompressionPlan(
   const redundancyRatio = total > 0 ? clamp01(totalReclaimableTokens / total) : 0
   const liveToolErrors = liveDocs.filter(doc => doc.node.cat === 'tool' && doc.node.err === true).length
   return {
-    plan: { totalReclaimableTokens, projectedTokensAfter, projectedUtilizationPct, opportunities },
+    plan: { totalReclaimableTokens, projectedTokensAfter, projectedUtilizationPct, opportunities, guard },
     riskSignals: { redundancyRatio },
     liveToolErrors,
   }
@@ -803,6 +896,18 @@ function buildRecommendations(
       detail: `发现 ${memory.ledger.openErrors.length} 条疑似未解决错误输出，建议用独立子代理验证根因，只把结论回填主上下文。`,
       estimatedSavingsTokens: Math.round(memory.ledger.openErrors.reduce((sum, item) => sum + item.tokens, 0) * 0.6),
       confidence: 0.55,
+      externalOnly: true,
+    })
+  }
+  if (plan.guard !== undefined && plan.guard.protectedTokens > 0) {
+    recommendations.push({
+      id: 'guarded-compression',
+      strategy: 'compress',
+      priority: plan.guard.protectionRatio >= 0.25 ? 'high' : 'medium',
+      title: '采用保护式混合压缩',
+      detail: `约 ${plan.guard.protectedTokens} tokens 属于代码、命令、错误栈与精确参数（占 ${Math.round(plan.guard.protectionRatio * 100)}%），压缩时保留这些原文，仅裁剪重复项与低价值叙述；本插件不会自动修改会话。`,
+      estimatedSavingsTokens: 0,
+      confidence: 0.8,
       externalOnly: true,
     })
   }

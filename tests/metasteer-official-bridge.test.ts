@@ -274,4 +274,38 @@ describe('MetasteerTeams × official Agent Teams federation', () => {
     expect(afterImport?.tasks.some(task => task.subject === 'Official follow-up' && task.id === 't2')).toBe(true)
     expect(afterImport?.taskSeq).toBe(2)
   })
+
+  it('adopts an orphan official mirror by its MetasteerTeams marker instead of creating a duplicate', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'metasteer-bridge-adopt-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const stateDir = '.metasteer-teams'
+    const stateRoot = join(root, stateDir)
+    const initial = teamOf({ tasks: [taskOf()], taskSeq: 1 })
+    await createTeamDir(stateRoot, initial)
+    const official = fakeOfficialService()
+    // 模拟桥记录丢失后官方板上仍保留着同一任务的镜像。
+    official.addOfficialTask({
+      id: 'task-70',
+      subject: 'Map context pipeline',
+      description: 'Older description from previous mirror\n\n[MetasteerTeams t1 · work]',
+    })
+    const ctx = {
+      get(name: string) {
+        if (name === 'agentTeams') return official.service
+        if (name === 'agents') return { get: (id: string) => id === 'captain-session' ? { id, session: { id, header: { cwd: root } } } : undefined }
+        return undefined
+      },
+      on() { return undefined },
+      logger: { debug() {}, warn() {} },
+    }
+    const bridge = new OfficialTeamBridge(ctx as never, stateDir)
+    const uninstall = bridge.install()
+    cleanups.push(uninstall)
+    await writeTeam(stateRoot, initial)
+    await new Promise(resolve => setTimeout(resolve, 320))
+    expect(official.tasks.size).toBe(1)
+    expect(official.calls.some(call => call.startsWith('create:'))).toBe(false)
+    expect(official.tasks.has('task-70')).toBe(true)
+    expect(official.calls).toContain('update:task-70:edit')
+  })
 })

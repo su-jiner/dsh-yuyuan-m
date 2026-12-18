@@ -21,6 +21,8 @@
   "exclude": [
     "src/integrations/**/*.ts",
     "tests/context-intelligence.test.ts",
-    "tests/metasteer-official-bridge.test.ts"
+    "tests/context-memory-bank.test.ts",
+    "tests/metasteer-official-bridge.test.ts",
+    "tests/metasteer-orchestration.test.ts"
   ]
 }

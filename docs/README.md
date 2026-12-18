@@ -27,7 +27,7 @@
 
 ### 扩展与定制
 
-- [外部上下文智能与 Agent Teams 协同](CONTEXT_AND_TEAMS.md) / [English](CONTEXT_AND_TEAMS.en.md)
+- [外部上下文智能、记忆库与 Agent Teams 协同](CONTEXT_AND_TEAMS.md) / [English](CONTEXT_AND_TEAMS.en.md)
 - [扩展 Worker](EXTENSION_WORKERS.md) / [English](EXTENSION_WORKERS.en.md)
 - [客户端模块](CLIENT_MODULES.md) / [English](CLIENT_MODULES.en.md)
 - [输入框工具栏](MOBILE_COMPOSER_TOOLBAR.md) / [English](MOBILE_COMPOSER_TOOLBAR.en.md)
@@ -63,7 +63,7 @@ Start with [Quick start](../README.md#quick-start) and [Connection guide](../REA
 
 ### Extensions and customization
 
-- [External context intelligence and Agent Teams coordination](CONTEXT_AND_TEAMS.en.md) / [中文](CONTEXT_AND_TEAMS.md)
+- [External context intelligence, memory bank, and Agent Teams coordination](CONTEXT_AND_TEAMS.en.md) / [中文](CONTEXT_AND_TEAMS.md)
 - [Extension workers](EXTENSION_WORKERS.en.md) / [中文](EXTENSION_WORKERS.md)
 - [Client modules](CLIENT_MODULES.en.md) / [中文](CLIENT_MODULES.md)
 - [Mobile composer toolbar](MOBILE_COMPOSER_TOOLBAR.en.md) / [中文](MOBILE_COMPOSER_TOOLBAR.md)

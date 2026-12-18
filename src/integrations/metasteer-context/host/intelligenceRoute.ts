@@ -12,6 +12,7 @@ import { buildContextIntelligence } from './intelligence.js'
 import type { ContextIntelligence } from '../shared/intelligence.js'
 import type { Snapshot } from '../shared/types.js'
 import type { TimelineState } from './foldState.js'
+import type { MemoryBankStore } from './memoryStore.js'
 
 export const CONTEXT_INTELLIGENCE_ROUTE = '/api/metasteer-context/intelligence'
 
@@ -35,8 +36,22 @@ function cacheKeyOf(query: string | undefined, maxItems: number | undefined): st
   return `${query ?? ''}\u0000${maxItems ?? ''}`
 }
 
-export function watchIntelligenceChannel(ctx: Context, bounds: FoldBounds, shadow: DetailShadow): void {
+export function watchIntelligenceChannel(
+  ctx: Context,
+  bounds: FoldBounds,
+  shadow: DetailShadow,
+  store?: MemoryBankStore,
+): void {
   const cache = new WeakMap<TimelineState, IntelligenceCacheEntry[]>()
+  const attachMemoryBank = async (value: ContextIntelligence, sessionId: string): Promise<ContextIntelligence> => {
+    if (store === undefined) return value
+    try {
+      return { ...value, memoryBank: await store.statusOf(sessionId) }
+    } catch {
+      // 记忆库状态属于附加信息，读取失败不影响只读上下文分析结果。
+      return value
+    }
+  }
   ctx.inject(['connection', 'sessions'], (c) => {
     const handler = async (request: Request): Promise<Response> => {
       let body: unknown
@@ -62,7 +77,8 @@ export function watchIntelligenceChannel(ctx: Context, bounds: FoldBounds, shado
         const entries = cache.get(state) ?? []
         const hit = entries.find(entry => entry.rev === rev && entry.key === key)
         if (hit !== undefined) {
-          return reply({ ok: true, value: { ...hit.value, generatedAt: Date.now() } })
+          const cached: ContextIntelligence = { ...hit.value, generatedAt: Date.now() }
+          return reply({ ok: true, value: await attachMemoryBank(cached, sessionId) })
         }
         const snapshot: Snapshot = buildTimelineView(state, bounds)
         const value = buildContextIntelligence(snapshot, {
@@ -72,7 +88,7 @@ export function watchIntelligenceChannel(ctx: Context, bounds: FoldBounds, shado
         entries.unshift({ rev, key, value })
         if (entries.length > MAX_CACHE_ENTRIES_PER_STATE) entries.length = MAX_CACHE_ENTRIES_PER_STATE
         cache.set(state, entries)
-        return reply({ ok: true, value })
+        return reply({ ok: true, value: await attachMemoryBank(value, sessionId) })
       } catch (err) {
         return failure('gateway/internal', err instanceof Error ? err.message : String(err))
       }

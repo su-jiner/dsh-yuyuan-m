@@ -1163,11 +1163,12 @@ export function installControlBridge(
                 apiRoutes: [
                   '/api/metasteer-context/detail',
                   '/api/metasteer-context/intelligence',
+                  '/api/metasteer-context/memory',
                   '/api/metasteer-context/fleet',
                   '/api/metasteer-context/skills',
                   '/api/metasteer-context/recom',
                 ],
-                description: 'External-only context stats and context intelligence API for Metasteer clients; read-only, no DSH UI or prompt hooks',
+                description: 'External-only context stats, intelligence and persistent memory bank API for Metasteer clients; no DSH UI or prompt hooks',
               },
               {
                 id: 'metasteer-teams',

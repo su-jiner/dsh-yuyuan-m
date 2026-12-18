@@ -12,6 +12,8 @@ import { Config, resolveBounds } from './config.js'
 import { watchDetailChannel } from './detail.js'
 import { DetailShadow, observeFaceOf } from './detailShadow.js'
 import { watchIntelligenceChannel } from './intelligenceRoute.js'
+import { watchMemoryChannel } from './memoryRoute.js'
+import { sharedMemoryBankStore } from './memoryStore.js'
 import { createFallbackActivityDefinition, createFallbackHeadersDefinition, createFallbackTimelineDefinition } from './fallback.js'
 import { watchFleetChannel } from './fleet.js'
 import { watchOverviewChannel } from './overview.js'
@@ -75,7 +77,9 @@ export function apply(ctx: Context, config: Config): void {
   const bounds = resolveBounds(config)
   const sharedShadow = new DetailShadow(ctx, bounds, coldReads, () => observeFaceOf(ctx))
   const gate = watchDetailChannel(ctx, bounds, coldReads, sharedShadow)
-  watchIntelligenceChannel(ctx, bounds, sharedShadow)
+  const memoryStore = sharedMemoryBankStore()
+  watchIntelligenceChannel(ctx, bounds, sharedShadow, memoryStore)
+  watchMemoryChannel(ctx, bounds, sharedShadow, memoryStore)
   watchCommandPageChannel(ctx, bounds, coldReads)
   ctx.sessionProjections.register(createContextTimelineDefinition(config, () => gate.live))
   ctx.sessionProjections.register(createContextHeadersDefinition(name => attribution.ownerOf(name)))
@@ -97,6 +101,16 @@ export type {
   ContextQualityAssessment,
   ContextRecommendation,
 } from '../shared/intelligence.js'
+export type {
+  ContextMemoryBankStatus,
+  MemoryBankData,
+  MemoryRecallItem,
+  MemoryRecallResult,
+  MemoryReflectResult,
+  MemoryRetainResult,
+  MemoryCompactionReport,
+  MemoryCheckpoint,
+} from '../shared/memory.js'
 export type { ActivityState } from './activity.js'
 export type { TimelineState } from './foldState.js'
 export type { HeadersState } from './headers.js'

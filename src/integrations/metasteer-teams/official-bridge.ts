@@ -76,6 +76,15 @@ export interface OfficialBridgeRecord {
   lastSyncAt?: number
   baselineOfficialIds: string[]
   tasks: Record<string, OfficialBridgeTaskLink>
+  /** 最近一次同步中失败/待重试的本地任务 id；空数组表示镜像健康。 */
+  pendingTaskIds?: string[]
+  /** 检测到的官方 revision/CAS 冲突累计次数。 */
+  conflicts?: number
+  /** 最近一次单任务同步失败信息（用于 status 诊断）。 */
+  lastError?: string
+  lastErrorAt?: number
+  /** 成功完成的同步轮次累计值。 */
+  syncCount?: number
 }
 
 export type OfficialBridgeMutation =
@@ -303,6 +312,13 @@ export async function readOfficialBridge(stateRoot: string, teamId: string): Pro
         ? record.baselineOfficialIds.filter((id): id is string => typeof id === 'string')
         : [],
       tasks,
+      ...(Array.isArray(record.pendingTaskIds)
+        ? { pendingTaskIds: record.pendingTaskIds.filter((id): id is string => typeof id === 'string') }
+        : {}),
+      ...(typeof record.conflicts === 'number' && Number.isFinite(record.conflicts) ? { conflicts: Math.max(0, Math.floor(record.conflicts)) } : {}),
+      ...(typeof record.lastError === 'string' && record.lastError !== '' ? { lastError: record.lastError.slice(0, 320) } : {}),
+      ...(typeof record.lastErrorAt === 'number' && Number.isFinite(record.lastErrorAt) ? { lastErrorAt: record.lastErrorAt } : {}),
+      ...(typeof record.syncCount === 'number' && Number.isFinite(record.syncCount) ? { syncCount: Math.max(0, Math.floor(record.syncCount)) } : {}),
     }
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
@@ -457,6 +473,11 @@ export class OfficialTeamBridge {
         officialTasks = service.listTasks(captain).filter(task => task.status !== 'deleted')
         const synced = await this.syncOutbound(captain, service, team, officialTasks, record)
         synced.lastSyncAt = Date.now()
+        synced.syncCount = (synced.syncCount ?? 0) + 1
+        if ((synced.pendingTaskIds ?? []).length === 0) {
+          delete synced.lastError
+          delete synced.lastErrorAt
+        }
         await writeOfficialBridge(stateRoot, teamId, synced)
       })
     } catch (error: unknown) {
@@ -504,6 +525,7 @@ export class OfficialTeamBridge {
   ): Promise<OfficialBridgeRecord> {
     const officialById = new Map(officialTasks.map(task => [task.id, task]))
     const ordered = sortTasksByDependencies(team.tasks)
+    const pendingTaskIds: string[] = []
     for (const task of ordered) {
       try {
         const mappedBlockedBy = task.dependencies
@@ -516,30 +538,48 @@ export class OfficialTeamBridge {
           link = undefined
         }
         if (link === undefined) {
-          const created = await service.createTask(captain, {
-            subject: officialTaskSubject(task),
-            description: officialTaskDescription(task),
-            blockedBy: mappedBlockedBy,
-            writeScopes: [],
-          })
-          officialById.set(created.id, created)
-          link = {
-            officialId: created.id,
-            revision: created.revision,
-            hash: taskSyncHash(task),
-            origin: 'metasteer',
-          }
-          record.tasks[task.id] = link
-          const followUps = planOfficialTaskMutations(team, task, created, mappedBlockedBy)
-          if (followUps.length > 0) {
-            const latest = await this.applyMutations(captain, service, followUps)
-            if (latest !== undefined) {
-              officialById.set(latest.id, latest)
-              link.revision = latest.revision
+          // 桥记录丢失/重建时，优先认领官方板上已带有同一 MetasteerTeams 标记的镜像任务，
+          // 避免重复创建官方任务，也避免同一工作同时在两处被认领。
+          const marker = `[MetasteerTeams ${task.id} · `
+          const usedOfficialIds = new Set(Object.values(record.tasks).map(item => item.officialId))
+          const adoptable = officialTasks.find(official =>
+            !usedOfficialIds.has(official.id) && official.description.includes(marker))
+          if (adoptable !== undefined) {
+            link = {
+              officialId: adoptable.id,
+              revision: adoptable.revision,
+              hash: '',
+              origin: 'metasteer',
             }
+            record.tasks[task.id] = link
+            officialById.set(adoptable.id, adoptable)
+            this.logDebug(`official bridge adopted existing mirror ${adoptable.id} for task ${task.id}`)
+          } else {
+            const created = await service.createTask(captain, {
+              subject: officialTaskSubject(task),
+              description: officialTaskDescription(task),
+              blockedBy: mappedBlockedBy,
+              writeScopes: [],
+            })
+            officialById.set(created.id, created)
+            link = {
+              officialId: created.id,
+              revision: created.revision,
+              hash: taskSyncHash(task),
+              origin: 'metasteer',
+            }
+            record.tasks[task.id] = link
+            const followUps = planOfficialTaskMutations(team, task, created, mappedBlockedBy)
+            if (followUps.length > 0) {
+              const latest = await this.applyMutations(captain, service, followUps)
+              if (latest !== undefined) {
+                officialById.set(latest.id, latest)
+                link.revision = latest.revision
+              }
+            }
+            link.hash = taskSyncHash(task)
+            continue
           }
-          link.hash = taskSyncHash(task)
-          continue
         }
         const current = officialById.get(link.officialId)
         if (current === undefined) continue
@@ -563,9 +603,17 @@ export class OfficialTeamBridge {
       } catch (error: unknown) {
         // 单条任务遇到依赖未完成、CAS 冲突或成员会话尚未就绪时保留未同步标记，
         // 下一轮写入继续重试，不阻塞同一团队其他任务的镜像。
-        this.logDebug(`official bridge skipped task ${task.id}: ${String(error)}`)
+        pendingTaskIds.push(task.id)
+        const message = String(error)
+        if (/revision|conflict|TEAM_TASK_REVISION|already|CAS/iu.test(message)) {
+          record.conflicts = (record.conflicts ?? 0) + 1
+        }
+        record.lastError = clipText(message, 320)
+        record.lastErrorAt = Date.now()
+        this.logDebug(`official bridge skipped task ${task.id}: ${message}`)
       }
     }
+    record.pendingTaskIds = pendingTaskIds
     // 清理本地已不存在的任务映射，不删除官方历史任务（官方板保留审计轨迹）。
     for (const localId of Object.keys(record.tasks)) {
       if (!team.tasks.some(task => task.id === localId)) delete record.tasks[localId]

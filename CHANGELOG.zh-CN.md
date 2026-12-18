@@ -20,3 +20,7 @@
 - 上下文统计与只读上下文智能接口（`POST /api/metasteer-context/intelligence`）只面向已配对 Metasteer 客户端；移除 DSH 内上下文页面与提示词注入，投影与路由保持在 `metasteerContext*` 与 `/api/metasteer-context/` 命名空间，不注册界面、提示词或工具。
 - 上下文智能新增 token 预算压力、提示词缓存前缀稳定性、工作 / 召回 / 归档分层记忆、结构化工作台账、重复与过期工具上下文检测、压缩机会和上下文健康信号，并对长会话做有界分析。
 - MetasteerTeams 接入官方 `ctx.get('agentTeams')` 共享任务板：运行中团队自动启用官方 Team 模式，按 CAS revision 同步任务 DAG、主题、描述、依赖、负责人与状态，导入官方板新建任务并回写官方完成状态，旧版 DSH 自动静默降级。
+- 新增插件自有的持久化记忆库（`POST /api/metasteer-context/memory`），存储于 `$DSH_HOME/yuyuan-host/memory/`：按会话不可逆哈希分库、0600 原子写入、四网络 retain / recall / reflect、双时间事实失效、Zettelkasten 链接与笔记演化、dense + BM25 + graph + temporal 四路检索与 RRF 启发式重排、Weibull 衰减治理、密钥脱敏、`peek` / `drill` 两步读取，以及自动去重 / 观察合成 / 归档过期压缩。
+- 上下文压缩建议新增 `guarded-hybrid` 策略：保护代码块、命令行、错误栈与精确数值不被 token 级裁剪，并据此扣减预计可回收 token；策略只提供外部建议。
+- `metasteer_teams_status` 新增只读 `orchestration` 编排快照：健康评分与信号、可执行任务、关键路径、失败/停滞任务、成员负载与过载标记、并行波次、推荐指派与共享黑板；团队协议第 12 条要求队长把它作为调度驾驶舱。
+- 官方 Agent Teams 协同桥在桥记录丢失时会按 `[MetasteerTeams <taskId> · ` 标记认领已有官方镜像任务而不是重复创建，并记录 `pendingTaskIds`、`conflicts`、`lastError` 与 `syncCount`，在状态中以 `official_bridge` 诊断字段展示。

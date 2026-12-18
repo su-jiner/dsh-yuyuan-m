@@ -62,5 +62,6 @@ dsh --profile web
 - `/yym <需求>` 定制入口与 `$DSH_HOME/yuyuan-host/` 统一状态目录。
 - `cordis.patch.yml` 仅追加插件自身条目，官方目录选择器在 macOS、Windows、Linux 上继续启用。
 - macOS、Linux、Windows、通用安装包与 `SHA256SUMS-0.0.1.txt` 同步发布到 GitHub 与 GitX。
-- 外部上下文智能接口（`POST /api/metasteer-context/intelligence`）：覆盖 token 预算、提示词缓存稳定性、分层记忆与结构化工作台账、重复与过期工具上下文检测、压缩机会和上下文健康信号；不注册 DSH 界面、提示词钩子或工具。
-- MetasteerTeams 通过 `ctx.get('agentTeams')` 与官方 Agent Teams 共享任务板协同，双向镜像任务并导入官方板变化，同时保留 MetasteerTeams 的计划审批与质量门禁。
+- 外部上下文智能接口（`POST /api/metasteer-context/intelligence`）：覆盖 token 预算、提示词缓存稳定性、分层记忆与结构化工作台账、重复与过期工具上下文检测、保护代码/命令/错误栈/精确数值的混合压缩建议和上下文健康信号；不注册 DSH 界面、提示词钩子或工具。
+- 插件自有的持久化记忆库接口（`POST /api/metasteer-context/memory`）：按会话哈希隔离存储于 `$DSH_HOME/yuyuan-host/memory/`，提供四网络 retain / recall / reflect、双时间事实失效、Zettelkasten 链接与笔记演化、dense + BM25 + graph + temporal 四路检索与 RRF 重排、Weibull 衰减治理、自动去重 / 观察合成 / 归档、peek / drill 两步读取与密钥脱敏。
+- MetasteerTeams 在 `metasteer_teams_status` 新增只读编排驾驶舱（健康评分、可执行任务、关键路径、负载平衡、并行波次、推荐指派与共享黑板），并通过 `ctx.get('agentTeams')` 与官方 Agent Teams 共享任务板协同，支持认领已有镜像、重平衡任务和展示桥同步诊断。

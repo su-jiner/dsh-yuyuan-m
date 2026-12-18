@@ -58,8 +58,8 @@
 - **内置账号服务**：账号服务端点以带完整性校验的二进制包与数字密钥分片发布，只在 Host 进程内解密，客户端界面不回显地址；登录后自动切换为内置服务地址。
 - **手表与多端伴侣**：iOS / iPadOS / watchOS / iPhone Duo、Android（Wear OS、ColorOS、BlueOS、Vela）与 HarmonyOS（旧鸿蒙与 NEXT）在平台能力允许时同步账号头像、主题、会话详情、审批提醒、通知与语音输入。
 - **与官方 DSH 共存**：`cordis.patch.yml` 只追加 `dsh-yuyuan-m` 条目，官方目录选择器等组件在 macOS、Windows、Linux 上继续启用并自行选择 native / browse 实现。
-- **外部上下文智能**：上下文统计与只读上下文智能接口（`POST /api/metasteer-context/intelligence`）只面向已配对的 Metasteer 客户端。插件不在 DSH 内注册页面、提示词分段或工具，投影与路由使用独立命名空间，不与官方上下文面板或其他上下文插件冲突；分析覆盖 token 预算、提示词缓存稳定性、分层记忆与结构化工作台账、重复及过期工具上下文和上下文健康度。
-- **Agent Teams 协同**：MetasteerTeams 继续作为高级编排层，负责计划审批、成员调度、质量门禁与归档审计，并通过 `ctx.get('agentTeams')` 把运行中团队的任务 DAG 镜像到官方 Agent Teams 共享任务板。任务的创建、负责人、依赖、完成状态与官方板新建任务双向同步；没有该服务的旧版 DSH 自动静默降级。
+- **外部上下文智能与持久化记忆库**：`POST /api/metasteer-context/intelligence` 只面向已配对 Metasteer 客户端，提供 token 预算压力、提示词缓存稳定性、分层记忆、工作台账、保护式压缩建议与上下文健康度；`POST /api/metasteer-context/memory` 新增插件自有的会话级持久化记忆库，覆盖四网络 retain / recall / reflect、双时间事实失效、Zettelkasten 链接与演化、dense + BM25 + graph + temporal 四路检索与 RRF 重排、Weibull 衰减治理、密钥脱敏，以及自动去重 / 观察合成 / 归档过期压缩。不注册 DSH 页面、提示词分段或工具，也不修改官方会话。
+- **Agent Teams 协同与编排驾驶舱**：MetasteerTeams 继续作为高级编排层，负责计划审批、成员调度、质量门禁与归档审计；`metasteer_teams_status` 新增只读编排分析，包含健康评分、可执行任务、关键路径、成员负载、并行波次、推荐指派与共享黑板。运行中团队通过 `ctx.get('agentTeams')` 把任务 DAG 镜像到官方 Agent Teams 共享任务板，双向回读官方板变化，桥记录丢失时优先认领已有镜像而不重复创建，旧版 DSH 自动静默降级。
 - **对话内定制**：在 DSH 对话中运行 `/yym <需求>`，Agent 读取 `mobile.css`、`mobile.js` 与已安装扩展快照，只修改 `$DSH_HOME/yuyuan-host/` 下的文件。
 - **原生插件图标**：包清单声明 `icon` 与 `./icon` 导出，DeepSeek Harness **插件管理**直接显示驭元 Q 版图标，不再使用默认插画。
 

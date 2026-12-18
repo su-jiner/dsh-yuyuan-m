@@ -4,6 +4,7 @@
 // 不参与 DSH 的提示词拼接、工具注册或页面渲染，因此不会与官方或其他上下文插件竞争。
 
 import type { Category, ContextEventRecord, SurfaceNode, TimelineCounts } from './types.js'
+import type { ContextMemoryBankStatus } from './memory.js'
 
 export const CONTEXT_INTELLIGENCE_SCHEMA_VERSION = 1
 export const CONTEXT_INTELLIGENCE_ENGINE_VERSION = '1.0.0'
@@ -147,11 +148,25 @@ export interface ContextCompressionOpportunity {
   nodeSeqs?: number[]
 }
 
+export interface ContextCompressionGuard {
+  /** 本地保护策略名称：代码块、命令、错误栈与精确数值默认不被 token 级裁剪。 */
+  name: 'guarded-hybrid'
+  autoApplyInHost: false
+  protectedTokens: number
+  protectionRatio: number
+  codeProtectedTokens: number
+  commandProtectedTokens: number
+  errorProtectedTokens: number
+  numericProtectedTokens: number
+  strategies: ['dedupe-safe', 'protect-code', 'protect-commands-and-errors', 'selective-prune']
+}
+
 export interface ContextCompressionPlan {
   totalReclaimableTokens: number
   projectedTokensAfter: number
   projectedUtilizationPct: number | null
   opportunities: ContextCompressionOpportunity[]
+  guard?: ContextCompressionGuard
 }
 
 export interface ContextRecommendation {
@@ -207,6 +222,8 @@ export interface ContextIntelligence {
   isolation: ContextIsolationContract
   events?: ContextEventRecord[]
   truncatedNodes?: number
+  /** 由 /api/metasteer-context/memory 提供的会话记忆库健康快照；旧客户端可忽略。 */
+  memoryBank?: ContextMemoryBankStatus
 }
 
 export interface ContextIntelligenceRequest {

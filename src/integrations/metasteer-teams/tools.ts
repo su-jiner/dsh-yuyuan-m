@@ -19,6 +19,8 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { join } from 'node:path'
 import { appendTeamEvent, captainSessionOf } from './events.js'
+import { readOfficialBridge } from './official-bridge.js'
+import { analyzeTeamOrchestration, renderOrchestration, type TeamOrchestration } from './orchestration.js'
 import {
   amendTaskContract,
   acknowledgeMailbox,
@@ -2316,7 +2318,7 @@ export function registerMetasteerTeamsTools(ctx: Context, config: ToolsConfig): 
 
   ctx.tools.register(defineTool({
     name: 'metasteer_teams_status',
-    description: 'Team snapshot: members with live activity and tasks with status/assignee/dependencies/output. Captains also see every team mailbox; members see only their own inbox. Use after mailbox progress deliveries or for an explicit status request. After dispatch, end your turn while members work; do not repeatedly poll.',
+    description: 'Team snapshot: members with live activity, tasks with status/assignee/dependencies/output, plus orchestration analysis (health score, ready tasks, critical path, workload balance, parallel waves, suggested assignments, shared blackboard) and official Agent Teams bridge diagnostics. Captains also see every team mailbox; members see only their own inbox. Use after mailbox progress deliveries or for an explicit status request. After dispatch, end your turn while members work; do not repeatedly poll.',
     parameters: {},
     output: {
       schema: { type: 'object', additionalProperties: true, properties: {} },
@@ -2336,6 +2338,18 @@ export function registerMetasteerTeamsTools(ctx: Context, config: ToolsConfig): 
       )
       const activity = memberActivity(ctx, team.members.map((member) => member.id))
       const audit = auditTeamWorkspace(workspace, team)
+      const orchestration = analyzeTeamOrchestration(team)
+      const bridgeRecord = await readOfficialBridge(stateRoot, team.id).catch(() => undefined)
+      const officialBridge = bridgeRecord === undefined
+        ? undefined
+        : {
+            linked_tasks: Object.keys(bridgeRecord.tasks).length,
+            pending_tasks: bridgeRecord.pendingTaskIds ?? [],
+            conflicts: bridgeRecord.conflicts ?? 0,
+            last_sync_at: bridgeRecord.lastSyncAt ?? null,
+            sync_count: bridgeRecord.syncCount ?? 0,
+            ...(bridgeRecord.lastError === undefined ? {} : { last_error: bridgeRecord.lastError }),
+          }
       const members = team.members
         .filter((member) => member.status !== 'removed')
         .map((member) => ({
@@ -2446,6 +2460,8 @@ export function registerMetasteerTeamsTools(ctx: Context, config: ToolsConfig): 
         member_inboxes: memberInboxes,
         mailbox_warnings: mailboxWarnings,
         mailbox_warning_count: mailboxWarningCount,
+        orchestration,
+        ...(officialBridge === undefined ? {} : { official_bridge: officialBridge }),
       }
       const acknowledged = identity.kind === 'captain'
         ? captainInbox.slice(0, 10).map(message => message.id)
@@ -2877,6 +2893,8 @@ function renderStatus(value: JsonValue): string {
     coverage?: { goal_item: string; status: string; task_ids: string[] }[]
     delivery?: { ok: boolean; blockers: string[]; warnings?: string[] }
     warnings?: string[]
+    orchestration?: TeamOrchestration
+    official_bridge?: { linked_tasks: number; pending_tasks: string[]; conflicts: number; last_sync_at: number | null; sync_count: number; last_error?: string }
   }
   const flags = [
     team.halted ? 'halted' : undefined,
@@ -2890,6 +2908,10 @@ function renderStatus(value: JsonValue): string {
     `Team "${team.team_name}"${team.description ? ` — ${team.description}` : ''}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`,
     ...team.profile === undefined ? [] : [`Profile: ${team.profile.name}${team.profile.task_planning ? ` [${team.profile.task_planning}]` : ''}${team.profile.protocol ? ` — ${team.profile.protocol}` : ''}`],
     ...team.loop_summary ? [`Loop: ${team.loop_state ?? ''} — ${team.loop_summary}`.replace(/^Loop:  — /u, 'Loop: ')] : [],
+    ...(team.orchestration === undefined ? [] : renderOrchestration(team.orchestration)),
+    ...(team.official_bridge === undefined
+      ? []
+      : [`Official bridge: ${team.official_bridge.linked_tasks} linked · ${team.official_bridge.pending_tasks.length} pending · ${team.official_bridge.conflicts} conflicts · sync #${team.official_bridge.sync_count}${team.official_bridge.last_error === undefined ? '' : ` · last error: ${team.official_bridge.last_error.slice(0, 160)}`}`]),
     `Viewing as: ${team.viewer}`,
     `Members (${team.members.length}):`,
     ...team.members.map((member) => {
