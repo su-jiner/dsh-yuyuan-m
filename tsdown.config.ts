@@ -187,8 +187,6 @@ export default defineConfig([{
     'process.env.NODE_ENV': JSON.stringify('production'),
     'import.meta.env.MODE': JSON.stringify('production'),
     'import.meta.env': JSON.stringify({ MODE: 'production' }),
-    __METASTEER_CTX_VERSION__: JSON.stringify('0.90.0'),
-    __METASTEER_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/metasteer-context'),
   },
   plugins: cssChannels(PLUGIN_ID),
   outputOptions: {

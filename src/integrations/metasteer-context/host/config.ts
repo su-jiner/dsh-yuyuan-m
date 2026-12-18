@@ -49,6 +49,7 @@ export const Config = z.object({
   overviewAutoSteps: volatileField(z.union(['100', '200', '300', 'off']).default('100').loose()),
   defaultOverviewRange: volatileField(z.union(['today', '7d', '30d', 'all']).default('30d').loose()),
   fleetTab: volatileField(z.union(['show', 'hide']).default('show').loose()),
+  // 兼容旧版外部客户端设置卡片；宿主不再把这些字段注入提示词或系统上下文。
   promptPrefix: volatileField(z.string().default('').loose()),
   promptSuffix: volatileField(z.string().default('').loose()),
 })

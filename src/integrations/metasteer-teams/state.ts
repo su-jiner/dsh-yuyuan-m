@@ -58,6 +58,26 @@ const RETIRED_MEMBERS_FILE = 'retired-members.json'
 /** In-process per-team mutation queues (promise chains). */
 const locks = new Map<string, Promise<unknown>>()
 
+/** 监听团队持久化写入，供官方 Agent Teams 协同桥做异步镜像，不阻塞写入。 */
+type TeamWrittenListener = (stateRoot: string, teamId: string) => void
+const teamWrittenListeners = new Set<TeamWrittenListener>()
+
+/** 注册团队状态写入后的轻量通知；返回取消订阅函数。 */
+export function onTeamWritten(listener: TeamWrittenListener): () => void {
+  teamWrittenListeners.add(listener)
+  return () => { teamWrittenListeners.delete(listener) }
+}
+
+function notifyTeamWritten(stateRoot: string, teamId: string): void {
+  for (const listener of teamWrittenListeners) {
+    try {
+      listener(stateRoot, teamId)
+    } catch {
+      // 协同桥只是增强能力，监听异常绝不影响团队状态落盘。
+    }
+  }
+}
+
 /**
  * Serialize mutations of one team across the whole process.
  * @param key - the team id (or any mutation scope).
@@ -292,6 +312,7 @@ export function readTeamSync(stateRoot: string, teamId: string): TeamState | und
  */
 export async function writeTeam(stateRoot: string, state: TeamState): Promise<void> {
   await atomicWriteText(join(stateRoot, state.id, 'team.json'), JSON.stringify(state, null, 2))
+  notifyTeamWritten(stateRoot, state.id)
 }
 
 /** Read the durable set of member session ids retired by remove/delete. */

@@ -32,7 +32,13 @@ export function watchSettingsChannel(ctx: Context, config: Config): void {
         if (v !== undefined) (value as Record<string, unknown>)[key] = v
       }
       return Response.json(
-        { ok: true, value },
+        {
+          ok: true,
+          value,
+          mode: 'external',
+          dshUi: false,
+          promptInjection: false,
+        },
         { headers: { 'cache-control': 'no-store' } },
       )
     }

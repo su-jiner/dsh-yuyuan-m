@@ -62,3 +62,5 @@ Settings, certificates, paired devices, and customization files live in `$DSH_HO
 - `/yym <request>` customization and the unified `$DSH_HOME/yuyuan-host/` state directory.
 - `cordis.patch.yml` only appends the plugin entry; official directory pickers stay enabled on macOS, Windows, and Linux.
 - macOS, Linux, Windows, and universal installer archives plus `SHA256SUMS-0.0.1.txt` are published on both GitHub and GitX.
+- External-only context intelligence API (`POST /api/metasteer-context/intelligence`): token budget, prompt-cache stability, tiered memory with a structured work ledger, duplicate and stale tool-context detection, compression opportunities, and context-health signals. No DSH UI, prompt hook, or tool registration.
+- MetasteerTeams coordinates with the official Agent Teams shared task board through `ctx.get('agentTeams')`, mirroring tasks and importing official-board changes while keeping plan approval and quality gates in MetasteerTeams.

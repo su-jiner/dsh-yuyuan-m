@@ -166,6 +166,7 @@ export class MetasteerAccountManager {
   private readonly localOrigin: string | undefined
   private readonly upstreamAuthenticatedUrl: string | (() => string | undefined) | undefined
   private readonly mobileGateway: (() => { readonly origin: string; readonly caFile: string } | undefined) | undefined
+  private hostAccess: HostRemoteAccessStatus = DEFAULT_HOST_ACCESS
 
   constructor(options: {
     readonly stateFile: string
@@ -189,6 +190,12 @@ export class MetasteerAccountManager {
     this.mobileGateway = options.mobileGateway
     const configured = options.serverUrls ?? (options.serverUrl === undefined ? undefined : [options.serverUrl])
     this.accountServerUrls = configured === undefined ? bundledAccountServerUrls() : configured
+  }
+
+  /** 远程访问开关变化时实时上报服务端，供客户端识别授权状态并拒绝/放行 P2P 会话。 */
+  setRemoteAccess(status: HostRemoteAccessStatus): void {
+    this.hostAccess = status
+    this.link?.setHostAccess(status)
   }
 
   async initialize(): Promise<void> {
@@ -469,6 +476,7 @@ export class MetasteerAccountManager {
       ...(state.iceServers === undefined ? {} : { iceServers: state.iceServers }),
       ...(this.localOrigin === undefined ? {} : { localOrigin: this.localOrigin }),
       ...(this.mobileGateway === undefined ? {} : { mobileGateway: this.mobileGateway }),
+      remoteAccess: () => this.hostAccess,
       upstreamAuthenticatedUrl: () => (typeof this.upstreamAuthenticatedUrl === 'function' ? this.upstreamAuthenticatedUrl() : this.upstreamAuthenticatedUrl),
     })
     this.link.start()
@@ -582,10 +590,19 @@ const RELAY_CHUNK_ACK_TIMEOUT_MS = 30_000
 const RELAY_CHUNK_MAX_TOTAL = 32768
 const RELAY_CHUNK_MAX_INCOMING_TRANSFERS = 16
 
+export interface HostRemoteAccessStatus {
+  readonly authorized: boolean
+  readonly ready: boolean
+  readonly provider: string
+}
+
+const DEFAULT_HOST_ACCESS: HostRemoteAccessStatus = { authorized: false, ready: false, provider: '' }
+
 interface HostLinkOptions {
   readonly wsUrl: string
   readonly hostId: string
   readonly hostToken: string
+  readonly remoteAccess?: () => HostRemoteAccessStatus
   readonly iceServers?: readonly unknown[]
   readonly localOrigin?: string
   readonly upstreamAuthenticatedUrl?: string | (() => string | undefined)
@@ -608,8 +625,29 @@ export class MetasteerHostLink {
   private readonly peers = new Map<string, HostPeerSession>()
   private upstreamCookie: string | undefined
   private upstreamCookieAt = 0
+  private hostAccess: HostRemoteAccessStatus | undefined
 
   constructor(private readonly options: HostLinkOptions) {}
+
+  /** 本地远程开关变化时立即推送 host.status；未连接时只记录，连上后自动补发。 */
+  setHostAccess(status: HostRemoteAccessStatus): void {
+    this.hostAccess = status
+    this.sendHostStatus()
+  }
+
+  private sendHostStatus(): void {
+    if (this.socket === undefined || this.socket.readyState !== WebSocket.OPEN) return
+    const status = this.hostAccess ?? this.options.remoteAccess?.() ?? DEFAULT_HOST_ACCESS
+    try {
+      this.socket.send(JSON.stringify({
+        type: 'host.status',
+        remoteAuthorized: status.authorized === true,
+        remoteReady: status.ready === true,
+        remoteProvider: status.provider,
+        at: new Date().toISOString(),
+      }))
+    } catch { /* reconnect will resend */ }
+  }
 
   online(): boolean {
     return this.isOnline
@@ -655,6 +693,7 @@ export class MetasteerHostLink {
       this.isOnline = true
       this.reconnectAttempt = 0
       this.lastInboundAt = Date.now()
+      this.sendHostStatus()
       if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
       this.heartbeat = setInterval(() => {
         if (socket.readyState !== WebSocket.OPEN) return
@@ -664,6 +703,7 @@ export class MetasteerHostLink {
           try { socket.terminate() } catch { /* close handler reconnects */ }
           return
         }
+        this.sendHostStatus()
         socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() }))
       }, 30_000)
     })
@@ -741,9 +781,10 @@ export class MetasteerHostLink {
       await peer.pc.addIceCandidate(message.candidate as Parameters<WeriftPeerConnection['addIceCandidate']>[0]).catch(() => undefined)
       return
     }
-    if (type === 'bye') {
+    if (type === 'bye' || type === 'session.close') {
       const peer = this.peers.get(sessionId)
       if (peer !== undefined) { this.closePeer(peer); this.peers.delete(sessionId) }
+      return
     }
   }
 
@@ -856,6 +897,23 @@ export class MetasteerHostLink {
     }
   }
 
+  private remoteAccessBlocked(): boolean {
+    const status = this.hostAccess ?? this.options.remoteAccess?.()
+    return status !== undefined && status.authorized === false
+  }
+
+  private sendRemoteAccessBlocked(session: HostPeerSession, id: string): void {
+    const payload = Buffer.from(JSON.stringify({
+      ok: false,
+      error: { code: 'remote_access_disabled', message: '电脑端未开启远程访问，请在电脑端打开远程开关后再连接' },
+    }), 'utf8')
+    this.sendData(session, {
+      type: 'http.response', id, status: 403,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      bodyBase64: payload.toString('base64'),
+    })
+  }
+
   private async handleHttpFrame(session: HostPeerSession, frame: Record<string, unknown>): Promise<void> {
     const id = typeof frame.id === 'string' ? frame.id : ''
     const method = typeof frame.method === 'string' ? frame.method.toUpperCase() : 'GET'
@@ -867,6 +925,10 @@ export class MetasteerHostLink {
     const allowedMethods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
     if (!allowedMethods.has(method)) {
       this.sendData(session, { type: 'http.response', id, status: 405, error: 'method_not_allowed' })
+      return
+    }
+    if (this.remoteAccessBlocked()) {
+      this.sendRemoteAccessBlocked(session, id)
       return
     }
     if (path === '/mobile-access' || path.startsWith('/mobile-access/') || this.options.mobileGateway?.() !== undefined) {

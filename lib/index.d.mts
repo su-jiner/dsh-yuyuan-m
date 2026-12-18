@@ -2518,6 +2518,7 @@ export declare class MetasteerAccountManager {
   private readonly localOrigin;
   private readonly upstreamAuthenticatedUrl;
   private readonly mobileGateway;
+  private hostAccess;
   constructor(options: {
     readonly stateFile: string;
     readonly instanceId: string;
@@ -2533,6 +2534,8 @@ export declare class MetasteerAccountManager {
     readonly serverUrl?: string;
     readonly serverUrls?: readonly string[];
   });
+  /** 远程访问开关变化时实时上报服务端，供客户端识别授权状态并拒绝/放行 P2P 会话。 */
+  setRemoteAccess(status: HostRemoteAccessStatus): void;
   initialize(): Promise<void>;
   close(): Promise<void>;
   /**
@@ -2559,10 +2562,16 @@ export declare class MetasteerAccountManager {
   private refreshIfExpiring;
   private save;
 }
+interface HostRemoteAccessStatus {
+  readonly authorized: boolean;
+  readonly ready: boolean;
+  readonly provider: string;
+}
 interface HostLinkOptions {
   readonly wsUrl: string;
   readonly hostId: string;
   readonly hostToken: string;
+  readonly remoteAccess?: () => HostRemoteAccessStatus;
   readonly iceServers?: readonly unknown[];
   readonly localOrigin?: string;
   readonly upstreamAuthenticatedUrl?: string | (() => string | undefined);
@@ -2588,7 +2597,11 @@ export declare class MetasteerHostLink {
   private readonly peers;
   private upstreamCookie;
   private upstreamCookieAt;
+  private hostAccess;
   constructor(options: HostLinkOptions);
+  /** 本地远程开关变化时立即推送 host.status；未连接时只记录，连上后自动补发。 */
+  setHostAccess(status: HostRemoteAccessStatus): void;
+  private sendHostStatus;
   online(): boolean;
   /** Live presence plus per-session transport, without exposing peer identifiers. */
   stats(): MetasteerAccountConnection;
@@ -2601,6 +2614,8 @@ export declare class MetasteerHostLink {
   private handleOffer;
   private attachDataChannel;
   private handleFrame;
+  private remoteAccessBlocked;
+  private sendRemoteAccessBlocked;
   private handleHttpFrame;
   private fetchLocal;
   /**

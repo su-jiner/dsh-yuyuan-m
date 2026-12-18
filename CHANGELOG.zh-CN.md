@@ -17,3 +17,6 @@
 - 发布包内置驭元 Q 版二创 `logo.png`，README、安装说明、截图、动态演示与 Release 页面统一视觉。
 - GitHub 与 GitX 两处 Release 页面均为每个资产同时列出 GitHub 与 GitX 下载地址，覆盖 macOS、Linux、Windows、通用安装包、`.tgz` 与 `SHA256SUMS-0.0.1.txt`。
 - 仓库图表与 Shields 徽章由 `scripts/update-repo-stats.mjs` 根据 GitHub 元数据、Release 与访问统计更新。
+- 上下文统计与只读上下文智能接口（`POST /api/metasteer-context/intelligence`）只面向已配对 Metasteer 客户端；移除 DSH 内上下文页面与提示词注入，投影与路由保持在 `metasteerContext*` 与 `/api/metasteer-context/` 命名空间，不注册界面、提示词或工具。
+- 上下文智能新增 token 预算压力、提示词缓存前缀稳定性、工作 / 召回 / 归档分层记忆、结构化工作台账、重复与过期工具上下文检测、压缩机会和上下文健康信号，并对长会话做有界分析。
+- MetasteerTeams 接入官方 `ctx.get('agentTeams')` 共享任务板：运行中团队自动启用官方 Team 模式，按 CAS revision 同步任务 DAG、主题、描述、依赖、负责人与状态，导入官方板新建任务并回写官方完成状态，旧版 DSH 自动静默降级。

@@ -703,6 +703,20 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
         },
       }),
       ...((account as { p2p?: unknown } | undefined)?.p2p === undefined ? {} : { p2p: (account as { p2p?: unknown }).p2p }),
+      ...(() => {
+        try {
+          const status = remoteController().status() as { enabled?: boolean; state?: string }
+          return {
+            remoteAccess: {
+              authorized: status.enabled === true,
+              ready: status.enabled === true && String(status.state ?? '') === 'ready',
+              provider: remoteProviders.selected,
+            },
+          }
+        } catch {
+          return {}
+        }
+      })(),
       lan: (() => {
         let snapshot: Record<string, unknown>
         try {
@@ -1049,6 +1063,19 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   }
   const remoteProviders = new RemoteProviderCoordinator(initialRemoteProvider, remoteControllers, remoteProviderStore)
   const remoteController = () => remoteProviders.controller()
+  // 把电脑端远程开关状态实时同步给账号 P2P 控制面：客户端据此识别“未开启远程访问”并自动重连。
+  const syncHostRemoteAccess = (): void => {
+    try {
+      const status = remoteController().status()
+      const enabled = (status as { enabled?: boolean }).enabled === true
+      metasteerAccount.setRemoteAccess({
+        authorized: enabled,
+        ready: enabled && String((status as { state?: string }).state ?? '') === 'ready',
+        provider: remoteProviders.selected,
+      })
+    } catch { /* provider may still be initializing; next tick retries */ }
+  }
+  syncHostRemoteAccess()
   // Remote gateways rotate inside their controllers; forward through the
   // current instance so stale gateways never receive events.
   for (const provider of REMOTE_PROVIDERS) {
@@ -1058,6 +1085,7 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
   // Keep every live gateway's in-memory device table aligned with the shared
   // union store so a pairing made on one channel works on LAN, FRP and P2P.
   const deviceRefreshTimer = setInterval(() => {
+    syncHostRemoteAccess()
     void p2pGateway?.reloadDevices().catch(() => undefined)
     void lanGateway?.reloadDevices().catch(() => undefined)
     try {
@@ -1805,12 +1833,14 @@ async function applyImpl(ctx: Context, config: PluginConfig): Promise<void> {
             }
           }
           await remoteProviders.mutate(async controller => controller.setEnabled(running))
+          syncHostRemoteAccess()
           sendJson(response, 200, remotePayload(), false)
           return
         }
         if (request.method === 'POST' && target.decodedPathname === `${LOCAL_ADMIN_PREFIX}/remote/reconnect`) {
           await readJsonObject(request, 4096)
           await remoteProviders.mutate(async controller => controller.reconnect())
+          syncHostRemoteAccess()
           sendJson(response, 200, remotePayload(), false)
           return
         }

@@ -2017,7 +2017,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       : remoteRunning
         ? '连接中'
         : accountP2PReady
-          ? '账号 P2P 就绪'
+          ? (remoteRunning ? '账号 P2P 就绪' : '需开启远程开关')
           : configured ? '未开启' : '未配置'
     onecodeRemoteChip.classList.toggle('is-on', remoteReady || accountP2PReady)
     onecodeRemoteChip.classList.toggle('is-busy', !remoteReady && !accountP2PReady && remoteRunning)
@@ -2077,7 +2077,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       onecodeHint.textContent = onecodeHasRemote()
         ? '已生成全域配对码 · 同一 Wi‑Fi 走局域网，离开后自动切换外网'
         : accountP2PReady
-          ? '已生成配对码 · 账号 P2P 可外网连接，离开局域网自动切换'
+          ? (remoteRunning ? '已生成配对码 · 账号 P2P 可外网连接，离开局域网自动切换' : '已生成配对码 · 开启远程开关后支持外网连接')
           : '已生成局域网配对码 · 开启远程访问后自动升级为外网连接'
       paintOnecodeChannels()
     } catch {
@@ -2460,7 +2460,7 @@ function installControl(): { remove: () => void; toggle: () => void; isOpen: () 
       ? `${remoteLockReason}解锁后才能开启远程访问。`
       : remoteRunning
         ? (remoteReady ? `远程访问已开启（${providerLabel}）；已配对设备离开局域网后会自动经外网连接。` : `正在启动 ${providerLabel} 通道；就绪后已配对设备可自动经外网连接。`)
-        : accountP2PReady ? `账号 P2P 已就绪；远程开关用于 ${providerLabel} 通道，开启后已配对设备离开局域网即可外网连接。` : '开启后，已配对设备离开局域网会自动经外网连接，无需重新扫码。'
+        : accountP2PReady ? (remoteRunning ? `账号 P2P 已就绪；远程开关已开启，已配对设备离开局域网后会自动经外网连接。` : `已登录账号；打开上方远程开关后，账号 P2P 与 ${providerLabel} 通道才会对外生效。`) : '开启后，已配对设备离开局域网会自动经外网连接，无需重新扫码。'
     remoteRowHint.classList.toggle('is-warning', remoteLocked)
     remoteRowState.textContent = remoteSwitchBusy ? '正在切换…' : remoteRunning ? (remoteReady ? '已开启 · 外网入口就绪' : '已开启 · 正在验证通道') : '已关闭'
     remoteRowState.classList.toggle('is-on', remoteRunning)
@@ -10516,9 +10516,3 @@ export function apply(ctx: ClientContext): void {
 
 /** Client services required by the mobile adaptation. */
 export const inject: readonly string[] = ['connection', 'layout', 'sidebarRight', 'slots', 'conversation', 'locale']
-
-// metasteer-context client integration — complete UI panel clone.
-// Dynamic import: bundled by tsdown; type checking is done via integrations/tsconfig.json.
-void import('./integrations/metasteer-context/client/index.js')
-
-

@@ -62,3 +62,5 @@ dsh --profile web
 - `/yym <需求>` 定制入口与 `$DSH_HOME/yuyuan-host/` 统一状态目录。
 - `cordis.patch.yml` 仅追加插件自身条目，官方目录选择器在 macOS、Windows、Linux 上继续启用。
 - macOS、Linux、Windows、通用安装包与 `SHA256SUMS-0.0.1.txt` 同步发布到 GitHub 与 GitX。
+- 外部上下文智能接口（`POST /api/metasteer-context/intelligence`）：覆盖 token 预算、提示词缓存稳定性、分层记忆与结构化工作台账、重复与过期工具上下文检测、压缩机会和上下文健康信号；不注册 DSH 界面、提示词钩子或工具。
+- MetasteerTeams 通过 `ctx.get('agentTeams')` 与官方 Agent Teams 共享任务板协同，双向镜像任务并导入官方板变化，同时保留 MetasteerTeams 的计划审批与质量门禁。

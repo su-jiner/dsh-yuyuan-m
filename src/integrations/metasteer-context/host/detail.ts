@@ -49,10 +49,15 @@ function failure(code: string, message: string): Response {
   return reply({ ok: false, error: { code, message } })
 }
 
-export function watchDetailChannel(ctx: Context, bounds: FoldBounds, coldReads: ColdReadGate = makeColdReadGate()): DetailChannelGate {
+export function watchDetailChannel(
+  ctx: Context,
+  bounds: FoldBounds,
+  coldReads: ColdReadGate = makeColdReadGate(),
+  sharedShadow?: DetailShadow,
+): DetailChannelGate {
   const gate = { live: false }
   const payloads = new Map<string, ColdPayload>()
-  const shadow = new DetailShadow(ctx, bounds, coldReads, () => observeFaceOf(ctx))
+  const shadow = sharedShadow ?? new DetailShadow(ctx, bounds, coldReads, () => observeFaceOf(ctx))
   ctx.inject(['connection', 'sessions'], (c) => {
     const sessions = c.get('sessions') as SessionsHostFace | undefined
     const getSession = typeof sessions?.get === 'function' ? sessions.get.bind(sessions) : undefined

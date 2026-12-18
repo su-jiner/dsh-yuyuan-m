@@ -155,7 +155,9 @@ export interface PluginSettings {
   overviewAutoSteps: OverviewAutoSteps
   defaultOverviewRange: DefaultOverviewRange
   fleetTab: FleetTab
+  /** @deprecated 仅保留给旧版外部客户端的设置卡片读取；宿主不再注入提示词。 */
   promptPrefix: string
+  /** @deprecated 仅保留给旧版外部客户端的设置卡片读取；宿主不再注入提示词。 */
   promptSuffix: string
 }
 

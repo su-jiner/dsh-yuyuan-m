@@ -43,6 +43,7 @@ import { leadIdentityOfAsync } from './lineage.js'
 import { formatProfilesForPrompt, type TeamProfileConfig } from './profiles.js'
 import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.js'
 import { installTeamCapabilities } from './capabilities.js'
+import { installOfficialTeamBridge } from './official-bridge.js'
 import { metasteerTeamsSource, observedSessionFormatVersion } from './harness-compat.js'
 import { TEAM_TOOL_NAMES } from './tool-names.js'
 import type { TeamState } from './types.js'
@@ -189,6 +190,7 @@ export function usageSectionText(toolNames: string, profilesText = ''): string {
 8. When full quality mode is requested: requirements → implementation → verification → review → integration. Plan the entire DAG while staged, including implementation before requirements finishes and integration depending on review round 1. Failed review automatically adds repair + next review and rewires pending downstream gates. Do not recreate this loop, omit integration or depend on a failed task. Review acceptance judges the latest implementation. Do not put smoke-test scripts into task instructions.
 9. Halted means the user stopped work (including the captain turn). Resume only on a later explicit user request with a reason, via metasteer_teams_resume or create_task({resume:true,resumeReason}); creating tasks alone never resumes. Escalated means the review loop hit its limit, not a halt. Deployment requires explicit user confirmation.
 10. Wait for all required tasks to be terminal and members idle/ready, present results, then delete/archive unless the user wants to continue. Never discard unfinished work without authorization.
+11. Official Agent Teams interop: when the host provides the official Agent Teams service, approved teams enable official Team mode and mirror this task DAG to the official shared mission board. Keep metasteer_teams_* as the orchestration source of truth and do not duplicate tasks with team_task_*; tasks created or completed on the official board are reconciled back automatically, and the official board remains the same single source visible to DSH's built-in Team UI and external clients.
 Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
 }
 
@@ -223,6 +225,11 @@ export function apply(ctx: Context, config: Config): void {
     // installTeamCapabilities snapshots this once; no business state rewrites it.
     captainPrompt: () => usageSectionText(TEAM_TOOL_NAMES.join(', '), formatProfilesForPrompt(config.profiles)),
   })
+  // 与 DSH 官方 Agent Teams 共享任务板；旧版 Harness 没有该服务时自动降级为仅本地任务板。
+  ctx.effect(
+    () => installOfficialTeamBridge(ctx, resolved.stateDir),
+    'metasteer-teams: official Agent Teams bridge',
+  )
 
   /** Shared Host-side team actions used by native Web routes and the E2E mobile control bridge. */
   const handleTeamsHalt = async (payload: Record<string, unknown>): Promise<{ status: number; body: unknown }> => {

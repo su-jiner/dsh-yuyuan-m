@@ -51,6 +51,12 @@ export interface ControlBridgeRemoteStatus {
     readonly errorCode?: string
   }
   readonly p2p?: unknown
+  /** Host 远程开关状态：未开启时客户端应识别为未授权并等待用户开启，不得当作远程已就绪。 */
+  readonly remoteAccess?: {
+    readonly authorized: boolean
+    readonly ready: boolean
+    readonly provider?: string
+  }
   /** Saved phone-side connection preference; missing means the legacy default (LAN first). */
   readonly connect?: {
     readonly preferLan?: boolean
@@ -1154,8 +1160,14 @@ export function installControlBridge(
                 id: 'metasteer-context',
                 name: 'Context Insight',
                 version: '0.90.0',
-                apiRoutes: ['/api/metasteer-context/detail', '/api/metasteer-context/fleet', '/api/metasteer-context/skills', '/api/metasteer-context/recom'],
-                description: 'Built-in context dashboard and context command for understanding how context is made and how it evolves',
+                apiRoutes: [
+                  '/api/metasteer-context/detail',
+                  '/api/metasteer-context/intelligence',
+                  '/api/metasteer-context/fleet',
+                  '/api/metasteer-context/skills',
+                  '/api/metasteer-context/recom',
+                ],
+                description: 'External-only context stats and context intelligence API for Metasteer clients; read-only, no DSH UI or prompt hooks',
               },
               {
                 id: 'metasteer-teams',
@@ -1478,18 +1490,22 @@ export function installControlBridge(
           const p2pSupported = p2pRecord !== undefined
           // 服务端同时返回 ready/available/enabled：旧版本只给 enabled+ready，
           // 新版本补 available。这里兼容三者，任一明确就绪即视为账号 P2P 可用。
-          const p2pAvailable = p2pRecord !== undefined && (
+          const p2pServerAvailable = p2pRecord !== undefined && (
             p2pRecord.available === true
             || p2pRecord.ready === true
           )
+          const hostAuthorized = status?.remoteAccess?.authorized !== false
+          const p2pAvailable = p2pServerAvailable && hostAuthorized
           const remoteReady = frpReady || p2pAvailable
           const remotePath = frpReady ? 'frp' : p2pAvailable ? 'p2p' : null
           // Why the channel is usable or not, in a vocabulary the app can render
-          // without guessing. FRP and account P2P both carry the full gateway
-          // data plane now, so either one is a real remote entry.
+          // without guessing. 远程开关未开启时即使账号 P2P 在线也明确返回未授权原因，
+          // 让 App 提示用户到电脑端开启，而不是误判为“已就绪”反复超时。
           const reason = remoteReady
             ? remotePath === 'frp' ? 'frp-ready' : 'p2p-ready'
-            : !frpEnabled
+            : !hostAuthorized
+              ? 'remote-authorization-required'
+              : !frpEnabled
               ? (p2pSupported ? 'p2p-not-available' : 'frp-off')
               : frpState === 'starting' || frpState === 'connecting'
                 ? 'frp-starting'
@@ -1521,9 +1537,16 @@ export function installControlBridge(
                   ...(frp.verified === undefined ? {} : { verified: frp.verified }),
                   ...(frp.errorCode === undefined ? {} : { errorCode: frp.errorCode }),
                 },
+            remoteAccess: {
+              authorized: hostAuthorized,
+              ready: status?.remoteAccess?.ready === true,
+              ...(typeof status?.remoteAccess?.provider === 'string' ? { provider: status.remoteAccess.provider } : {}),
+            },
             p2p: {
               supported: p2pSupported,
               available: p2pAvailable,
+              serverAvailable: p2pServerAvailable,
+              authorized: hostAuthorized,
               ...(p2pRecord === undefined ? {} : {
                 ...(typeof p2pRecord.enabled === 'boolean' ? { enabled: p2pRecord.enabled } : {}),
                 ...(typeof p2pRecord.ready === 'boolean' ? { ready: p2pRecord.ready } : {}),

@@ -18,5 +18,9 @@
     "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "tsdown.config.ts", "vitest.config.ts"],
-  "exclude": ["src/integrations/**/*.ts"]
+  "exclude": [
+    "src/integrations/**/*.ts",
+    "tests/context-intelligence.test.ts",
+    "tests/metasteer-official-bridge.test.ts"
+  ]
 }

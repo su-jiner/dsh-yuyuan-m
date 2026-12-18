@@ -10,12 +10,13 @@ import { makeColdReadGate } from './coldRead.js'
 import { watchCommandPageChannel } from './commandPages.js'
 import { Config, resolveBounds } from './config.js'
 import { watchDetailChannel } from './detail.js'
+import { DetailShadow, observeFaceOf } from './detailShadow.js'
+import { watchIntelligenceChannel } from './intelligenceRoute.js'
 import { createFallbackActivityDefinition, createFallbackHeadersDefinition, createFallbackTimelineDefinition } from './fallback.js'
 import { watchFleetChannel } from './fleet.js'
 import { watchOverviewChannel } from './overview.js'
 import { watchActivityRouteChannel } from './activityRoute.js'
 import { createContextHeadersDefinition } from './headers.js'
-import { watchPromptInjection } from './promptInjection.js'
 import { watchStepIdentity } from './stepIdentity.js'
 import { watchSkillCatalog } from './skills.js'
 import { watchRecomChannel } from './recoms.js'
@@ -71,19 +72,31 @@ export function apply(ctx: Context, config: Config): void {
   }
   const attribution = createToolAttribution(ctx)
   watchStepIdentity(ctx)
-  const gate = watchDetailChannel(ctx, resolveBounds(config), coldReads)
-  watchCommandPageChannel(ctx, resolveBounds(config), coldReads)
+  const bounds = resolveBounds(config)
+  const sharedShadow = new DetailShadow(ctx, bounds, coldReads, () => observeFaceOf(ctx))
+  const gate = watchDetailChannel(ctx, bounds, coldReads, sharedShadow)
+  watchIntelligenceChannel(ctx, bounds, sharedShadow)
+  watchCommandPageChannel(ctx, bounds, coldReads)
   ctx.sessionProjections.register(createContextTimelineDefinition(config, () => gate.live))
   ctx.sessionProjections.register(createContextHeadersDefinition(name => attribution.ownerOf(name)))
   ctx.sessionProjections.register(createContextActivityDefinition())
   watchTimelineRowSweep(ctx)
   watchActivityBackfill(ctx, coldReads)
-  watchPromptInjection(ctx, config)
 }
 
 export type { Category, ContextEventRecord, RequestRecord, Snapshot, ContextTimeline, SurfaceNode } from '../shared/types.js'
 export type { ActivityDay, ContextActivity, ContextHeaders, HeaderRecord, HeaderTool, ContextTimelineDetail, TimelineCounts, TimelineLast } from '../shared/types.js'
 export type { PlatformBalance, PlatformBalanceEntry, SkillInfo } from '../shared/types.js'
+export type {
+  ContextCompressionOpportunity,
+  ContextIntelligence,
+  ContextIntelligenceRequest,
+  ContextMemoryAnalysis,
+  ContextMemoryItem,
+  ContextMemoryLedger,
+  ContextQualityAssessment,
+  ContextRecommendation,
+} from '../shared/intelligence.js'
 export type { ActivityState } from './activity.js'
 export type { TimelineState } from './foldState.js'
 export type { HeadersState } from './headers.js'
