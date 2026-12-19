@@ -1485,6 +1485,18 @@ export function installControlBridge(
           const frpEnabled = frp !== undefined && frp.enabled === true
           const frpState = frp === undefined ? 'off' : String(frp.state ?? 'off')
           const frpReady = frpEnabled && frpState === 'ready'
+          // The selected remote provider (Cloudflared / CPolar / Tailscale / self-hosted
+          // origin) is just as usable as FRP; before this check it stayed invisible to
+          // phones because remoteReady only looked at `frp` and `p2p`.
+          const selectedProvider = typeof status?.provider === 'string' && status.provider.length > 0
+            ? status.provider
+            : undefined
+          const providerOrigin = typeof status?.origin === 'string' && status.origin.length > 0
+            ? status.origin
+            : undefined
+          const providerState = typeof status?.state === 'string' ? status.state : 'off'
+          const providerReady = selectedProvider !== undefined && selectedProvider !== 'frp'
+            && status?.running !== false && providerState === 'ready' && providerOrigin !== undefined
           const p2pRecord = p2p !== undefined && p2p !== null && typeof p2p === 'object'
             ? p2p as Record<string, unknown>
             : undefined
@@ -1497,30 +1509,75 @@ export function installControlBridge(
           )
           const hostAuthorized = status?.remoteAccess?.authorized !== false
           const p2pAvailable = p2pServerAvailable && hostAuthorized
-          const remoteReady = frpReady || p2pAvailable
-          const remotePath = frpReady ? 'frp' : p2pAvailable ? 'p2p' : null
+          const remoteReady = frpReady || providerReady || p2pAvailable
+          const remotePath = frpReady
+            ? 'frp'
+            : providerReady
+              ? selectedProvider
+              : p2pAvailable ? 'p2p' : null
+          // One deduplicated entry list (LAN first, then ready remote entries). Phones
+          // switch between these addresses under a single pairing instead of treating
+          // each address as a different computer.
+          const entries: Array<{ origin: string; kind: string; verified: boolean }> = []
+          const seenOrigins = new Set<string>()
+          const addEntry = (origin: unknown, kind: unknown, verified: unknown): void => {
+            if (typeof origin !== 'string' || origin.length === 0 || seenOrigins.has(origin)) return
+            seenOrigins.add(origin)
+            entries.push({
+              origin,
+              kind: typeof kind === 'string' && kind.length > 0 ? kind : 'remote',
+              verified: verified !== false,
+            })
+          }
+          const rawEntries = Array.isArray(status?.entries) ? status.entries : []
+          for (const raw of rawEntries) {
+            if (raw !== null && typeof raw === 'object') {
+              const item = raw as Record<string, unknown>
+              addEntry(item.origin, item.kind, item.verified)
+            }
+          }
+          // Offline providers can leave stale entries behind in older hosts; only keep
+          // entries that are either the live LAN origin or a ready remote channel.
+          const allowedKinds = new Set<string>(['lan'])
+          if (frpReady) { allowedKinds.add('frp'); addEntry(frp.origin, 'frp', true) }
+          if (providerReady) { allowedKinds.add(selectedProvider); addEntry(providerOrigin, selectedProvider, true) }
+          if (status?.lan?.enabled === true) addEntry(status.lan.origin, 'lan', true)
+          const filteredEntries = entries.filter(entry => allowedKinds.has(entry.kind))
           // Why the channel is usable or not, in a vocabulary the app can render
           // without guessing. 远程开关未开启时即使账号 P2P 在线也明确返回未授权原因，
           // 让 App 提示用户到电脑端开启，而不是误判为“已就绪”反复超时。
           const reason = remoteReady
-            ? remotePath === 'frp' ? 'frp-ready' : 'p2p-ready'
+            ? remotePath === 'frp'
+              ? 'frp-ready'
+              : remotePath === 'p2p'
+                ? 'p2p-ready'
+                : 'remote-ready'
             : !hostAuthorized
               ? 'remote-authorization-required'
-              : !frpEnabled
-              ? (p2pSupported ? 'p2p-not-available' : 'frp-off')
-              : frpState === 'starting' || frpState === 'connecting'
-                ? 'frp-starting'
-                : frpState === 'error'
-                  ? 'frp-error'
-                  : frpState === 'unavailable'
-                    ? 'frp-unavailable'
-                    : p2pSupported
-                      ? 'p2p-not-available'
-                      : 'remote-off'
+              : selectedProvider !== undefined && selectedProvider !== 'frp'
+                ? providerState === 'starting' || providerState === 'connecting'
+                  ? 'remote-starting'
+                  : providerState === 'error'
+                    ? 'remote-error'
+                    : 'remote-off'
+                : !frpEnabled
+                  ? (p2pSupported ? 'p2p-not-available' : 'frp-off')
+                  : frpState === 'starting' || frpState === 'connecting'
+                    ? 'frp-starting'
+                    : frpState === 'error'
+                      ? 'frp-error'
+                      : frpState === 'unavailable'
+                        ? 'frp-unavailable'
+                        : p2pSupported
+                          ? 'p2p-not-available'
+                          : 'remote-off'
           return json({
             ok: true,
             remoteReady,
             remotePath,
+            ...(selectedProvider === undefined ? {} : { provider: selectedProvider }),
+            ...(providerReady && providerOrigin !== undefined ? { origin: providerOrigin } : {}),
+            ...(filteredEntries.length === 0 ? {} : { entries: filteredEntries }),
             ...(typeof status?.hostInstanceId === 'string' && status.hostInstanceId.length > 0
               ? { hostInstanceId: status.hostInstanceId }
               : {}),

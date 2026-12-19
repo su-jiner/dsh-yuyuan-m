@@ -51,6 +51,60 @@ describe('control bridge remote/status', () => {
     expect(body.p2p.available).toBe(true)
   })
 
+  it('exposes the entry list for LAN and ready FRP entries and drops stale ones', async () => {
+    const body = await runRemoteStatus(() => ({
+      frp: { enabled: true, state: 'ready', origin: 'https://frp.example.test', verified: true },
+      lan: { enabled: true, origin: 'https://192.168.1.20:6666' },
+      entries: [
+        { origin: 'https://192.168.1.20:6666', kind: 'lan', verified: true },
+        { origin: 'https://frp.example.test', kind: 'frp', verified: true },
+        { origin: 'https://stale.example.test', kind: 'cpolar', verified: true },
+      ],
+    }))
+    expect(body.entries).toEqual([
+      { origin: 'https://192.168.1.20:6666', kind: 'lan', verified: true },
+      { origin: 'https://frp.example.test', kind: 'frp', verified: true },
+    ])
+  })
+
+  it('treats a ready non-FRP provider as a usable remote path and lists its entry', async () => {
+    const body = await runRemoteStatus(() => ({
+      provider: 'cloudflared',
+      running: true,
+      state: 'ready',
+      origin: 'https://phone.example.test',
+      frp: { enabled: false, state: 'off' },
+      p2p: { supported: false, available: false },
+      lan: { enabled: true, origin: 'https://192.168.1.20:6666' },
+      entries: [
+        { origin: 'https://192.168.1.20:6666', kind: 'lan', verified: true },
+        { origin: 'https://phone.example.test', kind: 'cloudflared', verified: true },
+      ],
+    }))
+    expect(body.remoteReady).toBe(true)
+    expect(body.remotePath).toBe('cloudflared')
+    expect(body.reason).toBe('remote-ready')
+    expect(body.provider).toBe('cloudflared')
+    expect(body.entries).toEqual([
+      { origin: 'https://192.168.1.20:6666', kind: 'lan', verified: true },
+      { origin: 'https://phone.example.test', kind: 'cloudflared', verified: true },
+    ])
+  })
+
+  it('does not mark a starting provider as ready', async () => {
+    const body = await runRemoteStatus(() => ({
+      provider: 'cpolar',
+      running: true,
+      state: 'starting',
+      frp: { enabled: false, state: 'off' },
+      p2p: { supported: false, available: false },
+    }))
+    expect(body.remoteReady).toBe(false)
+    expect(body.remotePath).toBeNull()
+    expect(body.reason).toBe('remote-starting')
+    expect(body.entries).toBeUndefined()
+  })
+
   it('reports p2p-not-available when neither path is ready', async () => {
     const body = await runRemoteStatus(() => ({
       frp: { enabled: false, state: 'off' },

@@ -4,6 +4,8 @@
 
 ## 0.0.1 — 2026-12-18
 
+- `remote/status` now reports every selected remote channel (FRP, Cloudflared, CPolar, Tailscale, self-hosted origin) as ready with its `provider`, `origin`, and the deduplicated `entries` list; previously only FRP and account P2P counted, so the other remote channels looked unavailable to phones.
+- Metasteer clients (iOS, Android, HarmonyOS) read the `entries` list and treat LAN, self-signed FRP, publicly trusted TLS tunnels, and account P2P as entries of one paired Host: iOS switches automatically with system-trust verification for public TLS entries and CA pinning for self-signed ones; Android and HarmonyOS can pair and renew over public TLS entries without a private CA.
 - Remote entries are now part of the same trust policy as the LAN address: `/mobile-access/metadata`, `/mobile-access/discovery` and `remote/status` return the `entries` list so clients can recognise every entry of one computer. The native `pair` / `renew` / `probe` responses keep their original fields because released apps validate the exact key set.
 - Added `src/host-entries.ts`, one table that lists the LAN origin plus every channel that has reached `ready`, deduplicates the same address published twice, and keeps LAN first; the table is re-read on each request, so a tunnel that becomes ready later is usable immediately and a dropped tunnel stops being accepted at once.
 - `RequestTrustPolicy` accepts a whitelist of public entries instead of a single authority, matches a `Host` header with or without an explicit port, and keeps rejecting any host or origin that was never registered.

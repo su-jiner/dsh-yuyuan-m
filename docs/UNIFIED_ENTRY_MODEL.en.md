@@ -15,6 +15,8 @@ Every request passes a trust policy: the `Host` and `Origin` headers must match 
 - **One entry table** (`src/host-entries.ts`). Only `ready` channels are listed, LAN comes first, and duplicate addresses collapse into one.
 - **Checked per request.** The gateway hands the entry table to the trust policy as a live source and re-reads it on every request: a tunnel that becomes ready is usable on the next request, and a tunnel that drops out stops being accepted at once.
 - **Delivered with the readable endpoints.** `/mobile-access/metadata`, `/mobile-access/discovery` and `remote/status` return `entries`. The native `pair` / `renew` / `probe` responses keep their original field set: released apps compare the key set exactly and reject any extra field.
+- **Every remote channel can become ready.** `remote/status` checks the selected remote provider (FRP, Cloudflared, CPolar, Tailscale, self-hosted origin) and returns `remoteReady: true`, `remotePath`, its `origin`, `provider`, and the full `entries` list once that provider reaches `ready`; otherwise it reports readable reasons such as `remote-starting`, `remote-error`, or `remote-off`.
+- **One pairing across entries on the phone.** iOS switches between LAN and remote entries automatically, using system trust for public TLS entries and CA pinning for the self-signed FRP ingress while accepting only known Host identities; Android and HarmonyOS can pair, renew, and work normally on public entries that have no `/mobile-access/ca.cer`.
 
 ## Guarantees
 
@@ -29,7 +31,7 @@ Every request passes a trust policy: the `Host` and `Origin` headers must match 
 ## Verify locally
 
 ```sh
-npx vitest run tests/host-entries.test.ts tests/host-entries-gateway.test.ts --pool=threads --maxWorkers=1
+npx vitest run tests/host-entries.test.ts tests/host-entries-gateway.test.ts tests/remote-status.test.ts --pool=threads --maxWorkers=1
 ```
 
 The first file covers deduplication, `ready` filtering and ordering. The second starts a real gateway and sends raw `Host` / `Origin` headers to `/mobile-access/metadata`: public entries answer 200, unknown hosts and origins answer 403, and an entry that disappears answers 403 again.
