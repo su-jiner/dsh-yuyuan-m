@@ -687,6 +687,12 @@ export class MetasteerHostLink {
         authorization: `Bearer ${this.options.hostToken}`,
         'x-metasteer-host-id': this.options.hostId,
       },
+      // Windows 上休眠唤醒、代理切换后容易出现半开连接；关闭压缩、限制握手时间，
+      // 并让 ws 自动回复协议层 ping，避免误判心跳。
+      handshakeTimeout: 15_000,
+      perMessageDeflate: false,
+      followRedirects: true,
+      autoPong: true,
     })
     this.socket = socket
     socket.on('open', () => {
@@ -697,15 +703,20 @@ export class MetasteerHostLink {
       if (this.heartbeat !== undefined) clearInterval(this.heartbeat)
       this.heartbeat = setInterval(() => {
         if (socket.readyState !== WebSocket.OPEN) return
-        // 服务端对 ping 回 pong；连续 70 秒没有任何入站（远超 30 秒心跳）判定半开连接，
-        // 主动断开触发重连，避免看起来在线实际收不到 session.invite。
-        if (Date.now() - this.lastInboundAt > 70_000) {
+        // 服务端可能回复协议层 pong，也可能是 JSON 消息；两种都刷新 lastInboundAt。
+        // 连续 90 秒没有任何入站（3 个心跳周期）才判定半开连接，减少 Windows 网络抖动误断。
+        if (Date.now() - this.lastInboundAt > 90_000) {
           try { socket.terminate() } catch { /* close handler reconnects */ }
           return
         }
         this.sendHostStatus()
-        socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() }))
+        try { socket.send(JSON.stringify({ type: 'ping', at: new Date().toISOString() })) } catch { /* close handler reconnects */ }
       }, 30_000)
+    })
+    // ws 收到协议层 PONG 时不会触发 message 事件；Windows 休眠/网络切换后
+    // 服务端通常只回 pong，之前漏监听会导致 70 秒后被自己主动断开，表现为总是离线。
+    socket.on('pong', () => {
+      this.lastInboundAt = Date.now()
     })
     socket.on('message', raw => {
       this.lastInboundAt = Date.now()
@@ -724,9 +735,10 @@ export class MetasteerHostLink {
       for (const peer of this.peers.values()) this.closePeer(peer)
       this.peers.clear()
       if (this.socket === socket) this.socket = undefined
+      try { socket.terminate() } catch { /* already closed */ }
       if (!this.closed && this.reconnectTimer === undefined) {
-        // 指数退避 1s → 30s，带抖动，网络闪断后快速恢复且不会打爆服务端。
-        const delay = Math.min(1000 * 2 ** Math.min(this.reconnectAttempt, 5), 30_000)
+        // 指数退避 1s → 15s，带抖动，Windows 休眠唤醒或网络闪断后快速恢复且不会打爆服务端。
+        const delay = Math.min(1000 * 2 ** Math.min(this.reconnectAttempt, 4), 15_000)
         this.reconnectAttempt += 1
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = undefined
@@ -736,6 +748,10 @@ export class MetasteerHostLink {
     }
     socket.on('close', finish)
     socket.on('error', finish)
+    socket.on('unexpected-response', (_request, response) => {
+      try { response.resume() } catch { /* ignore */ }
+      finish()
+    })
   }
 
   private signalQueue: Promise<void> = Promise.resolve()
